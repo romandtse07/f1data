@@ -1,0 +1,14 @@
+# Makes the repo's src/ importable in the Airflow containers.
+# Same layout as the repo: src/f1data -> import f1data
+x-f1data-src: &f1data-src
+  volumes:
+    - ../src:/usr/local/airflow/src
+    - ${APPDATA}/gcloud:/gcloud:ro
+  environment:
+    PYTHONPATH: /usr/local/airflow:/usr/local/airflow/src
+    GOOGLE_APPLICATION_CREDENTIALS: /gcloud/application_default_credentials.json
+
+services:
+  scheduler: *f1data-src
+  dag-processor: *f1data-src
+  triggerer: *f1data-src

@@ -1,0 +1,67 @@
+# Environment variables & secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Dependencies & virtual environments
+node_modules/
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+
+# Build artifacts & compiled files
+dist/
+build/
+out/
+target/
+*.o
+*.so
+*.dll
+*.exe
+
+# Logs & local databases
+*.log
+npm-debug.log*
+yarn-debug.log*
+*.sqlite
+*.sqlite3
+*.db
+
+# Caches & temporary files
+.cache/
+*.tmp
+*.temp
+*.swp
+*.swo
+*~
+
+# OS-generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+ehthumbs.db
+desktop.ini
+
+# IDE & editor settings
+.vscode/
+.idea/
+*.sublime-workspace
+
+# Local extracts and testing
+data/
+wkg/
+
+# OpenTofu / Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
+*.tfplan

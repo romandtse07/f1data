@@ -1,0 +1,10 @@
+jupyterlab
+fastf1
+requests
+pyarrow
+
+#from astro image to get dev going for now
+apache-airflow==3.4.0
+apache-airflow-providers-google
+pytest
+ruff
