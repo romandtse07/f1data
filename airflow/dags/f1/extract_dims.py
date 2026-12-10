@@ -37,7 +37,7 @@ def extract_all_at_once(endpoint, meetings):
         data = pull_dim(endpoint)
     if data is None:
         return []
-    tables = split_by_year(data, {meeting["meeting_key"]: meeting["year"] for meeting in meetings})
+    tables = split_by_year(endpoint, data, {meeting["meeting_key"]: meeting["year"] for meeting in meetings})
     return [write_and_upload(t, lake_name(endpoint, year)) for year, t in tables.items()]
 
 @task(map_index_template="{{ label }}")
@@ -48,7 +48,7 @@ def extract_by_meeting(endpoint, meeting):
         data = pull_dim(endpoint, meeting_key=key)
     if data is None:
         return []
-    tables = split_by_meeting(data, {key: year})
+    tables = split_by_meeting(endpoint, data, {key: year})
     return [write_and_upload(t, lake_name(endpoint, y, meeting_key=mk)) for (y, mk), t in tables.items()]
 
 @task(pool="default_pool")
