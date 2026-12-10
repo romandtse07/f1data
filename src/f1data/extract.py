@@ -7,8 +7,8 @@ Dims come back as records. Split them at the grain they were pulled, so a
 re-run only overwrites what it re-pulled:
 
     meetings = pull_dim("meetings")
-    tables = split_by_year(pull_dim("drivers"), meeting_years(meetings))          # whole history
-    tables = split_by_meeting(pull_dim("laps", meeting_key=1229), meeting_years(meetings))  # one meeting
+    tables = split_by_year("drivers", pull_dim("drivers"), meeting_years(meetings))          # whole history
+    tables = split_by_meeting("laps", pull_dim("laps", meeting_key=1229), meeting_years(meetings))  # one meeting
 
 Facts are pulled per session from a session record:
 
@@ -50,6 +50,27 @@ FCT_COLUMNS: dict[FactEndpoint, dict[str, pa.DataType]] = {
     "intervals": {**_KEYS, "gap_to_leader": pa.string(), "interval": pa.string()},
 }
 FCT_ENDPOINTS: tuple[FactEndpoint, ...] = tuple(FCT_COLUMNS)
+
+# Typed key columns each dim's files carry, in _KEYS order; everything else stays in `payload`.
+# Fixed per endpoint so every file of a dim has one schema, whatever rows it holds.
+_SKD = ("session_key", "meeting_key", "driver_number")
+DIM_KEYS: dict[DimEndpoint, tuple[str, ...]] = {
+    "meetings": ("meeting_key",),
+    "sessions": ("session_key", "meeting_key"),
+    "drivers": _SKD,
+    "session_result": _SKD,
+    "starting_grid": _SKD,
+    "championship_drivers": _SKD,
+    "championship_teams": ("session_key", "meeting_key"),
+    "stints": _SKD,
+    "laps": _SKD,
+    "overtakes": ("date", "session_key", "meeting_key"),
+    "weather": ("date", "session_key", "meeting_key"),
+    "pit": ("date", *_SKD),
+    "position": ("date", *_SKD),
+    "race_control": ("date", *_SKD),
+    "team_radio": ("date", *_SKD),
+}
 
 
 def list_sessions(year: int) -> list[dict]:
@@ -102,7 +123,9 @@ def session_year(session: dict) -> int:
     return session.get("year") or datetime.fromisoformat(session["date_start"]).year
 
 
-def split_by_year(records: list[dict], meeting_years: dict[int, int]) -> dict[int, pa.Table]:
+def split_by_year(
+        endpoint: DimEndpoint, records: list[dict], meeting_years: dict[int, int]
+    ) -> dict[int, pa.Table]:
     """Group dim records by year and type each group as a table.
 
     The year is the row's own `year` if it has one, else its meeting's year.
@@ -113,10 +136,12 @@ def split_by_year(records: list[dict], meeting_years: dict[int, int]) -> dict[in
         groups[_row_year(r, meeting_years)].append(r)
     if UNKNOWN_YEAR in groups:
         log.warning("%s rows have no known year, kept under year=%s", len(groups[UNKNOWN_YEAR]), UNKNOWN_YEAR)
-    return {year: dim_table(rows) for year, rows in sorted(groups.items())}
+    return {year: dim_table(endpoint, rows) for year, rows in sorted(groups.items())}
 
 
-def split_by_meeting(records: list[dict], meeting_years: dict[int, int]) -> dict[tuple[int, int], pa.Table]:
+def split_by_meeting(
+        endpoint: DimEndpoint, records: list[dict], meeting_years: dict[int, int]
+    ) -> dict[tuple[int, int], pa.Table]:
     """Group dim records by (year, meeting_key), for dims pulled and written per meeting.
 
     Writing at the grain they were pulled means re-pulling one meeting only replaces
@@ -131,19 +156,21 @@ def split_by_meeting(records: list[dict], meeting_years: dict[int, int]) -> dict
         groups[(_row_year(r, meeting_years), r["meeting_key"])].append(r)
     if orphans:
         log.warning("%s rows have no meeting_key, dropped", orphans)
-    return {key: dim_table(rows) for key, rows in sorted(groups.items())}
+    return {key: dim_table(endpoint, rows) for key, rows in sorted(groups.items())}
 
 
 def _row_year(record: dict, meeting_years: dict[int, int]) -> int:
     return record.get("year") or meeting_years.get(record.get("meeting_key"), UNKNOWN_YEAR)
 
 
-def dim_table(records: list[dict]) -> pa.Table:
-    """Typed key columns plus the whole record as JSON in `payload`; dbt parses the rest."""
+def dim_table(endpoint: DimEndpoint, records: list[dict]) -> pa.Table:
+    """The endpoint's DIM_KEYS as typed columns plus the whole record as JSON in `payload`.
+
+    dbt parses the rest. A key a row lacks is null, so every file of a dim has one schema.
+    """
     cols: dict[str, pa.Array] = {}
-    for key, typ in _KEYS.items():
-        if not any(key in r for r in records):
-            continue
+    for key in DIM_KEYS[endpoint]:
+        typ = _KEYS[key]
         values = [r.get(key) for r in records]
         if typ == _TS:
             values = [datetime.fromisoformat(v) if v else None for v in values]
