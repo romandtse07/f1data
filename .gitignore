@@ -53,6 +53,9 @@ desktop.ini
 .idea/
 *.sublime-workspace
 
+# Claude Code worktrees
+.claude/worktrees/
+
 # Local extracts and testing
 data/
 wkg/
