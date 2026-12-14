@@ -25,7 +25,7 @@ from datetime import datetime, timedelta
 import pyarrow as pa
 import pyarrow.csv as pacsv
 
-from f1data.f1_api import DimEndpoint, FactEndpoint, get_openf1_dim, iter_openf1_fct
+from f1data.openf1.api import DimEndpoint, FactEndpoint, get_openf1_dim, iter_openf1_fct
 
 log = logging.getLogger(__name__)
 

@@ -1,6 +1,6 @@
 """Read rows back out of the bronze BigQuery dataset (the external tables over the lake).
 
-Only runs the query; what the values mean (e.g. f1data.extract.dim_records for payloads) is f1data's.
+Only runs the query; what the values mean (e.g. f1data.openf1.extract.dim_records for payloads) is f1data's.
 """
 
 from airflow.providers.google.cloud.hooks.bigquery import BigQueryHook

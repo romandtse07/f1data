@@ -4,7 +4,7 @@ from contextlib import contextmanager
 
 from airflow.sdk.exceptions import AirflowFailException
 
-from f1data.f1_api import is_transient
+from f1data.web import is_transient
 
 
 @contextmanager
