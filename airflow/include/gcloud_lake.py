@@ -25,11 +25,20 @@ def write_and_upload(table: pa.Table, name: str) -> str:
     return uri
 
 
-def upload(path: Path, root: str) -> str:
+def upload(path: Path, root: str, *, mime_type: str | None = None, metadata: dict[str, str] | None = None) -> str:
+    """Upload `path` as its path under `root` (e.g. "openf1/laps/year=2024/part-0.parquet"); return its gs:// URI."""
     bucket = Variable.get("raw_bucket")
     name = path.relative_to(root).as_posix()
-    GCSHook(impersonation_chain=Variable.get("airflow_sa")).upload(bucket, name, str(path))
+    GCSHook(impersonation_chain=Variable.get("airflow_sa")).upload(
+        bucket, name, str(path), mime_type=mime_type, metadata=metadata
+    )
     return f"gs://{bucket}/{name}"
+
+
+def bucket_names(prefix: str) -> list[str]:
+    """Names (no gs:// prefix) of every object under `prefix` in the raw bucket, e.g. "fia_regulations/"."""
+    storage = GCSHook(impersonation_chain=Variable.get("airflow_sa")).get_conn()
+    return [b.name for b in storage.list_blobs(Variable.get("raw_bucket"), prefix=prefix)]
 
 
 def lake_files(table: str) -> list[str]:
