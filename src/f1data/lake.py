@@ -43,6 +43,11 @@ def partition_keys(name: str) -> tuple[str, ...]:
     return tuple(f.split("=", 1)[0] for f in folders)
 
 
+def partition_values(name: str) -> dict[str, int]:
+    """The key=value folders of a lake_name as ints, e.g. {"year": 2024, "meeting_key": 1229}."""
+    return {k: int(v) for k, v in (f.split("=", 1) for f in _lake_parts(name)[1:-1])}
+
+
 def lake_endpoint(name: str) -> str:
     """The endpoint a lake_name belongs to, e.g. "laps"."""
     return _lake_parts(name)[0]

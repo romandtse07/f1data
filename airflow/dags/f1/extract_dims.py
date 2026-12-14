@@ -5,14 +5,17 @@ Example that grabs a session, finds laps for that session, pushes to bucket.
 
 Once every extract succeeds and at least one file was written, publishes the
 openf1_lake_dims asset (listing the endpoints written) for downstream DAGs.
+If meetings were written, also publishes openf1_lake_meetings, which starts
+multiviewer_track_layout_extract; set `trigger_track_layout` off to skip that.
 """
 
 from airflow.sdk import dag, task, Param, get_current_context
+from airflow.sdk.exceptions import AirflowSkipException
 from datetime import datetime
 
 from f1data.extract import list_sessions, pull_dim, split_by_meeting, split_by_year
 from f1data.lake import lake_name
-from include.lake_assets import OPENF1_LAKE_DIMS, publish_lake_update
+from include.lake_assets import OPENF1_LAKE_DIMS, OPENF1_LAKE_MEETINGS, publish_lake_update
 from include.gcloud_lake import write_and_upload
 from include.retries import retry_only_transient
 
@@ -72,6 +75,13 @@ def select_meetings_endpoints(params=None):
 def publish_lake_update_task(allatonce_uploads, meeting_uploads, outlet_events=None):
     return publish_lake_update(OPENF1_LAKE_DIMS, [*allatonce_uploads, *meeting_uploads], outlet_events)
 
+@task(pool="default_pool", outlets=[OPENF1_LAKE_MEETINGS])
+def publish_meetings_update(endpoints, params=None):
+    if "meetings" not in endpoints:
+        raise AirflowSkipException("no meetings files written")
+    if not params["trigger_track_layout"]:
+        raise AirflowSkipException("trigger_track_layout is off")
+
 @dag(
     doc_md=__doc__,
     dag_id = 'f1_dim_extract',
@@ -94,7 +104,12 @@ def publish_lake_update_task(allatonce_uploads, meeting_uploads, outlet_events=N
             YEAR_RANGE, 
             type=["array", "null"], 
             examples=YEAR_RANGE
-        )
+        ),
+        "trigger_track_layout": Param(
+            True,
+            type="boolean",
+            description="If meetings were written, start multiviewer_track_layout_extract for new meetings",
+        ),
     }
 )
 def f1_dim_extract():
@@ -102,7 +117,8 @@ def f1_dim_extract():
     selected_meetings = select_meetings(meetings)
     extracted_allatonce_files = extract_all_at_once.partial(meetings=meetings).expand(endpoint=select_allatonce_endpoints())
     extracted_meetings_files = extract_by_meeting.expand(endpoint=select_meetings_endpoints(), meeting=selected_meetings)
-    publish_lake_update_task(extracted_allatonce_files, extracted_meetings_files)
+    published = publish_lake_update_task(extracted_allatonce_files, extracted_meetings_files)
+    publish_meetings_update(published)
 
 # Instantiate the Dag
 f1_dim_extract()

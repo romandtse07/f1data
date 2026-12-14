@@ -13,9 +13,10 @@ from typing import get_args
 
 from f1data.extract import FCT_ENDPOINTS
 from f1data.f1_api import DimEndpoint
+from f1data.multiviewer.track_layout import LAYOUT_ENDPOINT
 
-# Every endpoint the lake holds; each gets an external table of the same name.
-LAKE_ENDPOINTS: tuple[str, ...] = (*get_args(DimEndpoint), *FCT_ENDPOINTS)
+# Every endpoint the lake holds (OpenF1's, then other sources'); each gets an external table of the same name.
+LAKE_ENDPOINTS: tuple[str, ...] = (*get_args(DimEndpoint), *FCT_ENDPOINTS, LAYOUT_ENDPOINT)
 # Folder keys lake_name can write; all are integers.
 _PARTITION_KEYS = {"year", "meeting_key", "session_key"}
 
