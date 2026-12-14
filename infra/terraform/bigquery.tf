@@ -1,8 +1,9 @@
 # Bronze: external tables over the raw bucket's Parquet, one per OpenF1 endpoint.
-# The tables themselves are created by the extract DAGs (f1data.bronze), not here.
+# The tables themselves are created by the f1_bigquery_external_tables DAG
+# (DDL from f1data.external_tables), not here.
 resource "google_bigquery_dataset" "bronze" {
   dataset_id  = "airflow_bronze"
-  description = "External tables over the raw OpenF1 Parquet lake, created and kept current by the Airflow extract DAGs"
+  description = "External tables over the raw OpenF1 Parquet lake, created by the Airflow f1_bigquery_external_tables DAG"
   location    = "us-central1" # same as the raw bucket: external tables must sit with their data
 
   labels = {

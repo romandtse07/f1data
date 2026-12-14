@@ -21,7 +21,11 @@ def endpoints_to_check(params=None, triggering_asset_events=None):
     from_events = endpoints_from_events(triggering_asset_events)
     if from_events:
         return from_events
-    return [e for e in params["endpoints"] or LAKE_ENDPOINTS if e in LAKE_ENDPOINTS]
+    requested = params["endpoints"] or list(LAKE_ENDPOINTS)
+    unknown = [e for e in requested if e not in LAKE_ENDPOINTS]
+    if unknown:
+        raise ValueError(f"unknown endpoints {unknown}; expected some of {list(LAKE_ENDPOINTS)}")
+    return requested
 
 
 @task(map_index_template="{{ label }}")

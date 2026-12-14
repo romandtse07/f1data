@@ -39,11 +39,22 @@ def lake_name(endpoint: str, year: int, *, meeting_key: int | None = None, sessi
 
 def partition_keys(name: str) -> tuple[str, ...]:
     """The key=value folders of a lake_name, in path order, e.g. ("year", "meeting_key")."""
-    folders = name.split("/")[1:-1]
-    keys = tuple(f.split("=", 1)[0] for f in folders)
-    if not keys or keys[0] != "year" or not all("=" in f for f in folders):
+    folders = _lake_parts(name)[1:-1]
+    return tuple(f.split("=", 1)[0] for f in folders)
+
+
+def lake_endpoint(name: str) -> str:
+    """The endpoint a lake_name belongs to, e.g. "laps"."""
+    return _lake_parts(name)[0]
+
+
+def _lake_parts(name: str) -> list[str]:
+    parts = name.split("/")
+    folders = parts[1:-1]
+    if (len(parts) < 3 or parts[-1] != FILE_NAME or not folders[0].startswith("year=")
+            or not all("=" in f for f in folders)):
         raise ValueError(f"not a lake_name path: {name!r}")
-    return keys
+    return parts
 
 
 def write_parquet(table: pa.Table, path: Path | str) -> Path:

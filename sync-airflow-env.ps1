@@ -1,8 +1,16 @@
-$bucket = tofu "-chdir=infra/terraform" output "-var-file=prod.tfvars" -raw raw_bucket
-$sa     = tofu "-chdir=infra/terraform" output "-var-file=prod.tfvars" -raw airflow_sa_email
-$project = tofu "-chdir=infra/terraform" output "-var-file=prod.tfvars" -raw project_id
-$bronze = tofu "-chdir=infra/terraform" output "-var-file=prod.tfvars" -raw bronze_dataset
-$bqLocation = tofu "-chdir=infra/terraform" output "-var-file=prod.tfvars" -raw bronze_location
+function Get-TofuOutput($name) {
+  $value = tofu "-chdir=infra/terraform" output "-var-file=prod.tfvars" -raw $name
+  if ($LASTEXITCODE -ne 0 -or -not $value) {
+    throw "tofu output '$name' failed or is empty; run tofu apply first. airflow/.env not written."
+  }
+  return $value
+}
+
+$bucket = Get-TofuOutput raw_bucket
+$sa = Get-TofuOutput airflow_sa_email
+$project = Get-TofuOutput project_id
+$bronze = Get-TofuOutput bronze_dataset
+$bqLocation = Get-TofuOutput bronze_location
 @"
 AIRFLOW_VAR_RAW_BUCKET=$bucket
 AIRFLOW_VAR_AIRFLOW_SA=$sa
