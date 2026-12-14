@@ -12,34 +12,33 @@ from f1data.lake import FILE_NAME, partition_keys
 log = logging.getLogger(__name__)
 
 
-def lake_partition_keys(endpoint: str) -> tuple[str, ...] | None:
-    """Partition keys of the endpoint's files in the bucket, read off one data file's path; None if it has none.
+def lake_partition_keys(table: str) -> tuple[str, ...] | None:
+    """Partition keys of a lake table's files in the bucket, read off one data file's path; None if it has none.
 
     Only part files are looked at, so a folder placeholder or stray object can't decide the layout.
     """
     storage = GCSHook(impersonation_chain=Variable.get("airflow_sa")).get_conn()
     blobs = storage.list_blobs(
-        Variable.get("raw_bucket"), prefix=f"{endpoint}/", match_glob=f"{endpoint}/**/{FILE_NAME}", max_results=1
+        Variable.get("raw_bucket"), prefix=f"{table}/", match_glob=f"{table}/**/{FILE_NAME}", max_results=1
     )
     sample = next(iter(blobs), None)
     return partition_keys(sample.name) if sample else None
 
 
-def create_external_table(endpoint: str, *, replace: bool = False) -> bool:
-    """Create the endpoint's external table if it's missing, or rebuild it with replace.
+def create_external_table(table: str, *, replace: bool = False) -> bool:
+    """Create a lake table's ("openf1/laps") external table if it's missing, or rebuild it with replace.
 
     The partition columns come from the layout actually in the bucket. Returns False,
-    doing nothing, if the endpoint has no files yet: BigQuery can't build a table over nothing.
+    doing nothing, if the table has no files yet: BigQuery can't build a table over nothing.
     """
-    keys = lake_partition_keys(endpoint)
+    keys = lake_partition_keys(table)
     if keys is None:
-        log.info("external table %s: no files in the lake yet, skipped", endpoint)
+        log.info("external table %s: no files in the lake yet, skipped", table)
         return False
     sql = bigquery_external_table_ddl(
-        endpoint,
+        table,
         keys,
         project=Variable.get("gcp_project"),
-        dataset=Variable.get("bronze_dataset"),
         bucket=Variable.get("raw_bucket"),
         replace=replace,
     )
@@ -48,5 +47,5 @@ def create_external_table(endpoint: str, *, replace: bool = False) -> bool:
         project_id=Variable.get("gcp_project"),
         location=Variable.get("bronze_location"),
     )
-    log.info("external table %s (%s): %s", endpoint, "/".join(keys), "rebuilt" if replace else "created if missing")
+    log.info("external table %s (%s): %s", table, "/".join(keys), "rebuilt" if replace else "created if missing")
     return True

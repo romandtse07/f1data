@@ -32,10 +32,10 @@ def upload(path: Path, root: str) -> str:
     return f"gs://{bucket}/{name}"
 
 
-def lake_files(endpoint: str) -> list[str]:
-    """Names (lake_name paths, no gs:// prefix) of every part file the endpoint has in the bucket."""
+def lake_files(table: str) -> list[str]:
+    """Names (lake_name paths, no gs:// prefix) of every part file a lake table ("openf1/laps") has in the bucket."""
     storage = GCSHook(impersonation_chain=Variable.get("airflow_sa")).get_conn()
     blobs = storage.list_blobs(
-        Variable.get("raw_bucket"), prefix=f"{endpoint}/", match_glob=f"{endpoint}/**/{FILE_NAME}"
+        Variable.get("raw_bucket"), prefix=f"{table}/", match_glob=f"{table}/**/{FILE_NAME}"
     )
     return [b.name for b in blobs]

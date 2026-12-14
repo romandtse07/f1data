@@ -5,7 +5,7 @@ One layout per meeting:
     url = layout_url(meeting)                       # meeting: an OpenF1 meetings record
     layout = get_layout(url)                        # None if MultiViewer has no such circuit
     table = layout_table(meeting, layout)
-    name = lake_name(LAYOUT_ENDPOINT, meeting["year"], meeting_key=meeting["meeting_key"])
+    name = lake_name(SOURCE, LAYOUT_ENDPOINT, meeting["year"], meeting_key=meeting["meeting_key"])
 
 MultiViewer keeps one reference layout per circuit, usually from an older season
 (checked 2026-12-13: older than the meeting for ~115 of 123), whatever year the URL asks
@@ -17,7 +17,7 @@ import pyarrow as pa
 
 from f1data.multiviewer.api import check_url, get_json
 
-LAYOUT_ENDPOINT = "multiviewer_track_layout"
+LAYOUT_ENDPOINT = "track_layout"
 
 LAYOUT_SCHEMA = pa.schema([
     ("meeting_key", pa.int32()),

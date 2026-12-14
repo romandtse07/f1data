@@ -1,4 +1,4 @@
-"""MultiViewer (api.multiviewer.app): a second source next to OpenF1, not part of it.
+"""MultiViewer (api.multiviewer.app): a second source next to OpenF1, not part of it."""
 
-Its lake endpoints carry a `multiviewer_` prefix so they never pass for OpenF1 ones.
-"""
+# Name of this source in the lake (root folder) and in BigQuery (bronze_multiviewer).
+SOURCE = "multiviewer"

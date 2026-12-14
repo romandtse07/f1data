@@ -6,9 +6,10 @@ so fetches stay out of the openf1 pool and run a few at a time.
 
 Pulls each meeting's track layout (outline, corners, marshal sectors) from the
 `circuit_info_url` on OpenF1's meetings, and writes one file per meeting:
-multiviewer_track_layout/year=YYYY/meeting_key=N/part-0.parquet.
+multiviewer/track_layout/year=YYYY/meeting_key=N/part-0.parquet
+(bronze_multiviewer.track_layout in BigQuery).
 
-The meeting list is read from the bronze `meetings` table in BigQuery, so OpenF1 isn't called.
+The meeting list is read from bronze_openf1.meetings in BigQuery, so OpenF1 isn't called.
 By default only meetings with no layout file yet are pulled. To pull again:
 - `meeting_keys`: re-pull just these meetings
 - `refetch_all`: re-pull every meeting in scope
@@ -35,8 +36,10 @@ from include.lake_assets import (
 )
 from include.retries import retry_only_transient
 
+from f1data import multiviewer
 from f1data.extract import PAYLOAD_COLUMN, dim_records
-from f1data.lake import lake_name, partition_values
+from f1data.f1_api import SOURCE as OPENF1
+from f1data.lake import lake_name, lake_table, partition_values
 from f1data.multiviewer.track_layout import (
     LAYOUT_ENDPOINT,
     get_layout,
@@ -47,7 +50,7 @@ from f1data.multiviewer.track_layout import (
 
 @task
 def select_meetings(params=None):
-    meetings = dim_records(bronze_column("meetings", PAYLOAD_COLUMN))
+    meetings = dim_records(bronze_column(OPENF1, "meetings", PAYLOAD_COLUMN))
     years = {int(y) for y in params["years"] or []}
     forced = {int(k) for k in params["meeting_keys"] or []}
 
@@ -57,7 +60,8 @@ def select_meetings(params=None):
 
     in_scope = [m for m in meetings if not years or m["year"] in years]
     # Only per-meeting files count; anything else under the endpoint can't say which meeting it covers.
-    in_lake = {partition_values(name).get("meeting_key") for name in lake_files(LAYOUT_ENDPOINT)} - {None}
+    layout_files = lake_files(lake_table(multiviewer.SOURCE, LAYOUT_ENDPOINT))
+    in_lake = {partition_values(name).get("meeting_key") for name in layout_files} - {None}
     have = set() if params["refetch_all"] else in_lake
     todo = [m for m in in_scope if m["meeting_key"] not in have or m["meeting_key"] in forced]
     # Forced keys count even outside `years`: naming a meeting is the stronger ask.
@@ -81,7 +85,7 @@ def extract_layout(meeting):
         if layout is None:
             return []
         table = layout_table(meeting, layout)
-    return [write_and_upload(table, lake_name(LAYOUT_ENDPOINT, year, meeting_key=key))]
+    return [write_and_upload(table, lake_name(multiviewer.SOURCE, LAYOUT_ENDPOINT, year, meeting_key=key))]
 
 
 # all_done: publish what did upload even if some meetings failed. Later runs skip those

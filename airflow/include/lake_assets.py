@@ -2,7 +2,7 @@
 
 Downstream DAGs (BigQuery external tables now, maybe MotherDuck later) schedule on
 these instead of being wired into the extracts. Each event's extra lists the
-endpoints that got files, so a consumer only has to look at what changed.
+lake tables ("openf1/laps") that got files, so a consumer only has to look at what changed.
 """
 
 from collections.abc import Iterable
@@ -10,7 +10,7 @@ from collections.abc import Iterable
 from airflow.sdk import Asset
 from airflow.sdk.exceptions import AirflowSkipException
 
-from f1data.lake import lake_endpoint
+from f1data.lake import lake_table_of
 
 OPENF1_LAKE_DIMS = Asset(name="openf1_lake_dims")
 OPENF1_LAKE_FACTS = Asset(name="openf1_lake_facts")
@@ -21,25 +21,25 @@ MULTIVIEWER_LAKE_TRACK_LAYOUT = Asset(name="multiviewer_lake_track_layout")
 
 
 def publish_lake_update(asset: Asset, uploads: Iterable[Iterable[str]], outlet_events) -> list[str]:
-    """Record which endpoints got files on the asset event; return them.
+    """Record which lake tables ("openf1/laps") got files on the asset event; return them.
 
     uploads is the extract tasks' return values: each a list of gs://bucket/endpoint/... URIs.
     Skips (so no event is emitted) when the run wrote nothing.
     """
     # gs://bucket/<lake_name>: drop the scheme and bucket, f1data reads the rest.
-    endpoints = sorted({lake_endpoint(uri.split("/", 3)[3]) for batch in uploads for uri in batch or []})
-    if not endpoints:
+    tables = sorted({lake_table_of(uri.split("/", 3)[3]) for batch in uploads for uri in batch or []})
+    if not tables:
         raise AirflowSkipException("no lake files written, nothing to publish")
-    outlet_events[asset].extra = {"endpoints": endpoints}
-    return endpoints
+    outlet_events[asset].extra = {"tables": tables}
+    return tables
 
 
-def endpoints_from_events(triggering_asset_events) -> list[str]:
-    """Union of the endpoints listed on the asset events that triggered this run."""
+def tables_from_events(triggering_asset_events) -> list[str]:
+    """Union of the lake tables listed on the asset events that triggered this run."""
     found = {
-        endpoint
+        table
         for events in (triggering_asset_events or {}).values()
         for event in events
-        for endpoint in (event.extra or {}).get("endpoints", [])
+        for table in (event.extra or {}).get("tables", [])
     }
     return sorted(found)
