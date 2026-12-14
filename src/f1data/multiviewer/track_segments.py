@@ -5,6 +5,9 @@ Every metre of the lap falls in exactly one segment, so per-lap analysis can sum
     segments = track_segments(json.loads(row["payload"]))   # row: a track_layout record
     table = segments_table(row)
 
+Airflow writes them to bronze_multiviewer.track_segments, a native BigQuery table
+rebuilt from all layouts each run; it isn't a lake table.
+
 MultiViewer's numbered corners decide which corners there are and their names; the
 outline's curvature decides where each starts and ends. Everything between two corners
 is a straight, unnumbered kinks included. Whether a corner is taken flat is a speed
