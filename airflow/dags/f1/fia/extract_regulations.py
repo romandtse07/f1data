@@ -28,8 +28,6 @@ browsing included. So:
 PDFs only, so there's no lake asset or BigQuery table.
 """
 
-
-
 import tempfile
 import time
 from pathlib import Path
@@ -126,7 +124,7 @@ def fetch_file(doc):
                        description="Only these seasons, e.g. [2024] (empty = every season)"),
         "files": Param(None, type=["array", "null"],
                        examples=[["fia_2026_f1_regulations_-_section_b_sporting_-_iss_09_-_2026-10-01.pdf"]],
-                       description="Only these documents: URL or FIA file name (empty = all)"),
+                       description="Only these documents: URL, FIA file name or lake file name (empty = all)"),
     },
 )
 def fia_regulations_download():
