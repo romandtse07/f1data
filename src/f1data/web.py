@@ -1,4 +1,7 @@
-"""HTTP pieces every source shares: request timeout, client-side rate limiting, which errors to retry."""
+"""HTTP pieces every source shares: request timeout, client-side rate limiting, which errors to retry.
+
+Named web, not http, so it can never shadow the standard library's http module.
+"""
 import threading
 import time
 from collections import deque

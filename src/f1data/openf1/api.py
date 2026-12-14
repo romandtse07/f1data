@@ -8,7 +8,7 @@ from urllib.parse import quote
 
 import requests
 
-from f1data.http import REQUEST_TIMEOUT_S, RateLimiter
+from f1data.web import REQUEST_TIMEOUT_S, RateLimiter
 
 log = logging.getLogger(__name__)
 

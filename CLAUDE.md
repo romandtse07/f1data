@@ -3,7 +3,7 @@
 An extract package (`src/f1data`) with one subpackage per source (`openf1`, `jolpica`, `multiviewer`), Astro Airflow DAGs (`airflow/`, likewise one folder per source) and GCS infrastructure in OpenTofu (`infra/`). Developed on Windows.
 
 ## Where code goes
-- `src/f1data`: everything about the API, schemas, the parquet format and the lake layout. It must not import Airflow. Source-specific code goes in `src/f1data/<source>/`; only what every source shares sits at the top (`http.py` for timeouts, rate limiting and retryable errors; `lake.py`; `external_tables.py`).
+- `src/f1data`: everything about the API, schemas, the parquet format and the lake layout. It must not import Airflow. Source-specific code goes in `src/f1data/<source>/`; only what every source shares sits at the top (`web.py` for timeouts, rate limiting and retryable errors; `lake.py`; `external_tables.py`).
 - `airflow/dags`, `airflow/include`: orchestration only. That covers how much to pull per task, temp directories and uploading to GCS.
 
 ## Non-standard wiring
