@@ -19,7 +19,7 @@ def lake_partition_keys(table: str) -> tuple[str, ...] | None:
     """
     storage = GCSHook(impersonation_chain=Variable.get("airflow_sa")).get_conn()
     blobs = storage.list_blobs(
-        Variable.get("raw_bucket"), prefix=f"{table}/", match_glob=f"{table}/**/{FILE_NAME}", max_results=1
+        Variable.get("raw_bucket"), prefix=f"{table}/", match_glob=f"{table}/year=*/**/{FILE_NAME}", max_results=1
     )
     sample = next(iter(blobs), None)
     return partition_keys(sample.name) if sample else None

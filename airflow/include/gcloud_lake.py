@@ -33,9 +33,12 @@ def upload(path: Path, root: str) -> str:
 
 
 def lake_files(table: str) -> list[str]:
-    """Names (lake_name paths, no gs:// prefix) of every part file a lake table ("openf1/laps") has in the bucket."""
+    """Names (lake_name paths, no gs:// prefix) of every part file a lake table ("openf1/laps") has in the bucket.
+
+    Only files under a year= folder count, as lake_name writes them; strays elsewhere are ignored.
+    """
     storage = GCSHook(impersonation_chain=Variable.get("airflow_sa")).get_conn()
     blobs = storage.list_blobs(
-        Variable.get("raw_bucket"), prefix=f"{table}/", match_glob=f"{table}/**/{FILE_NAME}"
+        Variable.get("raw_bucket"), prefix=f"{table}/", match_glob=f"{table}/year=*/**/{FILE_NAME}"
     )
     return [b.name for b in blobs]
