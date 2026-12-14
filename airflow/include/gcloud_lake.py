@@ -12,7 +12,7 @@ import pyarrow as pa
 from airflow.providers.google.cloud.hooks.gcs import GCSHook
 from airflow.sdk import Variable
 
-from f1data.lake import write_parquet
+from f1data.lake import FILE_NAME, write_parquet
 
 log = logging.getLogger(__name__)
 
@@ -30,3 +30,15 @@ def upload(path: Path, root: str) -> str:
     name = path.relative_to(root).as_posix()
     GCSHook(impersonation_chain=Variable.get("airflow_sa")).upload(bucket, name, str(path))
     return f"gs://{bucket}/{name}"
+
+
+def lake_files(table: str) -> list[str]:
+    """Names (lake_name paths, no gs:// prefix) of every part file a lake table ("openf1/laps") has in the bucket.
+
+    Only files under a year= folder count, as lake_name writes them; strays elsewhere are ignored.
+    """
+    storage = GCSHook(impersonation_chain=Variable.get("airflow_sa")).get_conn()
+    blobs = storage.list_blobs(
+        Variable.get("raw_bucket"), prefix=f"{table}/", match_glob=f"{table}/year=*/**/{FILE_NAME}"
+    )
+    return [b.name for b in blobs]

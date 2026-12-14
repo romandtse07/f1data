@@ -9,13 +9,11 @@ function Get-TofuOutput($name) {
 $bucket = Get-TofuOutput raw_bucket
 $sa = Get-TofuOutput airflow_sa_email
 $project = Get-TofuOutput project_id
-$bronze = Get-TofuOutput bronze_dataset
 $bqLocation = Get-TofuOutput bronze_location
 @"
 AIRFLOW_VAR_RAW_BUCKET=$bucket
 AIRFLOW_VAR_AIRFLOW_SA=$sa
 AIRFLOW_VAR_GCP_PROJECT=$project
-AIRFLOW_VAR_BRONZE_DATASET=$bronze
 AIRFLOW_VAR_BRONZE_LOCATION=$bqLocation
 AIRFLOW_CONN_GOOGLE_CLOUD_DEFAULT={"conn_type":"google_cloud_platform","extra":{"project":"$project"}}
 "@ | Set-Content -Encoding ascii airflow/.env

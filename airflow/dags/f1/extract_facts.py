@@ -2,11 +2,11 @@
 ## F1 Fact Extract
 
 Pulls telemetry (car_data, location, intervals) per session and writes one file per
-endpoint and session: endpoint/year=YYYY/session_key=N/part-0.parquet.
+endpoint and session: openf1/endpoint/year=YYYY/session_key=N/part-0.parquet.
 Only sessions that have already ended are pulled.
 
 Once every extract succeeds and at least one file was written, publishes the
-openf1_lake_facts asset (listing the endpoints written) for downstream DAGs.
+openf1_lake_facts asset (listing the lake tables written) for downstream DAGs.
 """
 
 from datetime import datetime, timedelta, timezone
@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 from airflow.sdk import Param, dag, get_current_context, task
 
 from f1data.extract import FCT_ENDPOINTS, list_sessions, pull_fct_session, session_year
+from f1data.f1_api import SOURCE
 from f1data.lake import lake_name
 from include.lake_assets import OPENF1_LAKE_FACTS, publish_lake_update
 from include.gcloud_lake import write_and_upload
@@ -55,7 +56,7 @@ def extract_fact(session, endpoint):
         table = pull_fct_session(endpoint, session)
     if table is None:
         return []
-    name = lake_name(endpoint, session_year(session), session_key=session["session_key"])
+    name = lake_name(SOURCE, endpoint, session_year(session), session_key=session["session_key"])
     return [write_and_upload(table, name)]
 
 

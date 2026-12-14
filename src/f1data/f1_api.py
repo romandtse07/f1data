@@ -11,6 +11,8 @@ import requests
 
 log = logging.getLogger(__name__)
 
+# Name of this source in the lake (root folder) and in BigQuery (bronze_openf1).
+SOURCE = "openf1"
 BASE_URL = "https://api.openf1.org"
 API_VERSION = "v1"
 REQUEST_TIMEOUT_S = 120

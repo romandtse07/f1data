@@ -1,8 +1,16 @@
 """Write f1data tables as lake files: object layout and Parquet encoding.
 
+Every file sits under its source, then its endpoint:
+
+    <source>/<endpoint>/year=YYYY[/meeting_key=N | /session_key=N]/part-0.parquet
+
+The source is the same name everywhere: the lake's root folder, the bronze dataset
+(bronze_<source>, see f1data.external_tables) and the dbt source. A "lake table" is
+the "<source>/<endpoint>" prefix, e.g. "openf1/laps": one BigQuery table each.
+
 Writes to a local path only. Where that path lives (temp dir, bucket) is the caller's call:
 
-    name = lake_name("laps", 2024)
+    name = lake_name("openf1", "laps", 2024)
     write_parquet(table, Path(root) / name)
 """
 import logging
@@ -20,8 +28,10 @@ DELTA_COLUMNS = {"date", "x", "y", "z"}
 _TS = pa.timestamp("us", tz="UTC")
 
 
-def lake_name(endpoint: str, year: int, *, meeting_key: int | None = None, session_key: int | None = None) -> str:
-    """endpoint/year=YYYY[/meeting_key=N | /session_key=N]/part-0.parquet.
+def lake_name(
+        source: str, endpoint: str, year: int, *, meeting_key: int | None = None, session_key: int | None = None
+    ) -> str:
+    """source/endpoint/year=YYYY[/meeting_key=N | /session_key=N]/part-0.parquet.
 
     Fixed per key, so a re-run overwrites exactly the file it covers. Name at the
     grain you pulled: a file written from one meeting's rows must carry meeting_key,
@@ -29,7 +39,10 @@ def lake_name(endpoint: str, year: int, *, meeting_key: int | None = None, sessi
     """
     if meeting_key is not None and session_key is not None:
         raise ValueError("pass meeting_key or session_key, not both")
-    parts = [endpoint, f"year={year}"]
+    for label, value in (("source", source), ("endpoint", endpoint)):
+        if not value or "/" in value or "=" in value:
+            raise ValueError(f"bad {label} {value!r}")
+    parts = [source, endpoint, f"year={year}"]
     if meeting_key is not None:
         parts.append(f"meeting_key={meeting_key}")
     if session_key is not None:
@@ -37,22 +50,50 @@ def lake_name(endpoint: str, year: int, *, meeting_key: int | None = None, sessi
     return "/".join([*parts, FILE_NAME])
 
 
+def lake_table(source: str, endpoint: str) -> str:
+    """The "<source>/<endpoint>" prefix every file of one table sits under."""
+    return f"{source}/{endpoint}"
+
+
+def split_lake_table(table: str) -> tuple[str, str]:
+    """("openf1", "laps") from "openf1/laps"."""
+    source, sep, endpoint = table.partition("/")
+    if not sep or not source or not endpoint or "/" in endpoint:
+        raise ValueError(f"not a <source>/<endpoint> lake table: {table!r}")
+    return source, endpoint
+
+
 def partition_keys(name: str) -> tuple[str, ...]:
     """The key=value folders of a lake_name, in path order, e.g. ("year", "meeting_key")."""
-    folders = _lake_parts(name)[1:-1]
-    return tuple(f.split("=", 1)[0] for f in folders)
+    return tuple(f.split("=", 1)[0] for f in _lake_parts(name)[2:-1])
+
+
+def partition_values(name: str) -> dict[str, int]:
+    """The key=value folders of a lake_name as ints, e.g. {"year": 2024, "meeting_key": 1229}."""
+    return {k: int(v) for k, v in (f.split("=", 1) for f in _lake_parts(name)[2:-1])}
+
+
+def lake_source(name: str) -> str:
+    """The source a lake_name belongs to, e.g. "openf1"."""
+    return _lake_parts(name)[0]
 
 
 def lake_endpoint(name: str) -> str:
     """The endpoint a lake_name belongs to, e.g. "laps"."""
-    return _lake_parts(name)[0]
+    return _lake_parts(name)[1]
+
+
+def lake_table_of(name: str) -> str:
+    """The lake table a lake_name belongs to, e.g. "openf1/laps"."""
+    parts = _lake_parts(name)
+    return lake_table(parts[0], parts[1])
 
 
 def _lake_parts(name: str) -> list[str]:
     parts = name.split("/")
-    folders = parts[1:-1]
-    if (len(parts) < 3 or parts[-1] != FILE_NAME or not folders[0].startswith("year=")
-            or not all("=" in f for f in folders)):
+    folders = parts[2:-1]
+    if (len(parts) < 4 or parts[-1] != FILE_NAME or "=" in parts[0] or "=" in parts[1]
+            or not folders[0].startswith("year=") or not all("=" in f for f in folders)):
         raise ValueError(f"not a lake_name path: {name!r}")
     return parts
 
