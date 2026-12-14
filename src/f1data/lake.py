@@ -37,6 +37,15 @@ def lake_name(endpoint: str, year: int, *, meeting_key: int | None = None, sessi
     return "/".join([*parts, FILE_NAME])
 
 
+def partition_keys(name: str) -> tuple[str, ...]:
+    """The key=value folders of a lake_name, in path order, e.g. ("year", "meeting_key")."""
+    folders = name.split("/")[1:-1]
+    keys = tuple(f.split("=", 1)[0] for f in folders)
+    if not keys or keys[0] != "year" or not all("=" in f for f in folders):
+        raise ValueError(f"not a lake_name path: {name!r}")
+    return keys
+
+
 def write_parquet(table: pa.Table, path: Path | str) -> Path:
     """Stamp `_extracted_at` and write zstd Parquet, delta-encoding DELTA_COLUMNS."""
     path = Path(path)
