@@ -18,6 +18,8 @@ OPENF1_LAKE_FACTS = Asset(name="openf1_lake_facts")
 OPENF1_LAKE_MEETINGS = Asset(name="openf1_lake_meetings")
 # MultiViewer (not OpenF1) track layouts, one file per meeting.
 MULTIVIEWER_LAKE_TRACK_LAYOUT = Asset(name="multiviewer_lake_track_layout")
+# Jolpica (not OpenF1) season history: races, results, qualifying, sprint, final standings.
+JOLPICA_LAKE_HISTORY = Asset(name="jolpica_lake_history")
 
 
 def publish_lake_update(asset: Asset, uploads: Iterable[Iterable[str]], outlet_events) -> list[str]:
