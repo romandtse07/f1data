@@ -36,7 +36,7 @@ def upload(path: Path, root: str, *, mime_type: str | None = None, metadata: dic
 
 
 def bucket_names(prefix: str) -> list[str]:
-    """Names (no gs:// prefix) of every object under `prefix` in the raw bucket, e.g. "fia_regulations/"."""
+    """Names (no gs:// prefix) of every object under `prefix` in the raw bucket, e.g. "fia/regulations/"."""
     storage = GCSHook(impersonation_chain=Variable.get("airflow_sa")).get_conn()
     return [b.name for b in storage.list_blobs(Variable.get("raw_bucket"), prefix=prefix)]
 

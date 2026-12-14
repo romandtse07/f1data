@@ -12,7 +12,7 @@ The PDFs carry no Last-Modified or ETag, and older file names have no date
 (fia_formula_1_financial_regulations_iss.11.pdf), so the listing's publish date is the
 one date every document has. Every lake name starts with it:
 
-    fia_regulations/year=2026/2026-10-19_fia_2026_f1_regulations_-_section_b_sporting_-_iss_09_-_2026-10-01.pdf
+    fia/regulations/year=2026/2026-10-19_fia_2026_f1_regulations_-_section_b_sporting_-_iss_09_-_2026-10-01.pdf
 
 year is the season the FIA files the document under, not the year it was published. A
 document republished at the same URL with a new date gets a new name, so the earlier
@@ -46,6 +46,8 @@ RATE_LIMITS: tuple[tuple[int, float], ...] = ((1, REQUEST_INTERVAL_S),)
 # Answers that mean fia.com is turning us away; never retried.
 REFUSED_STATUS = {403, 429}
 MIME_TYPE = "application/pdf"
+# This document kind's folder under the source: fia/regulations/.
+FOLDER = "regulations"
 
 _session = requests.Session()
 _session.headers["User-Agent"] = "f1data"
@@ -77,8 +79,13 @@ class Regulation:
 
     @property
     def lake_name(self) -> str:
-        """fia_regulations/year=<season>/<file_name>."""
-        return f"{SOURCE}/year={self.season}/{self.file_name}"
+        """fia/regulations/year=<season>/<file_name>."""
+        return f"{lake_prefix()}year={self.season}/{self.file_name}"
+
+    def matches(self, wanted: str) -> bool:
+        """True if `wanted` names this document: its URL, the FIA's file name, or its file_name in the lake."""
+        fia_name = unquote(urlsplit(self.url).path.rsplit("/", 1)[-1])
+        return wanted.strip() in (self.url, fia_name, self.file_name)
 
     def to_dict(self) -> dict:
         """JSON-safe, for passing between tasks."""
@@ -87,6 +94,11 @@ class Regulation:
     @classmethod
     def from_dict(cls, d: dict) -> "Regulation":
         return cls(int(d["season"]), date.fromisoformat(d["published"]), d["title"], d["url"])
+
+
+def lake_prefix() -> str:
+    """"fia/regulations/": every regulation file sits under it."""
+    return f"{SOURCE}/{FOLDER}/"
 
 
 def list_regulations() -> list[Regulation]:
