@@ -32,7 +32,7 @@ from urllib.parse import unquote, urljoin, urlsplit
 import requests
 
 from f1data.fia import SOURCE
-from f1data.http import REQUEST_TIMEOUT_S, RateLimiter
+from f1data.web import REQUEST_TIMEOUT_S, RateLimiter
 
 log = logging.getLogger(__name__)
 
@@ -60,7 +60,7 @@ _UNSAFE = re.compile(r"[^A-Za-z0-9._-]+")
 class FiaRefusedError(Exception):
     """fia.com refused a request (429/403): stop, and leave it alone until the block lifts.
 
-    Deliberately not a requests.HTTPError, so f1data.http.is_transient says no and nothing retries it.
+    Deliberately not a requests.HTTPError, so f1data.web.is_transient says no and nothing retries it.
     """
 
 
