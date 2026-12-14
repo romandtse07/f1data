@@ -44,6 +44,7 @@ from f1data.fia.regulations import (
     download,
     lake_prefix,
     list_regulations,
+    missing,
 )
 
 MAX_FILES = 40
@@ -72,8 +73,7 @@ def select_new(params=None):
             raise ValueError(f"not in the listing{' for those seasons' if years else ''}: {unmatched}")
         listed = [reg for reg in listed if any(reg.matches(f) for f in files)]
         print(f"only {len(listed)} named file(s)")
-    have = {name.rsplit("/", 1)[-1] for name in bucket_names(lake_prefix())}
-    new = sorted((reg for reg in listed if reg.file_name not in have), key=lambda r: (-r.season, r.published))
+    new = sorted(missing(listed, bucket_names(lake_prefix())), key=lambda r: (-r.season, r.published))
     todo = new[:params["max_files"]]
     print(f"{len(listed)} listed, {len(listed) - len(new)} already in the lake, {len(new)} missing, "
           f"fetching {len(todo)} this run")
@@ -91,8 +91,8 @@ def fetch_file(doc):
     failed = ti.get_ti_count(dag_id=ti.dag_id, task_ids=[ti.task_id], run_ids=[ti.run_id], states=["failed"])
     if failed:
         raise AirflowSkipException(f"{failed} file(s) already failed in this run; not touching fia.com")
-    if reg.lake_name in bucket_names(reg.lake_name):
-        raise AirflowSkipException(f"{reg.lake_name} is already in the lake")
+    if not missing([reg], bucket_names(lake_prefix())):
+        raise AirflowSkipException(f"{reg.file_name} is already in the lake")
 
     # Each task is a fresh process, so the pace is kept here, not by a limiter.
     time.sleep(REQUEST_INTERVAL_S)

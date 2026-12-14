@@ -54,6 +54,7 @@ _session.headers["User-Agent"] = "f1data"
 _limiter = RateLimiter(RATE_LIMITS)
 
 _SEASON_HEADER = re.compile(r"(\d{4})(?: Regulations)?")
+_HAS_YEAR = re.compile(r"\b(?:19|20)\d{2}\b")
 _UNSAFE = re.compile(r"[^A-Za-z0-9._-]+")
 
 
@@ -85,7 +86,10 @@ class Regulation:
     def matches(self, wanted: str) -> bool:
         """True if `wanted` names this document: its URL, the FIA's file name, or its file_name in the lake."""
         fia_name = unquote(urlsplit(self.url).path.rsplit("/", 1)[-1])
-        return wanted.strip() in (self.url, fia_name, self.file_name)
+        wanted = wanted.strip()
+        names = (self.url, unquote(self.url), fia_name, self.file_name)
+        # Also unquoted, so a name or URL copied from a browser (%20 and the like) still matches.
+        return wanted in names or unquote(wanted) in names
 
     def to_dict(self) -> dict:
         """JSON-safe, for passing between tasks."""
@@ -99,6 +103,16 @@ class Regulation:
 def lake_prefix() -> str:
     """"fia/regulations/": every regulation file sits under it."""
     return f"{SOURCE}/{FOLDER}/"
+
+
+def missing(regs: list[Regulation], lake_names: list[str]) -> list[Regulation]:
+    """The documents in `regs` that aren't in the lake yet, given the object names under lake_prefix().
+
+    A document counts as there when an object with its file_name exists under any year=, so
+    the FIA moving it to another season doesn't fetch it again.
+    """
+    have = {name.rsplit("/", 1)[-1] for name in lake_names}
+    return [reg for reg in regs if reg.file_name not in have]
 
 
 def list_regulations() -> list[Regulation]:
@@ -129,6 +143,13 @@ def parse_listing(page: str) -> list[Regulation]:
                         url, first.season, first.published, reg.season, reg.published)
     if not found:
         raise ValueError(f"no regulation PDFs found on {LIST_URL}; has the listing changed?")
+    # Two URLs with one file_name would share a lake object, and the second would never be fetched.
+    by_name: dict[str, list[str]] = {}
+    for reg in found.values():
+        by_name.setdefault(reg.file_name, []).append(reg.url)
+    clashes = {name: urls for name, urls in by_name.items() if len(urls) > 1}
+    if clashes:
+        raise ValueError(f"documents that would share a lake name: {clashes}; file_name needs to tell them apart")
     return sorted(found.values(), key=lambda r: (r.season, r.published, r.url))
 
 
@@ -174,8 +195,9 @@ def _is_fia_pdf(url: str) -> bool:
 class _ListingParser(HTMLParser):
     """Collects (season, href, title, published) for each <a download> item, under the latest season heading.
 
-    Headings that aren't a season ("Archives", "Section A", "Sporting") leave the season as it was.
-    Items with a <div class="tag"> belong to the flat, paged list and are skipped.
+    Headings that aren't a season ("Archives", "Section A", "Sporting") leave the season as it was;
+    a heading with a year in it that isn't a season heading raises ValueError, so documents are
+    never filed under the wrong season. Items with a <div class="tag"> belong to the flat, paged list and are skipped.
     """
 
     def __init__(self):
@@ -184,33 +206,46 @@ class _ListingParser(HTMLParser):
         self._season: int | None = None
         self._link: dict[str, str] | None = None
         self._field: str | None = None
+        self._field_tag: str | None = None
+        self._depth = 0
         self._text: list[str] = []
 
     def handle_starttag(self, tag, attrs):
+        if self._field:
+            # Inside a field: only track nesting, so a <span> in a title doesn't end it.
+            if tag == self._field_tag:
+                self._depth += 1
+            return
         attrs = dict(attrs)
         classes = (attrs.get("class") or "").split()
         if tag == "div" and "view-grouping-header" in classes:
-            self._start("header")
+            self._start("header", tag)
         elif tag == "a" and "download" in attrs and attrs.get("href"):
             self._link = {"href": attrs["href"]}
         elif self._link is not None and tag == "div" and "tag" in classes:
             self._link["flat"] = "1"
         elif self._link is not None and tag == "div" and "title" in classes:
-            self._start("title")
+            self._start("title", tag)
         elif self._link is not None and tag == "span" and "date-display-single" in classes:
-            self._start("published")
+            self._start("published", tag)
 
     def handle_data(self, data):
         if self._field:
             self._text.append(data)
 
     def handle_endtag(self, tag):
-        if self._field and tag in ("div", "span"):
+        if self._field and tag == self._field_tag:
+            self._depth -= 1
+            if self._depth:
+                return
             text = " ".join("".join(self._text).split())
             if self._field == "header":
                 m = _SEASON_HEADER.fullmatch(text)
                 if m:
                     self._season = int(m.group(1))
+                elif _HAS_YEAR.search(text):
+                    raise ValueError(f"heading {text!r} names a year but isn't a season heading; "
+                                     "has the listing changed?")
             elif self._link is not None:
                 self._link[self._field] = text
             self._field = None
@@ -219,6 +254,8 @@ class _ListingParser(HTMLParser):
             if "title" in link and "published" in link and "flat" not in link:
                 self.items.append((self._season, link["href"], link["title"], link["published"]))
 
-    def _start(self, field: str):
+    def _start(self, field: str, tag: str):
         self._field = field
+        self._field_tag = tag
+        self._depth = 1
         self._text = []
