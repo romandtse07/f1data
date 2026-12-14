@@ -13,8 +13,8 @@ from airflow.sdk import dag, task, Param, get_current_context
 from airflow.sdk.exceptions import AirflowSkipException
 from datetime import datetime
 
-from f1data.extract import list_sessions, pull_dim, split_by_meeting, split_by_year
-from f1data.f1_api import SOURCE
+from f1data.openf1 import SOURCE
+from f1data.openf1.extract import list_sessions, pull_dim, split_by_meeting, split_by_year
 from f1data.lake import lake_name, lake_table
 from include.lake_assets import OPENF1_LAKE_DIMS, OPENF1_LAKE_MEETINGS, publish_lake_update
 from include.gcloud_lake import write_and_upload

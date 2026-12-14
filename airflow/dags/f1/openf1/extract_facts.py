@@ -13,8 +13,8 @@ from datetime import datetime, timedelta, timezone
 
 from airflow.sdk import Param, dag, get_current_context, task
 
-from f1data.extract import FCT_ENDPOINTS, list_sessions, pull_fct_session, session_year
-from f1data.f1_api import SOURCE
+from f1data.openf1 import SOURCE
+from f1data.openf1.extract import FCT_ENDPOINTS, list_sessions, pull_fct_session, session_year
 from f1data.lake import lake_name
 from include.lake_assets import OPENF1_LAKE_FACTS, publish_lake_update
 from include.gcloud_lake import write_and_upload

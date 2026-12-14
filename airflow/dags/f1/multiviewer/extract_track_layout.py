@@ -37,8 +37,6 @@ from include.lake_assets import (
 from include.retries import retry_only_transient
 
 from f1data import multiviewer
-from f1data.extract import PAYLOAD_COLUMN, dim_records
-from f1data.f1_api import SOURCE as OPENF1
 from f1data.lake import lake_name, lake_table, partition_values
 from f1data.multiviewer.track_layout import (
     LAYOUT_ENDPOINT,
@@ -46,6 +44,8 @@ from f1data.multiviewer.track_layout import (
     layout_table,
     layout_url,
 )
+from f1data.openf1 import SOURCE as OPENF1
+from f1data.openf1.extract import PAYLOAD_COLUMN, dim_records
 
 
 @task

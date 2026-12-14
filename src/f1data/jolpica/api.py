@@ -13,7 +13,7 @@ from collections.abc import Iterator
 
 import requests
 
-from f1data.f1_api import REQUEST_TIMEOUT_S, RateLimiter
+from f1data.http import REQUEST_TIMEOUT_S, RateLimiter
 
 log = logging.getLogger(__name__)
 
@@ -52,7 +52,7 @@ def get_page(path: str, offset: int = 0) -> dict:
     """The MRData object of one page of `path` (e.g. "2024/results"), PAGE_LIMIT rows from `offset`.
 
     Waits out 429s (up to MAX_429_WAIT_S each). Raises requests.HTTPError for anything
-    else, including a 429 that asks for a longer wait (f1_api.is_transient retries those),
+    else, including a 429 that asks for a longer wait (f1data.http.is_transient retries those),
     and ValueError on a redirect.
     """
     url = f"{BASE_URL}/{_check_path(path)}.json"

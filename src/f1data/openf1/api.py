@@ -1,7 +1,6 @@
+"""GET OpenF1 (api.openf1.org) under its free-tier rate limit, which covers every process on this IP."""
 import logging
-import threading
 import time
-from collections import deque
 from collections.abc import Iterator, Sequence
 from datetime import datetime, timedelta, timezone
 from typing import Literal, TypeAlias
@@ -9,13 +8,12 @@ from urllib.parse import quote
 
 import requests
 
+from f1data.http import REQUEST_TIMEOUT_S, RateLimiter
+
 log = logging.getLogger(__name__)
 
-# Name of this source in the lake (root folder) and in BigQuery (bronze_openf1).
-SOURCE = "openf1"
 BASE_URL = "https://api.openf1.org"
 API_VERSION = "v1"
-REQUEST_TIMEOUT_S = 120
 
 # OpenF1 free tier: (max requests, per seconds). Every window must have room before a request goes out.
 RATE_LIMITS: tuple[tuple[int, float], ...] = ((3, 1.0), (30, 60.0))
@@ -51,47 +49,6 @@ Filter: TypeAlias = tuple[str, Op, datetime | int | float | str]
 
 class TooMuchDataError(Exception):
     """OpenF1 refused the query as too large (HTTP 422). Narrow the filters and retry."""
-
-
-def is_transient(exc: BaseException) -> bool:
-    """True if retrying the same request later could succeed: network trouble, timeouts,
-    OpenF1 server errors, or 429s that outlasted the in-process backoff.
-
-    Everything else (bad data, a 4xx, a too-much-data 422 at MIN_WINDOW) fails the
-    same way every time, so retrying only downloads it all again.
-    """
-    if isinstance(exc, (requests.ConnectionError, requests.Timeout, requests.exceptions.ChunkedEncodingError)):
-        return True
-    if isinstance(exc, requests.HTTPError) and exc.response is not None:
-        return exc.response.status_code >= 500 or exc.response.status_code == 429
-    return False
-
-
-class RateLimiter:
-    """Blocks until a request fits inside every (max_calls, per_seconds) limit."""
-
-    def __init__(self, limits: Sequence[tuple[int, float]]):
-        self._limits = limits
-        self._horizon = max(per for _, per in limits)
-        self._calls: deque[float] = deque()
-        self._lock = threading.Lock()
-
-    def acquire(self) -> None:
-        with self._lock:
-            while True:
-                now = time.monotonic()
-                while self._calls and now - self._calls[0] >= self._horizon:
-                    self._calls.popleft()
-                wait = 0.0
-                for max_calls, per in self._limits:
-                    recent = [t for t in self._calls if now - t < per]
-                    if len(recent) >= max_calls:
-                        # Room opens when the oldest call that keeps this window full ages out.
-                        wait = max(wait, recent[-max_calls] + per - now)
-                if wait <= 0:
-                    self._calls.append(now)
-                    return
-                time.sleep(wait)
 
 
 _session = requests.Session()
