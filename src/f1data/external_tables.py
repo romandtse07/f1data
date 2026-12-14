@@ -15,10 +15,11 @@ from importlib.resources import files
 from string import Template
 from typing import get_args
 
-from f1data import multiviewer
+from f1data import jolpica, multiviewer
 from f1data.extract import FCT_ENDPOINTS
 from f1data.f1_api import SOURCE as OPENF1
 from f1data.f1_api import DimEndpoint
+from f1data.jolpica.history import ENDPOINTS as JOLPICA_ENDPOINTS
 from f1data.lake import lake_table, split_lake_table
 from f1data.multiviewer.track_layout import LAYOUT_ENDPOINT
 
@@ -26,6 +27,7 @@ from f1data.multiviewer.track_layout import LAYOUT_ENDPOINT
 LAKE_SOURCES: dict[str, tuple[str, ...]] = {
     OPENF1: (*get_args(DimEndpoint), *FCT_ENDPOINTS),
     multiviewer.SOURCE: (LAYOUT_ENDPOINT,),
+    jolpica.SOURCE: tuple(JOLPICA_ENDPOINTS),
 }
 # Every lake table, "<source>/<endpoint>"; each gets an external table.
 LAKE_TABLES: tuple[str, ...] = tuple(lake_table(s, e) for s, endpoints in LAKE_SOURCES.items() for e in endpoints)

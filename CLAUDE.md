@@ -18,19 +18,11 @@ An OpenF1 extract package (`src/f1data`), Astro Airflow DAGs (`airflow/`) and GC
 
 ## Worktrees and parallel work
 - **Location.** Worktrees go in `.claude/worktrees/<name>/` (gitignored). Branches are shared through the main `.git`. Remove a worktree with `git worktree remove`, not by deleting the folder.
-- **What a new worktree doesn't have.** It starts from a commit, so uncommitted changes in the main checkout aren't there. It also lacks the gitignored files it may need:
+- **What worktrees are for.** Editing, unit tests and commits only. A worktree starts from a commit, so uncommitted changes in the main checkout aren't there. It also lacks the gitignored files it may need:
   - `.venv`: point at the main one or build a new one
-  - `airflow/.env`: copy it from the main checkout
-  - `infra/terraform/prod.tfvars`: copy only if the worktree needs tofu
-- **Running Airflow.** Run only one local Airflow stack at a time, from whichever checkout is being tested. The reasons:
-  - Both stacks would use the same host ports (UI and Postgres).
-  - Both would write to the same bucket.
-  - Both would share the OpenF1 rate limit.
-- **Parallel Airflow work.** Edit and unit-test in the worktree. Then do one of these:
-  - Stop the main stack and run `astro dev start` from the worktree's `airflow/`.
-  - Merge the branch and test in the main checkout.
-
-  Each stack mounts its own checkout's `../src`, so the running stack always reflects the checkout it was started from.
+  - `infra/terraform/prod.tfvars`: copy only if the worktree needs tofu. A tofu change applied from a branch isn't in `main` until that branch merges, so an apply from `main` would undo it. Tell the user when that's the case.
+- **Airflow runs only from the main checkout, never from a worktree.** There is one stack: `astro dev start` in the main checkout's `airflow/`. Astro names a stack after its folder, so starting one in a worktree creates a separate stack with an empty database and none of the run history. Never suggest it. One stack also means one branch under test at a time, which the shared bucket and rate limits need anyway.
+- **Testing a branch in Airflow.** Commit the work in the worktree, then release the branch there (`git worktree remove`, or switch the worktree to another branch), since git won't check out one branch in two folders. Then `git switch <branch>` in the main checkout. The stack mounts `src/` and `airflow/dags/`, so it picks the branch up without a restart, unless `airflow/requirements.txt`, the Dockerfile or `docker-compose.override.yml` changed. Ask the user before switching the main checkout's branch, since another session may be testing there, and switch it back to `main` afterwards.
 - **Git.** Don't commit, push or merge unless asked. Branch off `main` before committing.
 
 ## Style

@@ -4,7 +4,7 @@
 # (DDL from f1data.external_tables), not here.
 # Keep this list in step with f1data.external_tables.LAKE_SOURCES.
 locals {
-  lake_sources = toset(["openf1", "multiviewer"])
+  lake_sources = toset(["openf1", "multiviewer", "jolpica"])
   bq_location  = "us-central1" # same as the raw bucket: external tables must sit with their data
 }
 
