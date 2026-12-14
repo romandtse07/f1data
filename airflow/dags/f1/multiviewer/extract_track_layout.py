@@ -26,7 +26,7 @@ Publishes multiviewer_lake_track_layout when it writes files, so the BigQuery ex
 """
 
 from airflow.sdk import Param, dag, get_current_context, task
-from include.gcloud_bronze import bronze_payloads
+from include.gcloud_bronze import bronze_column
 from include.gcloud_lake import lake_files, write_and_upload
 from include.lake_assets import (
     MULTIVIEWER_LAKE_TRACK_LAYOUT,
@@ -35,6 +35,7 @@ from include.lake_assets import (
 )
 from include.retries import retry_only_transient
 
+from f1data.extract import PAYLOAD_COLUMN, dim_records
 from f1data.lake import lake_name, partition_values
 from f1data.multiviewer.track_layout import (
     LAYOUT_ENDPOINT,
@@ -46,7 +47,7 @@ from f1data.multiviewer.track_layout import (
 
 @task
 def select_meetings(params=None):
-    meetings = bronze_payloads("meetings")
+    meetings = dim_records(bronze_column("meetings", PAYLOAD_COLUMN))
     years = {int(y) for y in params["years"] or []}
     forced = {int(k) for k in params["meeting_keys"] or []}
 
@@ -55,13 +56,14 @@ def select_meetings(params=None):
         raise ValueError(f"meeting_keys not in bronze meetings: {sorted(unknown)}")
 
     in_scope = [m for m in meetings if not years or m["year"] in years]
-    have = set() if params["refetch_all"] else {
-        partition_values(name)["meeting_key"] for name in lake_files(LAYOUT_ENDPOINT)
-    }
+    # Only per-meeting files count; anything else under the endpoint can't say which meeting it covers.
+    in_lake = {partition_values(name).get("meeting_key") for name in lake_files(LAYOUT_ENDPOINT)} - {None}
+    have = set() if params["refetch_all"] else in_lake
     todo = [m for m in in_scope if m["meeting_key"] not in have or m["meeting_key"] in forced]
     # Forced keys count even outside `years`: naming a meeting is the stronger ask.
     todo += [m for m in meetings if m["meeting_key"] in forced and m not in todo]
-    print(f"{len(in_scope)} meetings in scope, {len(have)} layouts in the lake, {len(todo)} to pull")
+    print(f"{len(in_scope)} meetings in scope, {len(in_lake)} layouts in the lake, {len(todo)} to pull"
+          + (" (refetch_all)" if params["refetch_all"] else ""))
     return sorted(todo, key=lambda m: m["meeting_key"])
 
 

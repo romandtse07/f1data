@@ -32,10 +32,13 @@ def check_url(url: str) -> str:
 def get_json(url: str) -> dict | None:
     """The JSON at a MultiViewer URL; None on a 404 (e.g. "Circuit not found").
 
-    Raises requests.HTTPError for any other failure (f1_api.is_transient sorts out which to retry).
+    Raises requests.HTTPError for any other failure (f1_api.is_transient sorts out which to retry),
+    and ValueError on a redirect: following one would fetch a URL check_url never saw.
     """
     _limiter.acquire()
-    resp = _session.get(check_url(url), timeout=REQUEST_TIMEOUT_S)
+    resp = _session.get(check_url(url), timeout=REQUEST_TIMEOUT_S, allow_redirects=False)
+    if resp.is_redirect:
+        raise ValueError(f"MultiViewer redirected {url} to {resp.headers.get('Location')!r}; not followed")
     if resp.status_code == 404:
         log.info("MultiViewer 404 at %s", url)
         return None

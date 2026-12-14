@@ -19,6 +19,7 @@ import io
 import json
 import logging
 from collections import defaultdict
+from collections.abc import Iterable
 from datetime import datetime, timedelta
 
 import pyarrow as pa
@@ -34,6 +35,8 @@ SESSION_PADDING = timedelta(minutes=90)
 UNKNOWN_YEAR = 0
 
 _TS = pa.timestamp("us", tz="UTC")
+# Column of a dim file holding the whole record as JSON.
+PAYLOAD_COLUMN = "payload"
 _KEYS: dict[str, pa.DataType] = {
     "date": _TS,
     "session_key": pa.int32(),
@@ -175,8 +178,13 @@ def dim_table(endpoint: DimEndpoint, records: list[dict]) -> pa.Table:
         if typ == _TS:
             values = [datetime.fromisoformat(v) if v else None for v in values]
         cols[key] = pa.array(values, type=typ)
-    cols["payload"] = pa.array([json.dumps(r, separators=(",", ":")) for r in records], pa.string())
+    cols[PAYLOAD_COLUMN] = pa.array([json.dumps(r, separators=(",", ":")) for r in records], pa.string())
     return pa.table(cols)
+
+
+def dim_records(payloads: Iterable[str]) -> list[dict]:
+    """Dim records back from their files' PAYLOAD_COLUMN values: the records as pulled."""
+    return [json.loads(p) for p in payloads]
 
 
 def _csv_to_table(body: bytes, columns: dict[str, pa.DataType], endpoint: str) -> pa.Table:
