@@ -1,7 +1,10 @@
 """
 ## F1 Data Extract Example
 
-Example that grabs a session, finds laps for that session, pushes to bucket
+Example that grabs a session, finds laps for that session, pushes to bucket.
+
+Once every extract succeeds and at least one file was written, publishes the
+openf1_lake_dims asset (listing the endpoints written) for downstream DAGs.
 """
 
 from airflow.sdk import dag, task, Param, get_current_context
@@ -9,6 +12,7 @@ from datetime import datetime
 
 from f1data.extract import list_sessions, pull_dim, split_by_meeting, split_by_year
 from f1data.lake import lake_name
+from include.lake_assets import OPENF1_LAKE_DIMS, publish_lake_update
 from include.gcloud_lake import write_and_upload
 from include.retries import retry_only_transient
 
@@ -64,6 +68,10 @@ def select_allatonce_endpoints(params=None):
 def select_meetings_endpoints(params=None):
     return[endpoint for endpoint in params["per_meeting_endpoints"] or [] if endpoint in PER_MEETING_DIMS]
 
+@task(pool="default_pool", outlets=[OPENF1_LAKE_DIMS], trigger_rule="none_failed")
+def publish_lake_update_task(allatonce_uploads, meeting_uploads, outlet_events=None):
+    return publish_lake_update(OPENF1_LAKE_DIMS, [*allatonce_uploads, *meeting_uploads], outlet_events)
+
 @dag(
     doc_md=__doc__,
     dag_id = 'f1_dim_extract',
@@ -94,6 +102,7 @@ def f1_dim_extract():
     selected_meetings = select_meetings(meetings)
     extracted_allatonce_files = extract_all_at_once.partial(meetings=meetings).expand(endpoint=select_allatonce_endpoints())
     extracted_meetings_files = extract_by_meeting.expand(endpoint=select_meetings_endpoints(), meeting=selected_meetings)
+    publish_lake_update_task(extracted_allatonce_files, extracted_meetings_files)
 
 # Instantiate the Dag
 f1_dim_extract()

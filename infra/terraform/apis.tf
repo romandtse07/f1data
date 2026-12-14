@@ -3,6 +3,7 @@ resource "google_project_service" "apis" {
     "storage.googleapis.com",
     "iam.googleapis.com",
     "iamcredentials.googleapis.com",
+    "bigquery.googleapis.com",
   ])
 
   project            = var.project_id
