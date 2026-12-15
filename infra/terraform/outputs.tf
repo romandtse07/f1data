@@ -21,3 +21,8 @@ output "bronze_location" {
   description = "Location the bronze datasets and their jobs run in"
   value       = local.bq_location
 }
+
+output "silver_dataset" {
+  description = "BigQuery dataset the dbt project builds into"
+  value       = google_bigquery_dataset.silver.dataset_id
+}

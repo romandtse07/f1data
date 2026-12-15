@@ -7,6 +7,7 @@ from f1data.multiviewer.track_position import (
     MAX_OFFSET_M,
     crossing_times,
     match_to_centerline,
+    udf_crossing_times,
 )
 from f1data.multiviewer.track_segments import centerline
 
@@ -267,3 +268,28 @@ def test_a_jump_to_the_other_leg_is_followed():
     top = (line.s > line.length_m / 2) & (np.abs(line.y - 16) < 1)
     assert np.abs(offset[i + 2:]).max() < 1.0
     assert line.s[top].min() <= s[i + 2] <= line.s[top].max()
+
+
+def test_udf_matches_then_times_in_plain_values():
+    line = centerline(stadium(400, 50))
+    t, x, y, _ = drive(line, lambda s: 60.0, laps=3, noise=0.5)
+    tc = np.arange(t[0], t[-1], 0.27)
+    v = np.full(len(tc), 60.0)
+    at = [0.0, 300.0]
+    rows = udf_crossing_times(list(t), list(x), list(y), list(tc), list(v),
+                              *(list(c) for c in columns(line)[:4]), line.length_m, at)
+    s, offset = match_to_centerline(t, x, y, *columns(line))
+    passes = crossing_times(t, s, offset, tc, v, line.length_m, at)
+    assert len(rows) == len(passes["linear"]) >= 4
+    assert [r["boundary"] for r in rows] == passes["boundary"].tolist()
+    assert [r["at_m"] for r in rows] == [at[b] for b in passes["boundary"]]
+    assert [r["speed_fit"] for r in rows] == pytest.approx(passes["speed_fit"].tolist())
+    assert all(type(r["linear"]) is float and type(r["boundary"]) is int for r in rows)
+
+
+def test_udf_gives_none_for_a_missing_fit_and_no_rows_for_no_data():
+    line = centerline(stadium(400, 50))
+    t, x, y, _ = drive(line, lambda s: 60.0, laps=2, noise=0.5)
+    rows = udf_crossing_times(list(t), list(x), list(y), None, [], *columns(line), [0.0])
+    assert rows and all(r["speed_fit"] is None for r in rows)
+    assert udf_crossing_times(None, None, None, None, None, *columns(line), [0.0]) == []

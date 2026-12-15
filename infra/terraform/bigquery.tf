@@ -39,3 +39,17 @@ resource "google_bigquery_dataset_iam_member" "airflow_bronze_editor" {
   role       = "roles/bigquery.dataEditor"
   member     = "serviceAccount:${google_service_account.airflow_service_acct.email}"
 }
+
+# Silver: the dbt project's models and UDFs (dbt/), built from the bronze datasets.
+resource "google_bigquery_dataset" "silver" {
+  dataset_id  = "silver"
+  description = "Models and functions built by the dbt project in dbt/ from the bronze datasets"
+  location    = local.bq_location # with bronze: a query can't span locations
+
+  labels = {
+    managed_by = "dbt"
+    layer      = "silver"
+  }
+
+  depends_on = [google_project_service.apis]
+}

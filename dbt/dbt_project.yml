@@ -1,0 +1,14 @@
+# Silver models over the bronze datasets. Run from this folder; see README.md.
+name: f1data
+version: "1.0.0"
+profile: f1data
+
+model-paths: ["models"]
+function-paths: ["functions"]
+clean-targets: ["target", "dbt_packages"]
+
+models:
+  f1data:
+    +materialized: view
+    track_position:
+      +materialized: table

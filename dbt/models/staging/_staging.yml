@@ -1,0 +1,13 @@
+models:
+  - name: stg_openf1__laps
+    description: OpenF1 laps, payload parsed. date_start is when the lap began; null for some first laps.
+    data_tests:
+      - unique:
+          column_name: "format('%d/%d/%d', session_key, driver_number, lap_number)"
+    columns:
+      - name: session_key
+        data_tests: [not_null]
+      - name: driver_number
+        data_tests: [not_null]
+      - name: lap_number
+        data_tests: [not_null]

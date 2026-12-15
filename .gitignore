@@ -68,3 +68,7 @@ wkg/
 !*.tfvars.example
 crash.log
 *.tfplan
+# dbt
+.venv-dbt/
+dbt_packages/
+.user.yml
