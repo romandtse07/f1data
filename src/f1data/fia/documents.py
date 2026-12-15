@@ -5,11 +5,13 @@ Checked 2026-12-15 against SEASON_URL (saved in tests/fia/fixtures/season-2026-2
   (.../season/season-2026-2072/event/Abu%20Dhabi%20Grand%20Prix);
 - the document list shows one event open (<div class="event-title active">, the latest one)
   with all its PDFs, and every other event as a closed heading with no documents;
-- each PDF has a title and "Published on dd.mm.yy HH:MM CET".
+- each PDF has a title and "Published on dd.mm.yy HH:MM CET" (or CEST).
 
 So one season page gives the latest event's documents only; the per-event pages (not used
 yet) would give the rest. The FIA's file names aren't always right ("2026_abu_dhai_grand_prix")
-and are kept as they are. Every lake name starts with the publish time, as shown (CET):
+and are kept as they are. Publish times are read as Paris local time (Europe/Paris), whatever the
+label says, so a summer time labelled "CET" still gets +02:00; the label only settles the hour
+that happens twice when the clocks go back. Every lake name starts with the publish time, as shown:
 
     fia/documents/year=2026/event=abu_dhabi_grand_prix/2026-12-12T0915_doc_67_-_2026_abu_dhai_grand_prix_-_decision_-_mclaren_right_of_review_document_62.pdf
 
@@ -24,10 +26,11 @@ import logging
 import re
 import unicodedata
 from dataclasses import asdict, dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
+from zoneinfo import ZoneInfo
 
 from f1data.fia import SOURCE
 from f1data.fia.client import HOST, download_pdf, get, is_fia_pdf, safe_file_name
@@ -41,8 +44,10 @@ DOWNLOAD_INTERVAL_S = 7.0
 # This document kind's folder under the source: fia/documents/.
 FOLDER = "documents"
 
-# The zones the page names after a publish time.
-ZONES = {"CET": timezone(timedelta(hours=1), "CET"), "CEST": timezone(timedelta(hours=2), "CEST")}
+# Publish times are Paris wall-clock times. The labels the page puts after them, and the fold each
+# picks for the hour that happens twice in October (0: the first, summer time; 1: the second).
+PARIS = ZoneInfo("Europe/Paris")
+LABEL_FOLD = {"CEST": 0, "CET": 1}
 
 _SEASON = re.compile(r"/season/season-(\d{4})-\d+(?:/|$)")
 _SEASON_PATH = re.compile(r"/documents/championships/fia-formula-one-world-championship-\d+/season/season-(\d{4})-\d+/?")
@@ -64,7 +69,7 @@ class Event:
 class Document:
     season: int
     event: str           # the event's name, as listed
-    published: datetime  # "Published on", in the zone the page names
+    published: datetime  # "Published on", as Europe/Paris time
     title: str
     url: str
 
@@ -189,9 +194,10 @@ def download(doc: Document, path: Path | str) -> Path:
 
 def _parse_published(text: str, title: str) -> datetime:
     m = _PUBLISHED.fullmatch(text)
-    if not m or m.group(2) not in ZONES:
+    if not m or m.group(2) not in LABEL_FOLD:
         raise ValueError(f"{title!r}: publish date {text!r} isn't 'Published on dd.mm.yy HH:MM CET'")
-    return datetime.strptime(m.group(1), "%d.%m.%y %H:%M").replace(tzinfo=ZONES[m.group(2)])
+    wall = datetime.strptime(m.group(1), "%d.%m.%y %H:%M")
+    return wall.replace(tzinfo=PARIS, fold=LABEL_FOLD[m.group(2)])
 
 
 class _SeasonParser(HTMLParser):
@@ -199,7 +205,8 @@ class _SeasonParser(HTMLParser):
 
     A document belongs to the latest event heading (<div|a class="event-title">) before it. Only links
     in a <li class="document-row"> are documents; any other <a download> (a calendar, a press kit) is
-    skipped with a warning.
+    skipped with a warning. </option> and </li> may be left out, as HTML allows: an option also ends at
+    the next <option> or </select>, a row at the next row or at the end of its list.
     """
 
     def __init__(self):
@@ -209,13 +216,16 @@ class _SeasonParser(HTMLParser):
         self._event: str | None = None
         self._option: str | None = None
         self._link: dict[str, str] | None = None
-        self._row_depth = 0  # <li> nesting inside a document row; 0 outside one
+        self._in_row = False
+        self._row_lists = 0  # <ul>/<ol> opened inside the current row and not closed yet
         self._field: str | None = None
         self._field_tag: str | None = None
         self._depth = 0
         self._text: list[str] = []
 
     def handle_starttag(self, tag, attrs):
+        if self._field == "option" and tag == "option":
+            self._end_field()
         if self._field:
             # Inside a field: only track nesting, so a <div> in a title doesn't end it.
             if tag == self._field_tag:
@@ -223,15 +233,18 @@ class _SeasonParser(HTMLParser):
             return
         attrs = dict(attrs)
         classes = (attrs.get("class") or "").split()
-        if tag == "li" and (self._row_depth or "document-row" in classes):
-            self._row_depth += 1
+        if tag == "li" and "document-row" in classes:
+            # Also ends a row left open.
+            self._in_row, self._row_lists = True, 0
+        elif self._in_row and tag in ("ul", "ol"):
+            self._row_lists += 1
         elif tag == "option":
             self._option = attrs.get("value") or ""
             self._start("option", tag)
         elif "event-title" in classes:
             self._start("event", tag)
         elif tag == "a" and "download" in attrs and attrs.get("href"):
-            if self._row_depth:
+            if self._in_row:
                 self._link = {"href": attrs["href"]}
             else:
                 log.warning("skipped %s: a download link outside the document list", attrs["href"])
@@ -245,20 +258,20 @@ class _SeasonParser(HTMLParser):
             self._text.append(data)
 
     def handle_endtag(self, tag):
-        if self._field and tag == self._field_tag:
+        if self._field == "option" and tag == "select":
+            self._end_field()
+        elif self._field and tag == self._field_tag:
             self._depth -= 1
-            if self._depth:
-                return
-            text = " ".join("".join(self._text).split())
-            if self._field == "option":
-                self.options.append((self._option, text))
-            elif self._field == "event":
-                self._event = text
-            elif self._link is not None:
-                self._link[self._field] = text
-            self._field = None
-        elif tag == "li" and self._row_depth:
-            self._row_depth -= 1
+            if not self._depth:
+                self._end_field()
+        elif self._in_row and tag in ("ul", "ol"):
+            if self._row_lists:
+                self._row_lists -= 1
+            else:
+                # The rows' own list closed, so the row did too.
+                self._in_row = False
+        elif self._in_row and tag == "li" and not self._row_lists:
+            self._in_row = False
         elif tag == "a" and self._link is not None:
             link, self._link = self._link, None
             if "title" not in link or "published" not in link:
@@ -270,3 +283,13 @@ class _SeasonParser(HTMLParser):
         self._field_tag = tag
         self._depth = 1
         self._text = []
+
+    def _end_field(self):
+        text = " ".join("".join(self._text).split())
+        if self._field == "option":
+            self.options.append((self._option, text))
+        elif self._field == "event":
+            self._event = text
+        elif self._link is not None:
+            self._link[self._field] = text
+        self._field = None

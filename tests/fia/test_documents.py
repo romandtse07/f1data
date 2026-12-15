@@ -1,10 +1,9 @@
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
 
 from f1data.fia.documents import (
-    ZONES,
     Document,
     Event,
     event_slug,
@@ -15,7 +14,8 @@ from f1data.fia.documents import (
 
 FIXTURE = Path(__file__).parent / "fixtures" / "season-2026-2072.html"
 URL = "https://www.fia.com/documents/championships/fia-formula-one-world-championship-14/season/season-2026-2072"
-CET = ZONES["CET"]
+CET = timezone(timedelta(hours=1))
+CEST = timezone(timedelta(hours=2))
 
 
 @pytest.fixture(scope="module")
@@ -80,11 +80,55 @@ def _row(href="/system/files/decision-document/doc.pdf", title="Doc 1", publishe
 QATAR = '<div class="event-title active">Qatar Grand Prix</div>'
 
 
-def test_summer_time_and_skipped_links():
-    page = parse_season_page(_page(QATAR + _row(published="Published on 01.07.26 10:00 CEST")
+def test_skipped_links():
+    page = parse_season_page(_page(QATAR + _row()
                                    + _row(href="https://example.com/doc.pdf")
                                    + _row(href="/system/files/notes.docx")), URL)
-    assert [d.published for d in page.documents] == [datetime(2026, 7, 1, 10, 0, tzinfo=ZONES["CEST"])]
+    assert [d.url for d in page.documents] == ["https://www.fia.com/system/files/decision-document/doc.pdf"]
+
+
+@pytest.mark.parametrize("shown, offset", [
+    ("01.07.26 10:00 CEST", CEST),
+    # Paris time whatever the label: a summer time labelled CET is still +02:00.
+    ("01.07.26 10:00 CET", CEST),
+    ("01.12.26 10:00 CEST", CET),
+    # 02:30 happens twice on 2026-10-25; the label says which.
+    ("25.10.26 02:30 CEST", CEST),
+    ("25.10.26 02:30 CET", CET),
+])
+def test_publish_times_are_paris_time(shown, offset):
+    page = parse_season_page(_page(QATAR + _row(published=f"Published on {shown}")), URL)
+    published = page.documents[0].published
+    assert published.utcoffset() == offset.utcoffset(None)
+    assert published.strftime("%H:%M") == shown[9:14]
+    doc = page.documents[0]
+    assert Document.from_dict(doc.to_dict()).lake_name == doc.lake_name
+
+
+def test_unclosed_options_and_rows():
+    page = _page(
+        QATAR
+        + '<ul><li class="document-row"><a href="/system/files/a.pdf" download><div class="title">A</div>'
+          '<div class="published">Published on 01.12.26 10:00 CET</div></a>'
+        + '<li class="document-row"><a href="/system/files/b.pdf" download><div class="title">B</div>'
+          '<div class="published">Published on 01.12.26 11:00 CET</div></a></ul>'
+        + '<a href="/system/files/calendar.pdf" download>Calendar</a>',
+        events='<option value="0">Event'
+               '<option value="/documents/x/season/season-2026-2072/event/Qatar%20Grand%20Prix">Qatar Grand Prix'
+               '<option value="/documents/x/season/season-2026-2072/event/Monaco%20Grand%20Prix">Monaco Grand Prix',
+    )
+    season = parse_season_page(page, URL)
+    assert [e.name for e in season.events] == ["Qatar Grand Prix", "Monaco Grand Prix"]
+    # The calendar link after the list isn't taken for a third row.
+    assert [d.title for d in season.documents] == ["B", "A"]
+
+
+def test_row_ends_at_its_list_with_a_nested_list_inside():
+    page = _page(QATAR + '<ul><li class="document-row"><ul><li>note</li></ul>'
+                         '<a href="/system/files/a.pdf" download><div class="title">A</div>'
+                         '<div class="published">Published on 01.12.26 10:00 CET</div></a></ul>'
+                 + '<a href="/system/files/calendar.pdf" download>Calendar</a>')
+    assert [d.title for d in parse_season_page(page, URL).documents] == ["A"]
 
 
 @pytest.mark.parametrize("page, match", [

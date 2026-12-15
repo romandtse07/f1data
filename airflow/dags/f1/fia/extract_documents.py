@@ -55,8 +55,10 @@ MAX_FILES = 5
 @task
 def select_new(params=None):
     """Shown documents with no object of the same file name yet: newest first, at most max_files."""
-    # The schema's maximum guards the form; this guards a run triggered with a conf that skips it.
-    max_files = min(params["max_files"], MAX_FILES)
+    # The schema's bounds guard the form; this guards a run triggered with a conf that skips them.
+    if not 1 <= params["max_files"] <= MAX_FILES:
+        raise ValueError(f"max_files must be 1 to {MAX_FILES}, got {params['max_files']!r}")
+    max_files = params["max_files"]
     # The pool's last task may have just requested fia.com; keep the pace from it.
     time.sleep(DOWNLOAD_INTERVAL_S)
     with retry_only_transient("fia season page"):
