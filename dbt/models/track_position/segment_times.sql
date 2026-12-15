@@ -3,7 +3,7 @@
 with crossings as (
   select
     *,
-    lead(linear) over (partition by session_key, driver_number, method, cast(at_m as string) order by linear) as next_same
+    lead(linear) over (partition by session_key, driver_number, method, boundary order by linear) as next_same
   from {{ ref('track_crossings') }}
 ),
 
@@ -20,6 +20,7 @@ segments as (
     cast(start_m as float64) as start_at_m,
     if(end_m >= lap_length_m, 0, cast(end_m as float64)) as end_at_m
   from {{ source('multiviewer', 'track_segments') }}
+  where method = '{{ var('centerline_method') }}'
 )
 
 -- The end is the first pass of the end boundary after the start, and no later than the

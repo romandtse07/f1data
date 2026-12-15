@@ -1,4 +1,44 @@
 models:
+  - name: track_samples
+    description: >
+      One row per session and driver: location (t, x, y) and car_data (tc, speed) as ordered,
+      deduplicated arrays in the crossing_times UDF's units. Staged once per session.
+    data_tests:
+      - unique:
+          column_name: "format('%d/%d', session_key, driver_number)"
+    columns:
+      - name: session_key
+        data_tests: [not_null]
+      - name: driver_number
+        data_tests: [not_null]
+      - name: has_car_data
+        description: The session had any car_data when staged; it's restaged when that lands.
+        data_tests: [not_null]
+
+  - name: track_lines
+    description: >
+      One row per meeting and centerline method: the centerline arrays and segment boundaries
+      (at_m), and line_hash over both.
+    data_tests:
+      - unique:
+          column_name: "format('%d/%s', meeting_key, method)"
+    columns:
+      - name: line_hash
+        data_tests: [not_null]
+
+  - name: track_crossings_raw
+    description: >
+      The crossing_times UDF's output per session and driver (passes, an array), with the
+      method and line_hash it was timed against and when.
+    data_tests:
+      - unique:
+          column_name: "format('%d/%d', session_key, driver_number)"
+    columns:
+      - name: session_key
+        data_tests: [not_null]
+      - name: line_hash
+        data_tests: [not_null]
+
   - name: track_crossings
     description: >
       Each pass of a segment boundary (at_m along the MultiViewer centerline) per session,
@@ -8,7 +48,7 @@ models:
       No sector calibration: s = 0 is MultiViewer's start, a little before the timing line.
     data_tests:
       - unique:
-          column_name: "format('%d/%d/%s/%t/%t', session_key, driver_number, method, at_m, linear)"
+          column_name: "format('%d/%d/%s/%d/%t', session_key, driver_number, method, boundary, linear)"
     columns:
       - name: session_key
         data_tests: [not_null]
@@ -22,6 +62,9 @@ models:
       - name: method
         description: The centerline_method var, the track_segments METHOD the boundaries come from.
         data_tests: [not_null]
+      - name: boundary
+        description: Index of at_m among the meeting's boundaries.
+        data_tests: [not_null]
       - name: at_m
         description: The boundary, metres along the lap; a segment's start_m.
         data_tests: [not_null]
@@ -31,18 +74,6 @@ models:
         description: Null where the fit couldn't be made (too few positions, no car_data).
       - name: position_fit
         description: Null where the fit couldn't be made.
-
-  - name: track_crossings_built
-    description: >
-      The sessions track_crossings has built (including any that gave no passes), and whether
-      each had laps and car_data at all then. A session is rebuilt when one of those lands later.
-    columns:
-      - name: session_key
-        data_tests: [unique, not_null]
-      - name: has_laps
-        data_tests: [not_null]
-      - name: has_car_data
-        data_tests: [not_null]
 
   - name: segment_times
     description: >

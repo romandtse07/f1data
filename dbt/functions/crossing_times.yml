@@ -10,6 +10,13 @@ functions:
       entry_point: udf_crossing_times
       packages:
         - numpy
+      meta:
+        # Extra CREATE FUNCTION options (macros/python_udf_options.sql). One row per batch so
+        # BigQuery can spread driver-sessions over containers; a row is a whole session's arrays.
+        python_options:
+          max_batching_rows: 1
+          container_cpu: 1
+          container_memory: 2Gi
     arguments:
       - name: t
         data_type: ARRAY<FLOAT64>
