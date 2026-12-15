@@ -6,7 +6,9 @@ Every metre of the lap falls in exactly one segment, so per-lap analysis can sum
     table = segments_table(row)
 
 Airflow writes them to bronze_multiviewer.track_segments, a native BigQuery table
-rebuilt from all layouts each run; it isn't a lake table.
+rebuilt from all layouts each run; it isn't a lake table. Alongside it goes the smoothed
+centerline the distances are measured along (centerline_table), to
+bronze_multiviewer.track_centerline, so telemetry can be placed on the same scale.
 
 MultiViewer's numbered corners decide which corners there are and their names; the
 outline's curvature decides where each starts and ends. Everything between two corners
@@ -38,6 +40,7 @@ import numpy as np
 import pyarrow as pa
 
 SEGMENTS_ENDPOINT = "track_segments"
+CENTERLINE_ENDPOINT = "track_centerline"
 # Names the algorithm and its constants; bump on any change that moves boundaries.
 METHOD = "curvature-v1"
 
@@ -92,12 +95,34 @@ class Segment:
     direction: str | None = None
 
 
+CENTERLINE_SCHEMA = pa.schema([
+    ("meeting_key", pa.int32()),
+    ("circuit_key", pa.int32()),
+    ("layout_year", pa.int16()),
+    ("method", pa.string()),
+    # Order around the lap from the start, 0-based.
+    ("point", pa.int32()),
+    # Distance from the start, on the same scale as the segments' start_m and end_m.
+    ("s_m", pa.float64()),
+    # Metres, in the layout's frame: OpenF1 location x, y are this frame in decimetres.
+    ("x_m", pa.float64()),
+    ("y_m", pa.float64()),
+    # Direction of travel, radians anticlockwise from +x.
+    ("heading_rad", pa.float64()),
+    # Signed, 1/m; positive turns left.
+    ("curvature", pa.float64()),
+    ("lap_length_m", pa.float64()),
+])
+
+
 @dataclass(frozen=True)
 class Centerline:
     """The smoothed closed outline, every STEP_M or so: x, y in metres, s the distance to each point."""
     x: np.ndarray
     y: np.ndarray
     s: np.ndarray
+    # Direction of travel at each point, radians anticlockwise from +x.
+    heading: np.ndarray
     # Signed curvature at each point, 1/m; positive turns left.
     curvature: np.ndarray
     length_m: float
@@ -139,7 +164,8 @@ def centerline(layout: dict) -> Centerline:
     heading = np.arctan2(np.roll(ys, -1) - ys, np.roll(xs, -1) - xs)  # of the step i -> i+1
     dh = np.angle(np.exp(1j * (np.roll(heading, -1) - heading)))  # wrapped to (-pi, pi]
     curvature = (dh + np.roll(dh, 1)) / 2 / ds  # centred on point i
-    return Centerline(xs, ys, s, curvature, length)
+    tangent = np.arctan2(np.roll(ys, -1) - np.roll(ys, 1), np.roll(xs, -1) - np.roll(xs, 1))  # centred on point i
+    return Centerline(xs, ys, s, tangent, curvature, length)
 
 
 def _corner_points(layout: dict, line: Centerline) -> list[tuple[int, int | None, str | None]]:
@@ -284,11 +310,33 @@ def track_segments(layout: dict) -> list[Segment]:
     return segments
 
 
+def _layout(layout_row: dict) -> dict:
+    payload = layout_row["payload"]
+    return json.loads(payload) if isinstance(payload, str) else payload
+
+
+def centerline_table(layout_row: dict) -> pa.Table:
+    """The centerline of one track_layout row, one row per point: what segments' distances are measured along."""
+    line = centerline(_layout(layout_row))
+    n = len(line.s)
+    return pa.table({
+        "meeting_key": pa.array([layout_row["meeting_key"]] * n, pa.int32()),
+        "circuit_key": pa.array([layout_row["circuit_key"]] * n, pa.int32()),
+        "layout_year": pa.array([layout_row["layout_year"]] * n, pa.int16()),
+        "method": pa.array([METHOD] * n, pa.string()),
+        "point": pa.array(np.arange(n), pa.int32()),
+        "s_m": line.s,
+        "x_m": line.x,
+        "y_m": line.y,
+        "heading_rad": line.heading,
+        "curvature": line.curvature,
+        "lap_length_m": np.full(n, line.length_m),
+    }, schema=CENTERLINE_SCHEMA)
+
+
 def segments_table(layout_row: dict) -> pa.Table:
     """The segments of one track_layout row (meeting_key, circuit_key, layout_year, payload as a dict or JSON)."""
-    payload = layout_row["payload"]
-    layout = json.loads(payload) if isinstance(payload, str) else payload
-    segments = track_segments(layout)
+    segments = track_segments(_layout(layout_row))
     length = segments[-1].end_m
     rows = [{
         "meeting_key": layout_row["meeting_key"],

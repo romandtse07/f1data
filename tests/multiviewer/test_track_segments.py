@@ -6,10 +6,12 @@ import numpy as np
 import pytest
 
 from f1data.multiviewer.track_segments import (
+    CENTERLINE_SCHEMA,
     CORNER,
     METHOD,
     SEGMENTS_SCHEMA,
     STRAIGHT,
+    centerline_table,
     segments_table,
     track_segments,
 )
@@ -176,3 +178,22 @@ def test_segments_table():
     assert {r["method"] for r in rows} == {METHOD}
     assert {r["meeting_key"] for r in rows} == {1229}
     assert all(r["lap_length_m"] == pytest.approx(rows[-1]["end_m"]) for r in rows)
+
+
+def test_centerline_table_shares_the_segments_scale():
+    row = {"meeting_key": 1229, "circuit_key": 63, "layout_year": 2022, "payload": json.dumps(trace(STADIUM))}
+    points = centerline_table(row).to_pylist()
+    segments = segments_table(row).to_pylist()
+    assert centerline_table(row).schema == CENTERLINE_SCHEMA
+    assert [p["point"] for p in points] == list(range(len(points)))
+    assert points[0]["s_m"] == 0
+    assert all(b["s_m"] > a["s_m"] for a, b in itertools.pairwise(points))
+    assert points[0]["lap_length_m"] == pytest.approx(segments[-1]["end_m"])
+    # T1's apex on the centerline is on the first semicircle: 50 m from its centre (200, 50).
+    t1 = segments[1]
+    apex = min(points, key=lambda p: abs(p["s_m"] - t1["apex_m"]))
+    assert math.hypot(apex["x_m"] - 200, apex["y_m"] - 50) == pytest.approx(50, abs=3)
+    # The lap starts heading east along the bottom straight, and the far straight runs west.
+    assert points[0]["heading_rad"] == pytest.approx(0, abs=0.05)
+    far = min(points, key=lambda p: math.hypot(p["x_m"] - 0, p["y_m"] - 100))
+    assert abs(far["heading_rad"]) == pytest.approx(math.pi, abs=0.05)
