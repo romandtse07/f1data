@@ -2,7 +2,8 @@
 
 Every FIA document kind (regulations, season documents) goes through get() and download_pdf(),
 so one process never has two clocks pacing fia.com. Across processes, the Airflow DAGs run every
-task that requests fia.com in one pool with a single slot.
+task that requests fia.com in one pool with a single slot, and each such task waits its DAG's
+interval before its request, so no two requests from any of them come closer than the shortest interval.
 """
 import logging
 import re

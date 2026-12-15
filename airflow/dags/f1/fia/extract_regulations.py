@@ -18,9 +18,11 @@ URL, season and publish date as metadata.
 
 Careful with fia.com: on 2026-12-14 a faster pull (one every 2 s) got the IP blocked,
 browsing included. So:
-- every task that requests fia.com runs in the `fia` pool (one slot), shared with the
-  season documents DAG, so the two never request at once
-- one task per file, one at a time, each waiting 20 s before its request
+- one request for the listing, then one task per file, one at a time
+- every task that requests fia.com, the listing included, waits REQUEST_INTERVAL_S before
+  its request, and runs in the `fia` pool (one slot) shared with the season documents DAG,
+  whose tasks wait their own interval the same way. So two fia.com requests from either DAG
+  are never closer together than the shorter of the two intervals.
 - at most `max_files` files a run (newest seasons first); `years` limits it to some seasons,
   `files` to particular documents
 - no retries: the first file that fails for any reason fails, and every file after it
@@ -59,6 +61,8 @@ def select_new(params=None):
     `years` narrows it to those seasons (the season the FIA files a document under), and
     `files` to those documents: each a URL, the FIA's file name, or the file name in the lake.
     """
+    # The pool's last task may have just requested fia.com; keep the pace from it.
+    time.sleep(REQUEST_INTERVAL_S)
     with retry_only_transient("fia regulations list"):
         listed = list_regulations()
     years = sorted({int(y) for y in params["years"] or []})

@@ -16,10 +16,11 @@ FIA's title, URL, season, event and publish time as metadata.
 
 Careful with fia.com: on 2026-12-14 a faster pull (one every 2 s) got the IP blocked,
 browsing included. So:
-- every task that requests fia.com runs in the `fia` pool (one slot), shared with the
-  regulations DAG, so the two never request at once
-- one request for the season page, then one task per file, one at a time, each waiting
-  DOWNLOAD_INTERVAL_S before its request
+- one request for the season page, then one task per file, one at a time
+- every task that requests fia.com, the season page included, waits DOWNLOAD_INTERVAL_S
+  before its request, and runs in the `fia` pool (one slot) shared with the regulations DAG,
+  whose tasks wait their own interval the same way. So two fia.com requests from either DAG
+  are never closer together than the shorter of the two intervals.
 - at most `max_files` files a run (capped at MAX_FILES), newest first
 - no retries: the first file that fails for any reason fails, and every file after it
   skips without sending a request. Leave fia.com alone until the block lifts, then run
@@ -56,6 +57,8 @@ def select_new(params=None):
     """Shown documents with no object of the same file name yet: newest first, at most max_files."""
     # The schema's maximum guards the form; this guards a run triggered with a conf that skips it.
     max_files = min(params["max_files"], MAX_FILES)
+    # The pool's last task may have just requested fia.com; keep the pace from it.
+    time.sleep(DOWNLOAD_INTERVAL_S)
     with retry_only_transient("fia season page"):
         page = list_season(params["season_url"].strip())
     new = missing(page.documents, bucket_names(lake_prefix()))
