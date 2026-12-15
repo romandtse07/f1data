@@ -1,6 +1,6 @@
 # dbt's own identity: reads bronze and the lake files under it, writes only to silver.
 resource "google_service_account" "dbt_service_acct" {
-  account_id   = "dbt"
+  account_id   = "dbt-runner"
   display_name = "dbt"
   depends_on   = [google_project_service.apis]
 }
