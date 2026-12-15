@@ -3,7 +3,7 @@
 with crossings as (
   select
     *,
-    lead(linear) over (partition by session_key, driver_number, method, at_m order by linear) as next_same
+    lead(linear) over (partition by session_key, driver_number, method, cast(at_m as string) order by linear) as next_same
   from {{ ref('track_crossings') }}
 ),
 

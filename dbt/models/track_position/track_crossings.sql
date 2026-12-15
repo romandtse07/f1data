@@ -237,7 +237,7 @@ other_laps as (
   where c.at_m != 0
   -- Spans only overlap when a lap_duration overruns the next start; take the later lap.
   qualify row_number() over (
-    partition by c.session_key, c.driver_number, c.at_m, c.linear
+    partition by c.session_key, c.driver_number, cast(c.at_m as string), c.linear
     order by e.lap_number desc
   ) = 1
 )
