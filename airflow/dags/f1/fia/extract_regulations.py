@@ -18,6 +18,8 @@ URL, season and publish date as metadata.
 
 Careful with fia.com: on 2026-12-14 a faster pull (one every 2 s) got the IP blocked,
 browsing included. So:
+- every task that requests fia.com runs in the `fia` pool (one slot), shared with the
+  season documents DAG, so the two never request at once
 - one task per file, one at a time, each waiting 20 s before its request
 - at most `max_files` files a run (newest seasons first); `years` limits it to some seasons,
   `files` to particular documents
@@ -113,8 +115,9 @@ def fetch_file(doc):
     doc_md=__doc__,
     dag_id="fia_regulations_download",
     schedule=None,
-    # No retries anywhere: a failure stops the run (see fetch_file).
-    default_args={"retries": 0},
+    # No retries anywhere: a failure stops the run (see fetch_file). The fia pool (one slot) keeps
+    # this DAG and the season documents one from requesting fia.com at the same time.
+    default_args={"retries": 0, "pool": "fia"},
     tags=["f1", "fia"],
     max_active_runs=1,
     params={

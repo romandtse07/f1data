@@ -10,6 +10,7 @@ from f1data.fia.documents import (
     event_slug,
     missing,
     parse_season_page,
+    season_of,
 )
 
 FIXTURE = Path(__file__).parent / "fixtures" / "season-2026-2072.html"
@@ -72,8 +73,8 @@ def _page(rows: str, events: str = '<option value="0">Event</option>'
 
 
 def _row(href="/system/files/decision-document/doc.pdf", title="Doc 1", published="Published on 01.12.26 10:00 CET"):
-    return (f'<a href="{href}" download><div class="title">{title}</div>'
-            f'<div class="published">{published}</div></a>')
+    return (f'<li class="document-row"><a href="{href}" download><div class="title">{title}</div>'
+            f'<div class="published">{published}</div></a></li>')
 
 
 QATAR = '<div class="event-title active">Qatar Grand Prix</div>'
@@ -93,8 +94,8 @@ def test_summer_time_and_skipped_links():
     (_page('<div class="event-title">Monaco Grand Prix</div>' + _row()), "doesn't list"),
     (_page(QATAR, events=""), "no events"),
     (_page(QATAR), "no document PDFs"),
-    (_page(QATAR + '<a href="/system/files/doc.pdf" download><div class="title">Doc 1</div></a>'),
-     "no title or publish date"),
+    (_page(QATAR + '<li class="document-row"><a href="/system/files/doc.pdf" download>'
+                   '<div class="title">Doc 1</div></a></li>'), "no title or publish date"),
     (_page(QATAR + _row() + _row(href="/system/files/other/doc.pdf")), "share a lake name"),
     (_page(QATAR + _row(), events='<option value="/documents/x/season/season-2025-2071/event/Qatar">Qatar Grand Prix</option>'),
      "season 2025"),
@@ -104,6 +105,29 @@ def test_changed_layout_raises(page, match):
         parse_season_page(page, URL)
 
 
-def test_url_without_season_raises():
-    with pytest.raises(ValueError, match="no season"):
-        parse_season_page(_page(QATAR + _row()), "https://www.fia.com/documents")
+def test_download_links_outside_the_document_list_are_skipped():
+    page = parse_season_page(_page(
+        '<a href="/system/files/calendar.pdf" download>Calendar</a>'
+        + QATAR + _row()
+        + '<a href="/system/files/press_kit.pdf" download><div class="title">Press kit</div></a>'), URL)
+    assert [d.url for d in page.documents] == ["https://www.fia.com/system/files/decision-document/doc.pdf"]
+
+
+def test_season_of():
+    assert season_of(URL) == 2026
+    assert season_of(URL.replace("season-2026-2072", "season-2024-2043") + "/") == 2024
+
+
+@pytest.mark.parametrize("url", [
+    "https://www.fia.com/documents",
+    "http://www.fia.com/documents/championships/fia-formula-one-world-championship-14/season/season-2026-2072",
+    "https://fia.com/documents/championships/fia-formula-one-world-championship-14/season/season-2026-2072",
+    "https://www.fia.com/documents/championships/formula-2-championship-44/season/season-2026-2072",
+    f"{URL}/event/Qatar%20Grand%20Prix",
+    f"{URL}?page=2",
+])
+def test_not_a_season_page_raises(url):
+    with pytest.raises(ValueError, match="not an F1 season documents page"):
+        season_of(url)
+    with pytest.raises(ValueError, match="not an F1 season documents page"):
+        parse_season_page(_page(QATAR + _row()), url)

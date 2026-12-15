@@ -3,8 +3,9 @@
 
 Source: fia.com, **not OpenF1**, so its rate limit doesn't apply.
 
-Downloads the Formula One documents (stewards' decisions, summonses, notes...) shown on the
-2026 season page that aren't in the lake yet, as-is, into the raw bucket:
+Downloads the Formula One documents (stewards' decisions, summonses, notes...) shown on one
+season page (`season_url`, an F1 season page under fia.com/documents; the season is read from
+it) that aren't in the lake yet, as-is, into the raw bucket:
 
     fia/documents/year=<season>/event=<event slug>/<published YYYY-MM-DDTHHMM, CET>_<FIA file name>.pdf
 
@@ -15,9 +16,11 @@ FIA's title, URL, season, event and publish time as metadata.
 
 Careful with fia.com: on 2026-12-14 a faster pull (one every 2 s) got the IP blocked,
 browsing included. So:
+- every task that requests fia.com runs in the `fia` pool (one slot), shared with the
+  regulations DAG, so the two never request at once
 - one request for the season page, then one task per file, one at a time, each waiting
-  7 s before its request
-- at most `max_files` files a run (5 at most), newest first
+  DOWNLOAD_INTERVAL_S before its request
+- at most `max_files` files a run (capped at MAX_FILES), newest first
 - no retries: the first file that fails for any reason fails, and every file after it
   skips without sending a request. Leave fia.com alone until the block lifts, then run
   it again; it skips whatever is already in the lake.
@@ -37,6 +40,7 @@ from include.retries import retry_only_transient
 from f1data.fia.client import MIME_TYPE
 from f1data.fia.documents import (
     DOWNLOAD_INTERVAL_S,
+    SEASON_URL,
     Document,
     download,
     lake_prefix,
@@ -53,7 +57,7 @@ def select_new(params=None):
     # The schema's maximum guards the form; this guards a run triggered with a conf that skips it.
     max_files = min(params["max_files"], MAX_FILES)
     with retry_only_transient("fia season page"):
-        page = list_season()
+        page = list_season(params["season_url"].strip())
     new = missing(page.documents, bucket_names(lake_prefix()))
     todo = new[:max_files]
     print(f"season {page.season}: {len(page.events)} events, {len(page.documents)} documents shown, "
@@ -95,13 +99,16 @@ def fetch_file(doc):
     doc_md=__doc__,
     dag_id="fia_documents_download",
     schedule=None,
-    # No retries anywhere: a failure stops the run (see fetch_file).
-    default_args={"retries": 0},
+    # No retries anywhere: a failure stops the run (see fetch_file). The fia pool (one slot) keeps
+    # this DAG and the regulations one from requesting fia.com at the same time.
+    default_args={"retries": 0, "pool": "fia"},
     tags=["f1", "fia"],
     max_active_runs=1,
     params={
         "max_files": Param(MAX_FILES, type="integer", minimum=1, maximum=MAX_FILES,
                            description=f"Most PDFs to download this run (newest first, {MAX_FILES} at most)"),
+        "season_url": Param(SEASON_URL, type="string",
+                            description="The F1 season documents page on fia.com to read (its season is in the URL)"),
     },
 )
 def fia_documents_download():

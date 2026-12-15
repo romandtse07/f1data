@@ -27,13 +27,14 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 
 from f1data.fia import SOURCE
 from f1data.fia.client import HOST, download_pdf, get, is_fia_pdf, safe_file_name
 
 log = logging.getLogger(__name__)
 
+# The season pages' ids can't be derived from the year, so the season is picked by its page URL.
 SEASON_URL = "https://www.fia.com/documents/championships/fia-formula-one-world-championship-14/season/season-2026-2072"
 # Between document downloads: the user's choice for now, faster than client.REQUEST_INTERVAL_S.
 DOWNLOAD_INTERVAL_S = 7.0
@@ -44,6 +45,7 @@ FOLDER = "documents"
 ZONES = {"CET": timezone(timedelta(hours=1), "CET"), "CEST": timezone(timedelta(hours=2), "CEST")}
 
 _SEASON = re.compile(r"/season/season-(\d{4})-\d+(?:/|$)")
+_SEASON_PATH = re.compile(r"/documents/championships/fia-formula-one-world-championship-\d+/season/season-(\d{4})-\d+/?")
 _PUBLISHED = re.compile(r"Published on (\d\d\.\d\d\.\d\d \d\d:\d\d) ([A-Z]+)")
 _NOT_SLUG = re.compile(r"[^a-z0-9]+")
 
@@ -116,18 +118,25 @@ def missing(docs: list[Document], lake_names: list[str]) -> list[Document]:
     return [doc for doc in docs if doc.file_name not in have]
 
 
+def season_of(url: str) -> int:
+    """The season of an F1 season documents page on fia.com, from its URL. ValueError for any other URL."""
+    parts = urlsplit(url)
+    m = _SEASON_PATH.fullmatch(parts.path)
+    if parts.scheme != "https" or parts.netloc != HOST or parts.query or parts.fragment or not m:
+        raise ValueError(f"not an F1 season documents page on {HOST}: {url!r} (like {SEASON_URL})")
+    return int(m.group(1))
+
+
 def list_season(url: str = SEASON_URL) -> SeasonPage:
-    """The events and shown documents of one season page. One request."""
+    """The events and shown documents of one season page. One request, after checking the URL."""
+    season_of(url)
     with get(url) as resp:
         return parse_season_page(resp.text, url)
 
 
 def parse_season_page(page: str, url: str = SEASON_URL) -> SeasonPage:
     """Parse a season page fetched from `url`. ValueError if anything looks like the layout changed."""
-    m = _SEASON.search(url)
-    if not m:
-        raise ValueError(f"no season in {url}")
-    season = int(m.group(1))
+    season = season_of(url)
 
     parser = _SeasonParser()
     parser.feed(page)
@@ -188,7 +197,9 @@ def _parse_published(text: str, title: str) -> datetime:
 class _SeasonParser(HTMLParser):
     """Collects every dropdown <option> as (value, text), and (event, href, title, published) for each <a download>.
 
-    A document belongs to the latest event heading (<div|a class="event-title">) before it.
+    A document belongs to the latest event heading (<div|a class="event-title">) before it. Only links
+    in a <li class="document-row"> are documents; any other <a download> (a calendar, a press kit) is
+    skipped with a warning.
     """
 
     def __init__(self):
@@ -198,6 +209,7 @@ class _SeasonParser(HTMLParser):
         self._event: str | None = None
         self._option: str | None = None
         self._link: dict[str, str] | None = None
+        self._row_depth = 0  # <li> nesting inside a document row; 0 outside one
         self._field: str | None = None
         self._field_tag: str | None = None
         self._depth = 0
@@ -211,13 +223,18 @@ class _SeasonParser(HTMLParser):
             return
         attrs = dict(attrs)
         classes = (attrs.get("class") or "").split()
-        if tag == "option":
+        if tag == "li" and (self._row_depth or "document-row" in classes):
+            self._row_depth += 1
+        elif tag == "option":
             self._option = attrs.get("value") or ""
             self._start("option", tag)
         elif "event-title" in classes:
             self._start("event", tag)
         elif tag == "a" and "download" in attrs and attrs.get("href"):
-            self._link = {"href": attrs["href"]}
+            if self._row_depth:
+                self._link = {"href": attrs["href"]}
+            else:
+                log.warning("skipped %s: a download link outside the document list", attrs["href"])
         elif self._link is not None and tag == "div" and "title" in classes:
             self._start("title", tag)
         elif self._link is not None and tag == "div" and "published" in classes:
@@ -240,6 +257,8 @@ class _SeasonParser(HTMLParser):
             elif self._link is not None:
                 self._link[self._field] = text
             self._field = None
+        elif tag == "li" and self._row_depth:
+            self._row_depth -= 1
         elif tag == "a" and self._link is not None:
             link, self._link = self._link, None
             if "title" not in link or "published" not in link:

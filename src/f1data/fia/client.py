@@ -1,7 +1,8 @@
 """The one way f1data talks to fia.com: a shared session, the pace, and stopping at the first refusal.
 
 Every FIA document kind (regulations, season documents) goes through get() and download_pdf(),
-so one process never has two clocks pacing fia.com.
+so one process never has two clocks pacing fia.com. Across processes, the Airflow DAGs run every
+task that requests fia.com in one pool with a single slot.
 """
 import logging
 import re
