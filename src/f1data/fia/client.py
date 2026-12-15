@@ -22,8 +22,9 @@ HOST = "www.fia.com"
 # browsing too. So: one request every 20 s, and the first refusal stops everything (FiaRefusedError).
 REQUEST_INTERVAL_S = 20.0
 RATE_LIMITS: tuple[tuple[int, float], ...] = ((1, REQUEST_INTERVAL_S),)
-# Answers that mean fia.com is turning us away; never retried.
-REFUSED_STATUS = {403, 429}
+# The only answers besides a 2xx that aren't taken as fia.com turning us away: that one document is
+# gone, which says nothing about being blocked, so it fails its own task and stops nothing else.
+NOT_FOUND_STATUS = {404, 410}
 MIME_TYPE = "application/pdf"
 
 _session = requests.Session()
@@ -34,46 +35,59 @@ _UNSAFE = re.compile(r"[^A-Za-z0-9._-]+")
 
 
 class FiaRefusedError(Exception):
-    """fia.com refused a request (429/403): stop, and leave it alone until the block lifts.
+    """fia.com refused a request, or answered in a way that may mean it is: stop, and leave it alone until the block lifts.
 
+    That is any answer but a 2xx, 404 or 410 (a 403 or 429, a 5xx, a redirect), or a 2xx that isn't
+    what was asked for (a page that isn't HTML, a file that isn't a PDF), since a block can come as
+    an error page served with any status.
     Deliberately not a requests.HTTPError, so f1data.web.is_transient says no and nothing retries it.
     """
 
-    def __init__(self, url: str, status: int):
-        super().__init__(f"fia.com answered {status} for {url}; stopped, nothing retried")
+    def __init__(self, url: str, status: int, reason: str = ""):
+        detail = f" ({reason})" if reason else ""
+        super().__init__(f"fia.com answered {status} for {url}{detail}; stopped, nothing retried")
         self.url = url
         self.status = status
+        self.reason = reason
 
 
 def get(url: str, *, stream: bool = False) -> requests.Response:
-    """GET `url` at the RATE_LIMITS pace.
+    """GET `url` at the RATE_LIMITS pace; redirects aren't followed.
 
-    FiaRefusedError on a 429 or 403, at once: no waiting it out, no retry. ValueError on a
-    redirect; requests.HTTPError for anything else.
+    requests.HTTPError on a 404 or 410. FiaRefusedError on any other answer that isn't a 2xx, at
+    once: no waiting it out, no retry.
     """
     _limiter.acquire()
     resp = _session.get(url, timeout=REQUEST_TIMEOUT_S, stream=stream, allow_redirects=False)
-    if resp.is_redirect:
+    if resp.status_code in NOT_FOUND_STATUS:
         resp.close()
-        raise ValueError(f"fia.com redirected {url} to {resp.headers.get('Location')!r}; not followed")
-    if resp.status_code in REFUSED_STATUS:
+        resp.raise_for_status()
+    if not 200 <= resp.status_code < 300:
+        reason = f"redirected to {resp.headers.get('Location')!r}" if resp.is_redirect else ""
         resp.close()
-        raise FiaRefusedError(url, resp.status_code)
-    if not resp.ok:
-        resp.close()
-    resp.raise_for_status()
+        raise FiaRefusedError(url, resp.status_code, reason)
     return resp
 
 
+def get_page(url: str) -> str:
+    """The HTML page at `url`, as get() fetches it. FiaRefusedError if what comes back isn't HTML."""
+    with get(url) as resp:
+        content_type = resp.headers.get("Content-Type", "")
+        if not content_type.startswith("text/html"):
+            raise FiaRefusedError(url, resp.status_code, f"sent {content_type or 'no Content-Type'}, not HTML")
+        return resp.text
+
+
 def download_pdf(url: str, path: Path | str) -> Path:
-    """Save the PDF at `url` to `path`. ValueError if fia.com redirects or sends something that isn't a PDF."""
+    """Save the PDF at `url` to `path`, as get() fetches it. FiaRefusedError if what comes back isn't a PDF."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with get(url, stream=True) as resp, open(path, "wb") as f:
         f.writelines(resp.iter_content(chunk_size=1 << 20))
+        status = resp.status_code
     with open(path, "rb") as f:
         if f.read(5) != b"%PDF-":
-            raise ValueError(f"{url} is not a PDF")
+            raise FiaRefusedError(url, status, "not a PDF")
     log.info("downloaded %s (%.2f MB)", url, path.stat().st_size / 1e6)
     return path
 

@@ -10,8 +10,10 @@ Checked 2026-12-15 against SEASON_URL (saved in tests/fia/fixtures/season-2026-2
 So one season page gives the latest event's documents only; the per-event pages (not used
 yet) would give the rest. The FIA's file names aren't always right ("2026_abu_dhai_grand_prix")
 and are kept as they are. Publish times are read as Paris local time (Europe/Paris), whatever the
-label says, so a summer time labelled "CET" still gets +02:00; the label only settles the hour
-that happens twice when the clocks go back. Every lake name starts with the publish time, as shown:
+label says, so a summer time labelled "CET" still gets +02:00. The label is only read where the
+clock can't say: the hour that happens twice when the clocks go back, and the hour skipped when
+they go forward (02:30 CET that day is read as +01:00, so stored as 03:30 CEST, a time that
+exists). Every lake name starts with the publish time, in Paris time:
 
     fia/documents/year=2026/event=abu_dhabi_grand_prix/2026-12-12T0915_doc_67_-_2026_abu_dhai_grand_prix_-_decision_-_mclaren_right_of_review_document_62.pdf
 
@@ -26,14 +28,14 @@ import logging
 import re
 import unicodedata
 from dataclasses import asdict, dataclass
-from datetime import datetime
+from datetime import UTC, datetime, timedelta, timezone
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 from zoneinfo import ZoneInfo
 
 from f1data.fia import SOURCE
-from f1data.fia.client import HOST, download_pdf, get, is_fia_pdf, safe_file_name
+from f1data.fia.client import HOST, download_pdf, get_page, is_fia_pdf, safe_file_name
 
 log = logging.getLogger(__name__)
 
@@ -44,10 +46,10 @@ DOWNLOAD_INTERVAL_S = 7.0
 # This document kind's folder under the source: fia/documents/.
 FOLDER = "documents"
 
-# Publish times are Paris wall-clock times. The labels the page puts after them, and the fold each
-# picks for the hour that happens twice in October (0: the first, summer time; 1: the second).
+# Publish times are Paris wall-clock times. The labels the page puts after them, and their offsets,
+# used only where the wall clock alone can't say: the hour repeated in October, the one skipped in March.
 PARIS = ZoneInfo("Europe/Paris")
-LABEL_FOLD = {"CEST": 0, "CET": 1}
+LABEL_OFFSET = {"CET": timedelta(hours=1), "CEST": timedelta(hours=2)}
 
 _SEASON = re.compile(r"/season/season-(\d{4})-\d+(?:/|$)")
 _SEASON_PATH = re.compile(r"/documents/championships/fia-formula-one-world-championship-\d+/season/season-(\d{4})-\d+/?")
@@ -137,8 +139,7 @@ def season_of(url: str) -> int:
 def list_season(url: str = SEASON_URL) -> SeasonPage:
     """The events and shown documents of one season page. One request, after checking the URL."""
     season_of(url)
-    with get(url) as resp:
-        return parse_season_page(resp.text, url)
+    return parse_season_page(get_page(url), url)
 
 
 def parse_season_page(page: str, url: str = SEASON_URL) -> SeasonPage:
@@ -191,16 +192,21 @@ def parse_season_page(page: str, url: str = SEASON_URL) -> SeasonPage:
 
 
 def download(doc: Document, path: Path | str) -> Path:
-    """Save the PDF at `path`. ValueError if fia.com redirects or sends something that isn't a PDF."""
+    """Save the PDF at `path`. FiaRefusedError if fia.com answers with anything but the PDF (see f1data.fia.client)."""
     return download_pdf(doc.url, path)
 
 
 def _parse_published(text: str, title: str) -> datetime:
     m = _PUBLISHED.fullmatch(text)
-    if not m or m.group(2) not in LABEL_FOLD:
+    if not m or m.group(2) not in LABEL_OFFSET:
         raise ValueError(f"{title!r}: publish date {text!r} isn't 'Published on dd.mm.yy HH:MM CET'")
     wall = datetime.strptime(m.group(1), "%d.%m.%y %H:%M")
-    return wall.replace(tzinfo=PARIS, fold=LABEL_FOLD[m.group(2)])
+    first, second = wall.replace(tzinfo=PARIS), wall.replace(tzinfo=PARIS, fold=1)
+    if first.utcoffset() == second.utcoffset():
+        return first
+    # Repeated or skipped in Paris: the label's offset decides. Through UTC, so the wall time kept
+    # is one that exists and survives to_dict/from_dict unchanged.
+    return wall.replace(tzinfo=timezone(LABEL_OFFSET[m.group(2)])).astimezone(UTC).astimezone(PARIS)
 
 
 class _SeasonParser(HTMLParser):

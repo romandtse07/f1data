@@ -1,8 +1,9 @@
 """
 Stop every FIA DAG once fia.com refuses a request, not only the run that drew the refusal.
 
-A refusal (FiaRefusedError, a 403 or 429) is recorded in the Airflow Variable `fia_refused_at`
-(when, which URL, which status). While it's set, every task that would request fia.com fails
+A refusal (FiaRefusedError: a 403 or 429, a 5xx, a redirect, a page or file that isn't what was
+asked for; see f1data.fia.client) is recorded in the Airflow Variable `fia_refused_at`
+(when, which URL, which status, why). While it's set, every task that would request fia.com fails
 before it waits or sends anything, in either FIA DAG and in every later run. Nothing clears it:
 delete the Variable by hand once the block has lifted (UI: Admin > Variables, or
 `astro dev run variables delete fia_refused_at`).
@@ -25,9 +26,9 @@ class FiaStoppedError(Exception):
 
 
 def refusal_value(exc: FiaRefusedError, now: datetime) -> str:
-    """What `fia_refused_at` holds: JSON with the time (UTC), URL and status of the refusal."""
+    """What `fia_refused_at` holds: JSON with the time (UTC), URL, status and reason of the refusal."""
     return json.dumps({"at": now.astimezone(UTC).isoformat(timespec="seconds"),
-                       "url": exc.url, "status": exc.status})
+                       "url": exc.url, "status": exc.status, "reason": exc.reason})
 
 
 def stopped_message(value: str) -> str:
@@ -35,6 +36,8 @@ def stopped_message(value: str) -> str:
     try:
         refusal = json.loads(value)
         what = f"fia.com answered {refusal['status']} for {refusal['url']} at {refusal['at']}"
+        if refusal.get("reason"):
+            what += f" ({refusal['reason']})"
     except (ValueError, TypeError, KeyError):
         what = f"fia.com refused a request ({value!r})"
     return (f"{what}. Not touching fia.com until the block lifts: then delete the Airflow Variable "

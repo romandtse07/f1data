@@ -28,7 +28,8 @@ browsing included. So:
 - at most `max_files` files a run (capped at MAX_FILES), newest first
 - no retries: the first file that fails for any reason fails, and every file after it
   skips without sending a request
-- a refusal (403 or 429), in either FIA DAG, is recorded in the Airflow Variable
+- a refusal (anything but a 2xx, 404 or 410, or a page or file that isn't what was asked
+  for; see f1data.fia.client), in either FIA DAG, is recorded in the Airflow Variable
   `fia_refused_at` (include/fia_refusals.py). While it's set, every fia.com task in both
   DAGs fails before it waits or requests, in this run and every later one. Clearing it is
   a manual step: once the block has lifted, delete the Variable (Admin > Variables, or

@@ -106,6 +106,20 @@ def test_publish_times_are_paris_time(shown, offset):
     assert Document.from_dict(doc.to_dict()).lake_name == doc.lake_name
 
 
+@pytest.mark.parametrize("shown, stored, offset", [
+    # 02:00 to 03:00 doesn't exist in Paris on 2026-03-29: read with the label's offset, kept as a time that does.
+    ("29.03.26 02:30 CET", "2026-03-29T0330", CEST),
+    ("29.03.26 02:30 CEST", "2026-03-29T0130", CET),
+])
+def test_skipped_hour_is_stored_as_a_time_that_exists(shown, stored, offset):
+    doc = parse_season_page(_page(QATAR + _row(published=f"Published on {shown}")), URL).documents[0]
+    assert doc.file_name.startswith(stored + "_")
+    assert doc.published.utcoffset() == offset.utcoffset(None)
+    again = Document.from_dict(doc.to_dict())
+    assert again == doc
+    assert again.file_name == doc.file_name
+
+
 def test_repeated_hour_sorts_by_instant():
     # On 2026-10-25, 02:10 CET comes an hour after 02:50 CEST though its wall clock is earlier.
     page = parse_season_page(_page(QATAR + _row(href="/system/files/first.pdf", published="Published on 25.10.26 02:50 CEST")

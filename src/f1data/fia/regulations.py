@@ -37,7 +37,7 @@ from f1data.fia.client import (  # noqa: F401  (FiaRefusedError, REQUEST_INTERVA
     FiaRefusedError,
     download_pdf,
     fia_file_name,
-    get,
+    get_page,
     is_fia_pdf,
     safe_file_name,
 )
@@ -103,8 +103,7 @@ def missing(regs: list[Regulation], lake_names: list[str]) -> list[Regulation]:
 
 def list_regulations() -> list[Regulation]:
     """Every regulation PDF fia.com lists for Formula One, by season, then publish date."""
-    with get(LIST_URL) as resp:
-        return parse_listing(resp.text)
+    return parse_listing(get_page(LIST_URL))
 
 
 def parse_listing(page: str) -> list[Regulation]:
@@ -140,7 +139,7 @@ def parse_listing(page: str) -> list[Regulation]:
 
 
 def download(reg: Regulation, path: Path | str) -> Path:
-    """Save the PDF at `path`. ValueError if fia.com redirects or sends something that isn't a PDF."""
+    """Save the PDF at `path`. FiaRefusedError if fia.com answers with anything but the PDF (see f1data.fia.client)."""
     return download_pdf(reg.url, path)
 
 
