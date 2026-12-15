@@ -5,7 +5,7 @@ file there is a copy. Edit the module, then run this from the repo root:
 
     .venv\\Scripts\\python dbt\\sync_udfs.py
 
-tests/dbt checks the copies match, so a forgotten sync fails the tests.
+tests/multiviewer/test_udfs.py checks the copies match, so a forgotten sync fails the tests.
 """
 from pathlib import Path
 

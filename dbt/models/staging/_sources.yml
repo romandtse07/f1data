@@ -7,6 +7,8 @@ sources:
         description: Car positions; x, y, z in decimetres, x = y = 0 for none.
       - name: car_data
         description: Car telemetry; speed in km/h.
+      - name: sessions
+        description: One row per session; typed session_key and meeting_key, the rest in payload.
       - name: laps
         description: One row per lap; typed keys, the rest in payload (JSON).
 

@@ -1,11 +1,13 @@
 -- Time through each corner and straight per session, driver and lap: its end crossing
 -- minus its start crossing, by each of track_crossings' methods. For comparing laps.
 with crossings as (
-  select * from {{ ref('track_crossings') }}
-  where lap_number is not null
+  select
+    *,
+    lead(linear) over (partition by session_key, driver_number, method, at_m order by linear) as next_same
+  from {{ ref('track_crossings') }}
 ),
 
--- A segment ending at the lap's length ends at the next lap's line crossing.
+-- A segment ending at the lap's length ends at the next pass of s = 0.
 segments as (
   select
     meeting_key,
@@ -16,11 +18,13 @@ segments as (
     start_m,
     end_m,
     cast(start_m as float64) as start_at_m,
-    if(end_m >= lap_length_m, 0, cast(end_m as float64)) as end_at_m,
-    if(end_m >= lap_length_m, 1, 0) as end_lap_offset
+    if(end_m >= lap_length_m, 0, cast(end_m as float64)) as end_at_m
   from {{ source('multiviewer', 'track_segments') }}
 )
 
+-- The end is the first pass of the end boundary after the start, and no later than the
+-- start boundary's next pass: a missed end pass leaves the segment out, not a lap long.
+-- By time, not lap_number, so the last lap's closing pass counts even outside every lap.
 select
   s.session_key,
   s.meeting_key,
@@ -46,4 +50,10 @@ inner join crossings as e
   and e.driver_number = s.driver_number
   and e.method = s.method
   and e.at_m = g.end_at_m
-  and e.lap_number = s.lap_number + g.end_lap_offset
+  and e.linear > s.linear
+  and (s.next_same is null or e.linear <= s.next_same)
+where s.lap_number is not null
+qualify row_number() over (
+  partition by s.session_key, s.driver_number, s.method, g.segment, s.linear
+  order by e.linear
+) = 1

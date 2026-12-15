@@ -23,17 +23,17 @@ The profile (`profiles.yml`, here) reads:
 Run from this folder:
 
 ```powershell
-$env:GCP_PROJECT = tofu "-chdir=../infra/terraform" output "-var-file=prod.tfvars" -raw project_id
-$env:DBT_SERVICE_ACCOUNT = tofu "-chdir=../infra/terraform" output "-var-file=prod.tfvars" -raw dbt_sa_email
+$env:GCP_PROJECT = tofu "-chdir=../infra/terraform" output "-var-file=prod.tfvars" "-raw" project_id
+$env:DBT_SERVICE_ACCOUNT = tofu "-chdir=../infra/terraform" output "-var-file=prod.tfvars" "-raw" dbt_sa_email
 ..\.venv-dbt\Scripts\dbt parse
-..\.venv-dbt\Scripts\dbt build --select +segment_times --vars "{session_keys: [9472]}"
+..\.venv-dbt\Scripts\dbt build "--select" +segment_times "--vars" "{session_keys: [9472]}"
 ```
 
 ## Python UDFs
 
 `functions/<name>.py` is a copy of a module in `src/f1data` (dbt can't read the body from
 elsewhere). Edit the module, then run `.venv\Scripts\python dbt\sync_udfs.py` from the repo
-root; `tests/dbt` fails while a copy is out of date.
+root; `tests/multiviewer/test_udfs.py` fails while a copy is out of date.
 
 They take no connection (they reach nothing outside BigQuery, and `packages` come from PyPI),
 so the dbt account's roles cover creating and calling them: dataEditor on silver, jobUser.
@@ -44,6 +44,8 @@ so the dbt account's roles cover creating and calling them: dataEditor on silver
 
 ## Models
 
-- `track_crossings` (incremental): every boundary pass per session, driver and lap. A run adds
-  sessions not in the table yet; `--full-refresh` redoes them all, after a change to the UDF.
+- `track_crossings` (incremental): every boundary pass per session, driver and lap. A run
+  rebuilds new sessions and those built before their laps or car_data landed (the
+  `track_crossings_sessions` macro); `--vars "{session_keys: [...]}"` rebuilds exactly those;
+  `--full-refresh` redoes them all, after a change to the UDF.
 - `segment_times`: seconds through each corner and straight per lap, by each timing method.
