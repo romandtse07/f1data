@@ -89,7 +89,9 @@ class Document:
 
     @classmethod
     def from_dict(cls, d: dict) -> "Document":
-        return cls(int(d["season"]), d["event"], datetime.fromisoformat(d["published"]), d["title"], d["url"])
+        # Back to Europe/Paris, so it equals the parsed one, the repeated October hour included.
+        published = datetime.fromisoformat(d["published"]).astimezone(PARIS)
+        return cls(int(d["season"]), d["event"], published, d["title"], d["url"])
 
 
 @dataclass(frozen=True)
@@ -183,7 +185,8 @@ def parse_season_page(page: str, url: str = SEASON_URL) -> SeasonPage:
     clashes = {name: urls for name, urls in by_name.items() if len(urls) > 1}
     if clashes:
         raise ValueError(f"documents that would share a lake name: {clashes}; file_name needs to tell them apart")
-    docs = sorted(found.values(), key=lambda d: (d.published, d.url), reverse=True)
+    # By instant: datetimes in one zone compare by wall clock, which misorders the repeated October hour.
+    docs = sorted(found.values(), key=lambda d: (d.published.timestamp(), d.url), reverse=True)
     return SeasonPage(season, list(events.values()), docs)
 
 

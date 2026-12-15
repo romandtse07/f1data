@@ -27,8 +27,13 @@ browsing included. So:
   are never closer together than the shorter of the two intervals.
 - at most `max_files` files a run (capped at MAX_FILES), newest first
 - no retries: the first file that fails for any reason fails, and every file after it
-  skips without sending a request. Leave fia.com alone until the block lifts, then run
-  it again; it skips whatever is already in the lake.
+  skips without sending a request
+- a refusal (403 or 429), in either FIA DAG, is recorded in the Airflow Variable
+  `fia_refused_at` (include/fia_refusals.py). While it's set, every fia.com task in both
+  DAGs fails before it waits or requests, in this run and every later one. Clearing it is
+  a manual step: once the block has lifted, delete the Variable (Admin > Variables, or
+  `astro dev run variables delete fia_refused_at`), then run again; it skips whatever is
+  already in the lake.
 
 PDFs only, so there's no lake asset or BigQuery table.
 """
@@ -39,6 +44,7 @@ from pathlib import Path
 
 from airflow.sdk import Param, dag, get_current_context, task
 from airflow.sdk.exceptions import AirflowSkipException
+from include.fia_refusals import fia_requests
 from include.gcloud_lake import bucket_names, upload
 from include.retries import retry_only_transient
 
@@ -63,9 +69,10 @@ def select_new(params=None):
     if not 1 <= params["max_files"] <= MAX_FILES:
         raise ValueError(f"max_files must be 1 to {MAX_FILES}, got {params['max_files']!r}")
     max_files = params["max_files"]
-    # The pool's last task may have just requested fia.com; keep the pace from it.
-    time.sleep(DOWNLOAD_INTERVAL_S)
-    with retry_only_transient("fia season page"):
+    # A recorded refusal fails this before the wait; a new one gets recorded (include/fia_refusals.py).
+    with retry_only_transient("fia season page"), fia_requests():
+        # The pool's last task may have just requested fia.com; keep the pace from it.
+        time.sleep(DOWNLOAD_INTERVAL_S)
         page = list_season(params["season_url"].strip())
     new = missing(page.documents, bucket_names(lake_prefix()))
     todo = new[:max_files]
@@ -88,18 +95,19 @@ def fetch_file(doc):
     if not missing([d], bucket_names(lake_prefix())):
         raise AirflowSkipException(f"{d.file_name} is already in the lake")
 
-    # Each task is a fresh process, so the pace is kept here, not by a limiter.
-    time.sleep(DOWNLOAD_INTERVAL_S)
-    with tempfile.TemporaryDirectory() as tmp:
-        path = download(d, Path(tmp) / d.lake_name)
-        # One object per document, written whole: a file in the bucket is a complete one.
-        uri = upload(path, tmp, mime_type=MIME_TYPE, metadata={
-            "title": d.title,
-            "source_url": d.url,
-            "season": str(d.season),
-            "event": d.event,
-            "published": d.published.isoformat(),
-        })
+    with fia_requests():
+        # Each task is a fresh process, so the pace is kept here, not by a limiter.
+        time.sleep(DOWNLOAD_INTERVAL_S)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = download(d, Path(tmp) / d.lake_name)
+            # One object per document, written whole: a file in the bucket is a complete one.
+            uri = upload(path, tmp, mime_type=MIME_TYPE, metadata={
+                "title": d.title,
+                "source_url": d.url,
+                "season": str(d.season),
+                "event": d.event,
+                "published": d.published.isoformat(),
+            })
     print(f"uploaded {uri}")
     return uri
 

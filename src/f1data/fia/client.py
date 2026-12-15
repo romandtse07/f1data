@@ -39,6 +39,11 @@ class FiaRefusedError(Exception):
     Deliberately not a requests.HTTPError, so f1data.web.is_transient says no and nothing retries it.
     """
 
+    def __init__(self, url: str, status: int):
+        super().__init__(f"fia.com answered {status} for {url}; stopped, nothing retried")
+        self.url = url
+        self.status = status
+
 
 def get(url: str, *, stream: bool = False) -> requests.Response:
     """GET `url` at the RATE_LIMITS pace.
@@ -53,7 +58,7 @@ def get(url: str, *, stream: bool = False) -> requests.Response:
         raise ValueError(f"fia.com redirected {url} to {resp.headers.get('Location')!r}; not followed")
     if resp.status_code in REFUSED_STATUS:
         resp.close()
-        raise FiaRefusedError(f"fia.com answered {resp.status_code} for {url}; stopped, nothing retried")
+        raise FiaRefusedError(url, resp.status_code)
     if not resp.ok:
         resp.close()
     resp.raise_for_status()

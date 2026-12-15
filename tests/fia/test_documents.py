@@ -102,7 +102,15 @@ def test_publish_times_are_paris_time(shown, offset):
     assert published.utcoffset() == offset.utcoffset(None)
     assert published.strftime("%H:%M") == shown[9:14]
     doc = page.documents[0]
+    assert Document.from_dict(doc.to_dict()) == doc
     assert Document.from_dict(doc.to_dict()).lake_name == doc.lake_name
+
+
+def test_repeated_hour_sorts_by_instant():
+    # On 2026-10-25, 02:10 CET comes an hour after 02:50 CEST though its wall clock is earlier.
+    page = parse_season_page(_page(QATAR + _row(href="/system/files/first.pdf", published="Published on 25.10.26 02:50 CEST")
+                                   + _row(href="/system/files/second.pdf", published="Published on 25.10.26 02:10 CET")), URL)
+    assert [d.url.rsplit("/", 1)[-1] for d in page.documents] == ["second.pdf", "first.pdf"]
 
 
 def test_unclosed_options_and_rows():
