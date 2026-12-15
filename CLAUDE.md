@@ -10,6 +10,7 @@ An extract package (`src/f1data`) with one subpackage per source (`openf1`, `jol
 - **The DAGs import `f1data` from a mounted folder, not an installed package.** [airflow/docker-compose.override.yml](airflow/docker-compose.override.yml) mounts `../src` into the scheduler, dag-processor and triggerer, and adds it to `PYTHONPATH`. Changes to `src/` reach Airflow without rebuilding the image. A new dependency of `f1data` must also be added to `airflow/requirements.txt`.
 - **GCP credentials come from the host's gcloud login.** The containers mount `%APPDATA%\gcloud` read-only. Run `gcloud auth application-default login` on the host. There is no key file.
 - **`airflow/.env` is generated and gitignored.** [sync-airflow-env.ps1](sync-airflow-env.ps1) builds it from the tofu outputs, using `infra/terraform/prod.tfvars`, which is also gitignored. Run the script from the repo root after any infrastructure change.
+- **Tofu state is encrypted with a KMS key.** The encryption block in [infra/terraform/versions.tf](infra/terraform/versions.tf) uses a key created by [infra/bootstrap](infra/bootstrap/main.tf), whose own state is a local file in the main checkout. Every tofu command in `infra/terraform`, including `init` and the `tofu output` in `sync-airflow-env.ps1`, needs the host's gcloud login to have encrypt/decrypt on that key. Never destroy the key: the state can't be read without it.
 - **When writing commands for the user, quote PowerShell args that start with a dash:** `"-var-file=prod.tfvars"`, `"-chdir=infra/terraform"`.
 
 ## Shared resources
