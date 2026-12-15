@@ -3,9 +3,9 @@ models:
     description: >
       Each pass of a segment boundary (at_m along the MultiViewer centerline) per session,
       driver and lap, timed three ways: linear (between the two position samples either
-      side), speed_fit (car_data speed fitted to positions, ~15 ms dry), position_fit
+      side), speed_fit (car_data speed fitted to positions, best dry), position_fit
       (quadratic in the positions, better in the wet). See src/f1data/multiviewer/track_position.md.
-      No sector calibration: s = 0 is MultiViewer's start, ~0.1 s before the timing line.
+      No sector calibration: s = 0 is MultiViewer's start, a little before the timing line.
     data_tests:
       - unique:
           column_name: "format('%d/%d/%s/%t/%t', session_key, driver_number, method, at_m, linear)"
@@ -32,7 +32,7 @@ models:
   - name: segment_times
     description: >
       Seconds through each corner and straight per session, driver and lap, by each
-      crossing method: comparable across laps and drivers to ~20-55 ms (speed_fit, dry).
+      crossing method: comparable across laps and drivers to the accuracy in track_position.md.
       Only segments with both ends timed on that lap.
     data_tests:
       - unique:

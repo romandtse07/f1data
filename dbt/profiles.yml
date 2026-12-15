@@ -1,12 +1,14 @@
-# Credentials are the host's gcloud login (gcloud auth application-default login); no key file.
+# Runs as the dbt service account (tofu output dbt_sa_email), impersonated from the
+# host's gcloud login (gcloud auth application-default login); no key file.
 f1data:
   target: prod
   outputs:
     prod:
       type: bigquery
       method: oauth
+      impersonate_service_account: "{{ env_var('DBT_SERVICE_ACCOUNT') }}"
       project: "{{ env_var('GCP_PROJECT') }}"
       dataset: "{{ env_var('DBT_DATASET', 'silver') }}"
-      # Same as the bronze datasets: a query can't span locations.
+      # The bronze datasets' location (tofu output bronze_location): a query can't span locations.
       location: "{{ env_var('BQ_LOCATION', 'us-central1') }}"
       threads: 4

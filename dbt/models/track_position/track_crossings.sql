@@ -8,8 +8,8 @@
 -- Incremental: a run adds the sessions not in the table yet; --full-refresh redoes all.
 -- --vars "{session_keys: [9472]}" limits a run to those sessions.
 
--- The car crosses s = 0 ~0.1 s before the lap's date_start (track_position.md): a line
--- crossing this early still counts toward the lap it starts.
+-- The car crosses s = 0 a little before the lap's date_start (track_position.md): a line
+-- crossing up to line_lead_us early still counts toward the lap it starts.
 {% set line_lead_us = 500000 %}
 
 with sessions as (

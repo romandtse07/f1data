@@ -4,9 +4,9 @@ sources:
     description: External tables over the OpenF1 lake (f1data.external_tables).
     tables:
       - name: location
-        description: ~4 Hz car positions; x, y, z in decimetres, x = y = 0 for none.
+        description: Car positions; x, y, z in decimetres, x = y = 0 for none.
       - name: car_data
-        description: ~4 Hz car telemetry; speed in km/h.
+        description: Car telemetry; speed in km/h.
       - name: laps
         description: One row per lap; typed keys, the rest in payload (JSON).
 
