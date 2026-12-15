@@ -18,7 +18,7 @@ An extract package (`src/f1data`) with one subpackage per source (`openf1`, `jol
 ## Shared resources
 - **OpenF1 rate limit.** One limit covers the user's IP. Don't run live API probes while an extract (Airflow or local) is running. Ask first.
 - **GCS raw bucket.** There is a single prod bucket and no dev prefix yet. Only one Airflow stack should be writing to it at a time.
-- **fia.com blocks the whole IP.** On 2026-12-14 a faster pace drew 429s within minutes, and the block outlasted the run and covered browsing too. Every fia.com request goes through `f1data/fia/client.py`, which paces requests and stops on the first 403/429; a new FIA document kind reuses it. A DAG that makes one request per task paces its tasks itself, since each task is a fresh process. Never send a request to fia.com without asking, not even one listing page.
+- **fia.com blocks the whole IP.** On 2026-12-14 a faster pace drew 429s within minutes, and the block outlasted the run and covered browsing too. Every fia.com request goes through `f1data/fia/client.py`, which paces requests and stops on the first 403/429; a new FIA document kind reuses it. A DAG that makes one request per task paces its tasks itself, since each task is a fresh process, and every fia.com task runs in the one-slot Airflow pool `fia`, so two DAGs never request at once. Pools live in `airflow/airflow_settings.yaml`, which is gitignored and applied at `astro dev start`; a new pool also needs `airflow pools set` in a running stack. Never send a request to fia.com without asking, not even one listing page.
 
 ## Testing
 - Unit tests are in `tests/<source>/` and run with `.venv\Scripts\python -m pytest` from the repo root (`pytest.ini` puts `src` on the path). They must not touch the network.
