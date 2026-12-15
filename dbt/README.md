@@ -44,8 +44,13 @@ so the dbt account's roles cover creating and calling them: dataEditor on silver
 
 ## Models
 
-- `track_crossings` (incremental): every boundary pass per session, driver and lap. A run
-  rebuilds new sessions and those built before their laps or car_data landed (the
-  `track_crossings_sessions` macro); `--vars "{session_keys: [...]}"` rebuilds exactly those;
-  `--full-refresh` redoes them all, after a change to the UDF.
+- `track_crossings` (incremental): every boundary pass per session, driver and lap, against the
+  centerline and segments of the `centerline_method` var. A run rebuilds the sessions the
+  `track_crossings_sessions` macro picks: new ones, and ones built before their laps or car_data
+  landed. Each session is its own partition (range in the `session_key_partitions` var), replaced
+  by `insert_overwrite` in one MERGE, so a failed run leaves the table as it was.
+  `--vars "{session_keys: ...}"` (a key or a list) rebuilds exactly those; `--full-refresh` redoes
+  them all, after a change to the UDF.
+- `track_crossings_built`: the sessions built and whether they had laps and car_data, so a
+  session that gave no passes isn't rebuilt every run.
 - `segment_times`: seconds through each corner and straight per lap, by each timing method.

@@ -17,9 +17,10 @@ models:
       - name: lap_number
         description: >
           The OpenF1 lap the pass falls in: from the lap's own pass of s = 0 (or its date_start)
-          to the next lap's. Null outside every lap, and in a lap with no date_start.
+          to the next lap's. An s = 0 pass has the lap it starts, or none. Null outside every
+          lap, and in a lap with no date_start.
       - name: method
-        description: track_segments' method the boundaries come from.
+        description: The centerline_method var, the track_segments METHOD the boundaries come from.
         data_tests: [not_null]
       - name: at_m
         description: The boundary, metres along the lap; a segment's start_m.
@@ -30,11 +31,17 @@ models:
         description: Null where the fit couldn't be made (too few positions, no car_data).
       - name: position_fit
         description: Null where the fit couldn't be made.
+
+  - name: track_crossings_built
+    description: >
+      The sessions track_crossings has built (including any that gave no passes), and whether
+      each had laps and car_data at all then. A session is rebuilt when one of those lands later.
+    columns:
+      - name: session_key
+        data_tests: [unique, not_null]
       - name: has_laps
-        description: The driver had laps when this was built; if not, the next run rebuilds the session.
         data_tests: [not_null]
       - name: has_car_data
-        description: The driver had car_data when this was built; if not, the next run rebuilds the session.
         data_tests: [not_null]
 
   - name: segment_times
