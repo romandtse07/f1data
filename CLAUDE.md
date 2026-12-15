@@ -5,7 +5,7 @@ An extract package (`src/f1data`) with one subpackage per source (`openf1`, `jol
 ## Where code goes
 - `src/f1data`: everything about the API, schemas, the parquet format and the lake layout. It must not import Airflow. Source-specific code goes in `src/f1data/<source>/`; only what every source shares sits at the top (`web.py` for timeouts, rate limiting and retryable errors; `lake.py`; `external_tables.py`).
 - `airflow/dags`, `airflow/include`: orchestration only. That covers how much to pull per task, temp directories and uploading to GCS.
-- `dbt/`: models over the bronze datasets, built into `silver`. dbt has its own venv, `.venv-dbt` (setup in `dbt/README.md`). A Python UDF's body is a copy of a module in `src/f1data`, refreshed by `dbt/sync_udfs.py`; `tests/dbt` fails when the copy drifts.
+- `dbt/`: models over the bronze datasets, built into `silver`. dbt has its own venv, `.venv-dbt` (setup in `dbt/README.md`). A Python UDF's body is a copy of a module in `src/f1data`, refreshed by `dbt/sync_udfs.py`; `tests/multiviewer/test_udfs.py` fails when the copy drifts.
 - A new kind of document for an existing source reuses that source's HTTP helper (session, pacing, refusal handling) rather than opening its own.
 
 ## Non-standard wiring
@@ -27,8 +27,8 @@ An extract package (`src/f1data`) with one subpackage per source (`openf1`, `jol
 ## Tracking features and shared resources
 State lives outside the repo, in `~/.work/f1data/` (`%USERPROFILE%\.work\f1data\`), so every worktree and session sees one copy and no branch carries it. Plain Markdown, readable as an Obsidian vault. Format: `README.md` there.
 - **Features.** One file per feature the user asks for: `features/<yyyy-mm-dd>-<slug>.md`, made when the request comes in, with the user's words, a "done when" list and a status (`requested`, `in-progress`, `needs-airflow`, `in-review`, `done`, `parked`). Whoever is working on it keeps the status, branch and a dated log line current. Only the user moves a feature to `done` or `parked`; a merged PR is not "done" until they say so.
-- **Leases.** One file per shared resource in `leases/` (`airflow.md`, `fia.com.md`, `openf1.md`, `bigquery.md`): holder, branch, since, purpose. No file means free. Take it before using the resource, delete it right after. Never take a lease someone else holds; tell the user. The Airflow lease covers the main checkout's branch, since the stack follows it.
-- **Who does what.** Agents in worktrees edit, test offline and commit on their branch, and move their feature to `needs-airflow` or `in-review` with a note on what's left. They don't take the Airflow lease, switch the main checkout, push or open PRs. The coordinating session does those one at a time, with the user's go-ahead.
+- **Leases.** One file per shared resource in `leases/` (`airflow.md`, `fia.com.md`, `openf1.md`, `bigquery.md`): holder, branch, since, purpose. No file means free. Take it with a create that fails if the file exists (PowerShell `New-Item` without `-Force`, bash `set -o noclobber`), and delete it right after. Never take or clear a lease someone else holds, even one that looks stale; tell the user. The Airflow lease covers triggering any DAG and the main checkout's branch, since the stack follows it. A lease doesn't replace asking: fia.com and OpenF1 still need the user's go-ahead.
+- **Who does what.** Agents in worktrees edit, test offline and commit on their branch, and move their feature to `needs-airflow` or `in-review` with a note on what's left. They take no leases, send no live requests, don't switch the main checkout, push or open PRs. The coordinating session does those one at a time, with the user's go-ahead.
 
 ## Worktrees and parallel work
 - **Location.** Worktrees go in `.claude/worktrees/<name>/` (gitignored). Branches are shared through the main `.git`. Remove a worktree with `git worktree remove`, not by deleting the folder.
