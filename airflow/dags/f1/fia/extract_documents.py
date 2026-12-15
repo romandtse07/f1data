@@ -7,7 +7,11 @@ Downloads the Formula One documents (stewards' decisions, summonses, notes...) s
 season page (`season_url`, an F1 season page under fia.com/documents; the season is read from
 it) that aren't in the lake yet, as-is, into the raw bucket:
 
-    fia/documents/year=<season>/event=<event slug>/<published YYYY-MM-DDTHHMM, CET>_<FIA file name>.pdf
+    fia/documents/year=<season>/event=<event slug>/<published YYYY-MM-DDTHHMM>_<FIA file name>.pdf
+
+The publish time in the name is Europe/Paris wall-clock time, as the page shows it. The hour
+that happens twice when the clocks go back in October is ambiguous in the name (accepted);
+the `published` metadata carries the UTC offset, so it isn't.
 
 The season page shows only the latest event's documents; the other events' pages aren't
 read yet. A document counts as already there when an object with the same file name exists

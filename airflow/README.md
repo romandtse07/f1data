@@ -22,7 +22,7 @@ Deploy Your Project Locally
 
 Start Airflow on your local machine by running 'astro dev start'.
 
-On a fresh stack, import the pools the DAGs run in (`openf1`, `fia`) from the tracked `pools.json`; a task in a pool that doesn't exist is never scheduled: `astro dev run pools import /usr/local/airflow/pools.json`. The image copies the project folder, so the file is there once the image is built with it.
+The DAGs run in the pools named in the tracked `pools.json` (`openf1`, `fia`), and a task in a pool that doesn't exist is never scheduled. On any stack that lacks one of them (a fresh stack, or one older than a new pool), import the file: `astro dev run pools import /usr/local/airflow/pools.json`. The import creates the pools it names and sets their slots (and descriptions) to the file's values, overwriting whatever the stack had for those pools; pools it doesn't name are left alone. The image copies the project folder, so the file is there once the image is built with it.
 
 This command will spin up five Docker containers on your machine, each for a different Airflow component:
 

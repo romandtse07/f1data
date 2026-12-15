@@ -206,7 +206,8 @@ class _SeasonParser(HTMLParser):
     A document belongs to the latest event heading (<div|a class="event-title">) before it. Only links
     in a <li class="document-row"> are documents; any other <a download> (a calendar, a press kit) is
     skipped with a warning. </option> and </li> may be left out, as HTML allows: an option also ends at
-    the next <option> or </select>, a row at the next row or at the end of its list.
+    the next <option> or </select>, a row at the next row or at the end of its list. A document link
+    still open when its row ends is closed there: kept if it has a title and date, else skipped with a warning.
     """
 
     def __init__(self):
@@ -234,7 +235,8 @@ class _SeasonParser(HTMLParser):
         attrs = dict(attrs)
         classes = (attrs.get("class") or "").split()
         if tag == "li" and "document-row" in classes:
-            # Also ends a row left open.
+            if self._in_row:
+                self._end_row()
             self._in_row, self._row_lists = True, 0
         elif self._in_row and tag in ("ul", "ol"):
             self._row_lists += 1
@@ -258,25 +260,45 @@ class _SeasonParser(HTMLParser):
             self._text.append(data)
 
     def handle_endtag(self, tag):
-        if self._field == "option" and tag == "select":
-            self._end_field()
-        elif self._field and tag == self._field_tag:
-            self._depth -= 1
-            if not self._depth:
+        if self._field:
+            # Inside a field only its own end tag counts, as only its own start tag does.
+            if self._field == "option" and tag == "select":
                 self._end_field()
-        elif self._in_row and tag in ("ul", "ol"):
+            elif tag == self._field_tag:
+                self._depth -= 1
+                if not self._depth:
+                    self._end_field()
+            return
+        if self._in_row and tag in ("ul", "ol"):
             if self._row_lists:
                 self._row_lists -= 1
             else:
                 # The rows' own list closed, so the row did too.
-                self._in_row = False
+                self._end_row()
         elif self._in_row and tag == "li" and not self._row_lists:
-            self._in_row = False
+            self._end_row()
         elif tag == "a" and self._link is not None:
-            link, self._link = self._link, None
-            if "title" not in link or "published" not in link:
-                raise ValueError(f"document {link['href']} has no title or publish date; has the page changed?")
+            self._end_link(closed=True)
+
+    def close(self):
+        super().close()
+        if self._in_row:
+            self._end_row()
+
+    def _end_row(self):
+        self._in_row = False
+        if self._link is not None:
+            # A link left open must not run into the next row.
+            self._end_link(closed=False)
+
+    def _end_link(self, *, closed: bool):
+        link, self._link = self._link, None
+        if "title" in link and "published" in link:
             self.items.append((self._event, link["href"], link["title"], link["published"]))
+        elif closed:
+            raise ValueError(f"document {link['href']} has no title or publish date; has the page changed?")
+        else:
+            log.warning("skipped %s: left open at the end of its row, with no title or publish date", link["href"])
 
     def _start(self, field: str, tag: str):
         self._field = field

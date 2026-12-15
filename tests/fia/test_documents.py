@@ -175,3 +175,31 @@ def test_not_a_season_page_raises(url):
         season_of(url)
     with pytest.raises(ValueError, match="not an F1 season documents page"):
         parse_season_page(_page(QATAR + _row()), url)
+
+
+ROW_A = ('<li class="document-row"><a href="/system/files/a.pdf" download><div class="title">A</div>'
+         '<div class="published">Published on 01.12.26 10:00 CET</div>')
+ROW_B = _row(href="/system/files/b.pdf", title="B", published="Published on 01.12.26 11:00 CET")
+
+
+def test_end_tags_inside_a_field_are_ignored():
+    page = _page(QATAR + '<ul><li class="document-row"><a href="/system/files/a.pdf" download>'
+                         '<div class="title">A </a></li></ul> B</div>'
+                         '<div class="published">Published on 01.12.26 10:00 CET</div></a></li></ul>')
+    assert [d.title for d in parse_season_page(page, URL).documents] == ["A B"]
+
+
+@pytest.mark.parametrize("ending", ["</li>" + ROW_B + "</ul>", ROW_B + "</ul>", "</ul>" + ROW_B, ""])
+def test_complete_link_left_open_is_kept_when_its_row_ends(ending):
+    # A's link has no </a>: it ends with its row (its </li>, the next row, its list's end or the page's
+    # end) instead of running into the next row.
+    page = _page(QATAR + "<ul>" + ROW_A + ending)
+    titles = [d.title for d in parse_season_page(page, URL).documents]
+    assert titles == (["B", "A"] if ending else ["A"])
+
+
+def test_incomplete_link_left_open_is_skipped_with_a_warning(caplog):
+    page = _page(QATAR + '<ul><li class="document-row"><a href="/system/files/a.pdf" download>'
+                         '<div class="title">A</div></li>' + ROW_B + "</ul>")
+    assert [d.title for d in parse_season_page(page, URL).documents] == ["B"]
+    assert "left open at the end of its row" in caplog.text
