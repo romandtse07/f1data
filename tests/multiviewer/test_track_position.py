@@ -230,3 +230,40 @@ def test_no_crossing_across_a_gap_or_off_the_track():
     times = crossing_times(t[~gap], s[~gap], off[~gap], tc, v, length, [500.0])["speed_fit"]
     assert len(times) == 1
     assert times[0] == pytest.approx(true_times(truth, length, 500.0)[2], abs=0.05)
+
+
+def test_a_missing_speed_doesnt_break_the_session():
+    length = 1000.0
+    t, s, off, tc, v, truth = simulate(length, braking_lap, 120)
+    v = v.copy()
+    v[50] = np.nan  # car_data speed is nullable
+    passes = crossing_times(t, s, off, tc, v, length, [300.0])
+    assert not np.isnan(passes["speed_fit"]).all()
+    expected = true_times(truth, length, 300.0)
+    assert len(passes["speed_fit"]) == len(expected)
+
+
+def test_a_teleport_isnt_timed_as_crossings():
+    length = 1000.0
+    t, s, off, tc, v, _ = simulate(length, lambda t: np.full_like(t, 50.0), 30, pos_noise=0.5)
+    # Halfway, the feed jumps 400 m ahead in one sample (as at pit entry) and carries on from there.
+    jump = len(t) // 2
+    s = s.copy()
+    s[jump:] = (s[jump:] + 400.0) % length
+    jumped_over = (s[jump - 1] + 200.0) % length
+    passes = crossing_times(t, s, off, tc, v, length, [jumped_over])
+    assert not ((passes["linear"] > t[jump - 1]) & (passes["linear"] < t[jump])).any()
+
+
+def test_a_jump_to_the_other_leg_is_followed():
+    # Hairpin legs 16 m apart: a sample that jumps across sits inside the tracking window
+    # on the old leg, 16 m off. It must go to the leg it's on.
+    line = centerline(stadium(300, 8))
+    t, x, y, truth = drive(line, lambda s: 40.0, laps=0.5)
+    i = np.argmin(np.abs(truth - 100))  # on the bottom straight, 100 m in
+    x, y = x.copy(), y.copy()
+    x[i:], y[i:] = x[i], 16.0  # from here the feed puts the car on the top straight, standing still
+    s, offset = match_to_centerline(t, x, y, *columns(line))
+    top = (line.s > line.length_m / 2) & (np.abs(line.y - 16) < 1)
+    assert np.abs(offset[i + 2:]).max() < 1.0
+    assert line.s[top].min() <= s[i + 2] <= line.s[top].max()

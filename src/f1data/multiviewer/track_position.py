@@ -54,6 +54,8 @@ AMBIGUOUS_M = 15.0
 HEADING_TOL_RAD = np.radians(60.0)
 # Under this movement between neighbouring samples, the car's direction is unknown.
 MIN_MOVE_M = 2.0
+# A tracked match further than this (on track it's under ~2 m) is checked against acquiring afresh.
+RECHECK_M = 10.0
 
 # Crossings: positions within this of the line count (the pit lane is further).
 ON_TRACK_M = 5.0
@@ -62,7 +64,8 @@ MAX_CROSSING_GAP_S = 2.0
 # Half-width of the speed fit, and the fewest positions it needs.
 FIT_WINDOW_S = 3.0
 MIN_FIT_SAMPLES = 8
-# A position this far behind the one before starts a new run; scatter alone is under this.
+# A position this far behind the one before (or this far beyond what V_MAX_MPS allows)
+# starts a new run; scatter alone is under this.
 BACKWARD_M = 30.0
 # Passes of one boundary closer than this are the same pass, seen from two runs.
 SAME_PASS_S = 10.0
@@ -159,6 +162,11 @@ def match_to_centerline(t, x, y, cx, cy, cs, ch, lap_length):
         if i is None:
             last, speed = None, 0.0
             i = _acquire(x[k], y[k], heading[k], cx, cy, cs, ch, lap_length)
+        elif np.hypot(x[k] - cx[i], y[k] - cy[i]) > RECHECK_M:
+            # After a jump the window can hold the wrong stretch: take a nearer one if there is one.
+            fresh = _acquire(x[k], y[k], heading[k], cx, cy, cs, ch, lap_length)
+            if fresh is not None and np.hypot(x[k] - cx[fresh], y[k] - cy[fresh]) < np.hypot(x[k] - cx[i], y[k] - cy[i]):
+                i, last, speed = fresh, None, 0.0
         if i is None:
             continue
         dx, dy = x[k] - cx[i], y[k] - cy[i]
@@ -167,6 +175,8 @@ def match_to_centerline(t, x, y, cx, cy, cs, ch, lap_length):
             continue
         cos_h, sin_h = np.cos(ch[i]), np.sin(ch[i])
         s = (cs[i] + dx * cos_h + dy * sin_h) % lap_length
+        if s >= lap_length:  # float % can return the period itself
+            s = 0.0
         s_out[k] = s
         offset_out[k] = -dx * sin_h + dy * cos_h
         if last is not None and t[k] > last[2]:
@@ -178,7 +188,8 @@ def match_to_centerline(t, x, y, cx, cy, cs, ch, lap_length):
 def _runs(t, s, lap_length):
     """Stretches of samples to time crossings in, as (indices, unwrapped distance)."""
     step = _wrap(np.diff(s), lap_length)
-    breaks = (np.diff(t) > MAX_CROSSING_GAP_S) | (step < -BACKWARD_M)
+    too_fast = step > V_MAX_MPS * np.diff(t) + BACKWARD_M  # a teleport, not driving
+    breaks = (np.diff(t) > MAX_CROSSING_GAP_S) | (step < -BACKWARD_M) | too_fast
     for idx in np.split(np.arange(len(t)), np.flatnonzero(breaks) + 1):
         if len(idx) >= 2:
             dist = s[idx[0]] + np.r_[0, np.cumsum(step[idx[:-1]])]
@@ -192,8 +203,11 @@ def _speed_fit_crossing(tt, dist, target, t_lin, tc, wheel):
         return None
     iw = np.interp(tt[w], tc, wheel)
     mean = iw.mean()
-    (scale, shift), *_ = np.linalg.lstsq(np.c_[iw - mean, np.ones(len(iw))], dist[w] - target, rcond=None)
-    if scale <= 0:
+    try:
+        (scale, shift), *_ = np.linalg.lstsq(np.c_[iw - mean, np.ones(len(iw))], dist[w] - target, rcond=None)
+    except np.linalg.LinAlgError:
+        return None
+    if not scale > 0:
         return None
     # The fit is piecewise linear between car_data samples: find the piece it crosses zero in.
     lo, hi = t_lin - 1.0, t_lin + 1.0
@@ -211,7 +225,10 @@ def _position_fit_crossing(tt, dist, target, t_lin):
     w = np.abs(tt - t_lin) <= FIT_WINDOW_S
     if w.sum() < MIN_FIT_SAMPLES:
         return None
-    roots = np.roots(np.polyfit(tt[w] - t_lin, dist[w] - target, 2))
+    try:
+        roots = np.roots(np.polyfit(tt[w] - t_lin, dist[w] - target, 2))
+    except np.linalg.LinAlgError:
+        return None
     roots = roots[np.isreal(roots)].real
     roots = roots[np.abs(roots) <= 1.0]
     return float(t_lin + roots[np.argmin(np.abs(roots))]) if len(roots) else None
@@ -234,8 +251,10 @@ def crossing_times(t, s, offset, tc, speed, lap_length, at_m):
     t, s, offset = (np.asarray(a, float) for a in (t, s, offset))
     at_m = np.asarray(at_m, float)
     lap_length = float(lap_length)
-    tc, first = np.unique(np.asarray(tc, float), return_index=True)
-    speed = np.asarray(speed, float)[first]
+    tc, speed = np.asarray(tc, float), np.asarray(speed, float)
+    ok = np.isfinite(tc) & np.isfinite(speed)  # car_data speed can be null
+    tc, first = np.unique(tc[ok], return_index=True)
+    speed = speed[ok][first]
     wheel = np.r_[0, np.cumsum((speed[1:] + speed[:-1]) / 2 * np.diff(tc))]  # trapezoid
 
     keep = ~np.isnan(s) & (np.abs(offset) <= ON_TRACK_M)

@@ -27,6 +27,9 @@ def main(data_dir: str, session_key: str) -> None:
             k = np.argmin(np.abs(line - iso_secs(lap["date_start"])))
             if abs(line[k] - iso_secs(lap["date_start"])) > 1 or k + 1 >= len(line):
                 continue
+            # A crossing missing in between would make this two laps.
+            if abs(line[k + 1] - line[k] - lap["lap_duration"]) > 2:
+                continue
             for m in methods:
                 errs[m].append(passes[m][k + 1] - passes[m][k] - lap["lap_duration"])
     print(f"session {session_key}: {len(errs['linear'])} laps, crossing_times {took:.1f} s; "
@@ -34,6 +37,9 @@ def main(data_dir: str, session_key: str) -> None:
     for m in methods:
         e = np.array(errs[m]) * 1000
         e = e[~np.isnan(e)]
+        if not len(e):
+            print(f"  {m:12} no laps")
+            continue
         print(f"  {m:12} median {np.median(e):6.1f}  MAE {np.mean(np.abs(e)):5.1f}  "
               f"p95 {np.percentile(np.abs(e), 95):6.1f}  max {np.abs(e).max():6.1f}  ({len(e)} laps)")
 

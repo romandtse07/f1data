@@ -46,7 +46,7 @@ def main(out: str, year: str, meeting_key: str, *session_keys: str) -> None:
     sql = (f"SELECT point, s_m, x_m, y_m, heading_rad, lap_length_m "
            f"FROM `{project}.bronze_multiviewer.track_centerline` WHERE meeting_key = {int(meeting_key)} ORDER BY point")
     with open(d / "centerline.csv", "w") as f:
-        run("bq", f"--location={location}", "query", "--use_legacy_sql=false", "--format=csv",
+        run("bq", "--quiet", f"--location={location}", "query", "--use_legacy_sql=false", "--format=csv",
             "--max_rows=100000", sql, stdout=f)
 
 
