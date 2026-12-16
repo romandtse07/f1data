@@ -70,3 +70,12 @@ def test_other_errors_record_nothing(refusals):
     with refusals.fia_requests(variables):
         pass
     assert refusals.VARIABLE not in variables.values
+
+
+def test_refusal_still_raised_when_it_cant_be_recorded(refusals):
+    class BrokenVariables(FakeVariables):
+        def set(self, key, value, description=None):
+            raise ConnectionError("API server unreachable")
+
+    with pytest.raises(FiaRefusedError), refusals.fia_requests(BrokenVariables()):
+        raise FiaRefusedError(URL, 429)

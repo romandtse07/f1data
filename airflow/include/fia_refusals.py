@@ -12,11 +12,14 @@ Airflow is imported only where it's used, so the pure parts can be tested withou
 """
 
 import json
+import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 
 from f1data.fia.client import FiaRefusedError
+
+log = logging.getLogger(__name__)
 
 VARIABLE = "fia_refused_at"
 
@@ -59,6 +62,10 @@ def fia_requests(variables=None) -> Iterator[None]:
     try:
         yield
     except FiaRefusedError as e:
-        variables.set(VARIABLE, refusal_value(e, datetime.now(UTC)),
-                      description="Set when fia.com refused a request; delete it once the block lifts")
+        try:
+            variables.set(VARIABLE, refusal_value(e, datetime.now(UTC)),
+                          description="Set when fia.com refused a request; delete it once the block lifts")
+        except Exception:
+            # The refusal must still surface; without the Variable, set it by hand before the next run.
+            log.exception("couldn't record the fia.com refusal in %s; set it by hand", VARIABLE)
         raise
