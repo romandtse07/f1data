@@ -2,6 +2,7 @@ jupyterlab
 fastf1
 requests
 pyarrow
+pdfplumber
 numpy
 tzdata
 

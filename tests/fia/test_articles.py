@@ -1,0 +1,141 @@
+from datetime import date
+from pathlib import Path
+
+import pyarrow.parquet as pq
+import pytest
+
+from f1data.fia.articles import (
+    SCHEMA,
+    UnknownLayout,
+    classic,
+    layout_of,
+    parse,
+    sectioned,
+    to_table,
+)
+from f1data.lake import write_parquet
+
+FIXTURES = Path(__file__).parent / "fixtures"
+# Excerpts of the regulations as published: a few pages each, page numbers are the excerpt's.
+CLASSIC = FIXTURES / "regulations-2025-sporting-iss05-excerpt.pdf"
+SECTIONED = FIXTURES / "regulations-2026-section-b-iss09-excerpt.pdf"
+
+
+@pytest.fixture(scope="module")
+def classic_rows():
+    return parse(CLASSIC, document="fia/regulations/year=2025/2025-04-30_fia_2025_sporting_-_issue_5.pdf")
+
+
+@pytest.fixture(scope="module")
+def sectioned_rows():
+    return parse(SECTIONED, document="fia/regulations/year=2026/2026-10-19_fia_2026_section_b_-_iss_09.pdf")
+
+
+def by_id(rows, provision, occurrence=1):
+    return next(r for r in rows if r["provision"] == provision and r["occurrence"] == occurrence)
+
+
+def test_layout_is_told_from_page_one():
+    assert layout_of("2025 FORMULA ONE SPORTING REGULATIONS\nPUBLISHED ON 30 APRIL 2025\nIssue 5") is classic
+    assert layout_of("SECTION B: SPORTING REGULATIONS\nVersion: Issue 09\nDate: 01/10/2026") is sectioned
+    with pytest.raises(UnknownLayout):
+        layout_of("2026 FORMULA 1 TECHNICAL REGULATIONS\nPublished on 1 May 2026")
+
+
+def test_document_name_must_carry_the_listing_date():
+    with pytest.raises(ValueError, match="listing's date"):
+        parse(CLASSIC, document="fia/regulations/year=2025/no_date.pdf")
+
+
+def test_classic_cover(classic_rows):
+    r = classic_rows[0]
+    assert (r["layout"], r["title"], r["section"], r["issue"]) == ("classic", "2025 FORMULA ONE SPORTING REGULATIONS", None, 5)
+    assert (r["issue_date"], r["wmsc_approved"], r["published"]) == (date(2025, 4, 30), None, date(2025, 4, 30))
+    assert r["convention"].startswith("Black text:") and "Pink Text" in r["convention"]
+
+
+def test_classic_articles_and_sub_articles(classic_rows):
+    first = [(r["provision"], r["level"], r["parent"], r["heading"]) for r in classic_rows[:3]]
+    assert first == [("1", 1, None, "REGULATIONS"), ("1.1", 2, "1", None), ("1.2", 2, "1", None)]
+    assert by_id(classic_rows, "48")["heading"] == "FALSE START"
+    assert by_id(classic_rows, "1.1")["text"].startswith("The FIA will organise the FIA Formula One World Championship")
+    assert [r["ordinal"] for r in classic_rows] == list(range(1, len(classic_rows) + 1))
+
+
+def test_classic_keeps_a_number_the_fia_repeats(classic_rows):
+    first, second = by_id(classic_rows, "23.6"), by_id(classic_rows, "23.6", 2)
+    assert first["text"].startswith("Each Competitor will be permitted") and not first["changed"]
+    assert second["text"].startswith("No later than 12 hours") and second["changed"]
+
+
+def test_classic_citations(classic_rows):
+    assert by_id(classic_rows, "48.1")["cites"] == ["54.3a", "54.3b", "54.3c", "44.10b"]
+    assert classic.cites("in accordance with Article 12.1 of the Code and Article 3.2") == ["3.2"]
+
+
+def test_classic_appendix_takes_its_title_from_the_next_line(classic_rows):
+    a = by_id(classic_rows, "Appendix 1")
+    assert (a["part"], a["level"], a["heading"]) == ("appendix", 1, "INFORMATION REQUIRED BY THE FIA 90 DAYS BEFORE A COMPETITION")
+    assert a["text"].startswith("PART A.")
+
+
+def test_running_headers_and_footers_are_left_out(classic_rows, sectioned_rows):
+    text = "\n".join(r["text"] or "" for r in classic_rows + sectioned_rows)
+    assert "Sporting Regulations 2/119" not in text
+    assert "Internationale de l" not in text
+    assert "SECTION B: SPORTING REGULATIONS" not in text
+
+
+def test_sectioned_cover(sectioned_rows):
+    r = sectioned_rows[0]
+    assert (r["layout"], r["title"], r["section"], r["issue"]) == ("sectioned", "SECTION B: SPORTING REGULATIONS", "B", 9)
+    assert (r["issue_date"], r["wmsc_approved"]) == (date(2026, 10, 1), date(2026, 9, 30))
+    assert "[Green Text]" in r["convention"]
+
+
+def test_sectioned_levels_and_governance(sectioned_rows):
+    b1 = by_id(sectioned_rows, "B1")
+    assert (b1["level"], b1["heading"], b1["text"]) == (1, "ORGANISATION OF A COMPETITION", None)
+    assert b1["governance"] == "Advisory Committee: SAC\nGovernance: F1 Commission / WMSC"
+    assert (by_id(sectioned_rows, "B1.1")["heading"], by_id(sectioned_rows, "B1.1")["parent"]) == ("General Principles & Provisions", "B1")
+    sub = by_id(sectioned_rows, "B1.1.1")
+    assert (sub["level"], sub["parent"]) == (3, "B1.1")
+    assert sub["text"].startswith("A Competition commences four (4) hours before FP1")
+
+
+def test_sectioned_provision_replaced_whole(sectioned_rows):
+    old, new = by_id(sectioned_rows, "B1.5.11"), by_id(sectioned_rows, "B1.5.11", 2)
+    assert old["deleted"] and old["text"] is None and old["deleted_text"].startswith("Rain Hazard")
+    assert not new["deleted"] and new["text"].startswith("Normal & Low Grip Condition(s)")
+
+
+def test_sectioned_words_struck_inside_a_provision(sectioned_rows):
+    r = by_id(sectioned_rows, "B1.6.2")
+    assert r["changed"] and not r["deleted"]
+    assert "in any way that could endanger" in r["deleted_text"]
+    assert "in any way that could endanger" not in r["text"]
+    assert "creates an unsafe situation for" in r["text"]
+    struck = [s for s in r["spans"] if s["struck"]]
+    assert struck and all(s["colour"] == "#ff00ff" and s["role"] == "changed" for s in struck)
+
+
+def test_sectioned_references_stay_in_the_text(sectioned_rows):
+    r = by_id(sectioned_rows, "B1.6.1")
+    assert r["reference_notes"] == "FIA-F1-DOC-079."
+    assert "FIA-F1-DOC-079." in r["text"]
+    assert r["cites"] == ["B5.3.3", "B5.14.4a", "B5.3", "B5.14"]
+
+
+def test_sectioned_citations():
+    assert sectioned.cites("as described in Article B5.15.2(f), and Articles C4.6b and B1.2") == ["B5.15.2f", "C4.6b", "B1.2"]
+
+
+def test_ligatures_are_read_once(sectioned_rows):
+    assert "Chief Medical Officer (CMO)" in by_id(sectioned_rows, "B1.1.5")["text"]
+
+
+def test_table_round_trips_through_parquet(classic_rows, sectioned_rows, tmp_path):
+    path = write_parquet(to_table(classic_rows + sectioned_rows), tmp_path / "part-0.parquet")
+    back = pq.read_table(path)
+    assert back.schema.remove(back.schema.get_field_index("_extracted_at")).equals(SCHEMA)
+    assert back.num_rows == len(classic_rows) + len(sectioned_rows)
