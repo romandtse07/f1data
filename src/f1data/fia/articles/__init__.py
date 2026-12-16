@@ -14,8 +14,11 @@ text. Columns, besides the document's own (cover) and where the provision sits:
 - cites: provision numbers its text refers to, as written ("54.3d", "B5.15.2a", "C4.6b");
 - spans: every run of one font, size, colour and strike, with page and position, for anything the columns miss.
 
-    rows = parse(path, document="fia/regulations/year=2026/2026-10-19_fia_2026_..._iss_09_-_2026-10-01.pdf")
-    write_parquet(to_table(rows), Path(root) / lake_name(SOURCE, ENDPOINT, 2026))
+    document = "fia/regulations/year=2026/2026-10-19_fia_2026_..._iss_09_-_2026-10-01.pdf"
+    write_parquet(to_table(parse(path, document=document)), Path(root) / lake_name_of(document))
+
+Each PDF gets its own lake file, fia/regulation_provisions/year=<season>/<PDF's name>.parquet, written
+once. A PDF in no known layout gets an empty one (empty_table), so it isn't fetched again every run.
 """
 import hashlib
 import logging
@@ -26,19 +29,22 @@ from pathlib import Path
 
 import pyarrow as pa
 
+from f1data.fia import PROVISIONS_ENDPOINT, SOURCE
 from f1data.fia.articles import classic, sectioned
 from f1data.fia.articles.layout import Cover, Heading
 from f1data.fia.articles.pdf import Line, Span, first_page_text, read_lines
+from f1data.lake import lake_name
 
 log = logging.getLogger(__name__)
 
-ENDPOINT = "regulation_provisions"
+ENDPOINT = PROVISIONS_ENDPOINT
 LAYOUTS = (classic, sectioned)
 # Text in these roles isn't regulation text in force.
 _NOT_TEXT = {"governance", "comment"}
 # A colour within this RGB distance of a palette colour takes its role.
 _COLOUR_TOLERANCE = 40
 _PUBLISHED = re.compile(r"^(\d{4}-\d\d-\d\d)_")
+_REGULATION = re.compile(r"^fia/regulations/year=(\d{4})/([^/]+)\.pdf$")
 
 _SPAN = pa.struct([
     ("page", pa.int16()),
@@ -139,6 +145,19 @@ def parse(path: Path | str, *, document: str) -> list[dict]:
 
 def to_table(rows: list[dict]) -> pa.Table:
     return pa.Table.from_pylist(rows, schema=SCHEMA)
+
+
+def empty_table() -> pa.Table:
+    """No rows, SCHEMA's columns: written for a PDF in no known layout."""
+    return SCHEMA.empty_table()
+
+
+def lake_name_of(document: str) -> str:
+    """fia/regulation_provisions/year=<season>/<PDF's name>.parquet for a regulation PDF in the lake."""
+    m = _REGULATION.match(document)
+    if not m:
+        raise ValueError(f"not a regulation PDF in the lake (fia/regulations/year=YYYY/<name>.pdf): {document!r}")
+    return lake_name(SOURCE, ENDPOINT, int(m.group(1)), file_name=f"{m.group(2)}.parquet")
 
 
 def _assemble(layout, cov: Cover, lines: list[Line]) -> list[_Provision]:

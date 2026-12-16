@@ -22,6 +22,10 @@ MULTIVIEWER_LAKE_TRACK_LAYOUT = Asset(name="multiviewer_lake_track_layout")
 MULTIVIEWER_TRACK_SEGMENTS = Asset(name="multiviewer_track_segments")
 # Boundary passes per session, from OpenF1 telemetry placed on the MultiViewer centerline.
 MULTIVIEWER_LAKE_TRACK_CROSSINGS = Asset(name="multiviewer_lake_track_crossings")
+# FIA regulation PDFs, as published (files, not a lake table): a new one can be read into provisions.
+FIA_REGULATIONS = Asset(name="fia_regulations")
+# One provisions file per regulation PDF (f1data.fia.articles).
+FIA_LAKE_REGULATION_PROVISIONS = Asset(name="fia_lake_regulation_provisions")
 # Jolpica (not OpenF1) season history: races, results, qualifying, sprint, final standings.
 JOLPICA_LAKE_HISTORY = Asset(name="jolpica_lake_history")
 

@@ -8,12 +8,14 @@ from f1data.fia.articles import (
     SCHEMA,
     UnknownLayout,
     classic,
+    empty_table,
+    lake_name_of,
     layout_of,
     parse,
     sectioned,
     to_table,
 )
-from f1data.lake import write_parquet
+from f1data.lake import lake_table_of, partition_values, write_parquet
 
 FIXTURES = Path(__file__).parent / "fixtures"
 # Excerpts of the regulations as published: a few pages each, page numbers are the excerpt's.
@@ -139,3 +141,16 @@ def test_table_round_trips_through_parquet(classic_rows, sectioned_rows, tmp_pat
     back = pq.read_table(path)
     assert back.schema.remove(back.schema.get_field_index("_extracted_at")).equals(SCHEMA)
     assert back.num_rows == len(classic_rows) + len(sectioned_rows)
+
+
+def test_each_pdf_gets_its_own_lake_file():
+    name = lake_name_of("fia/regulations/year=2026/2026-10-19_fia_2026_f1_regulations_-_section_b_sporting_-_iss_09.pdf")
+    assert name == "fia/regulation_provisions/year=2026/2026-10-19_fia_2026_f1_regulations_-_section_b_sporting_-_iss_09.parquet"
+    assert (lake_table_of(name), partition_values(name)) == ("fia/regulation_provisions", {"year": 2026})
+    with pytest.raises(ValueError, match="not a regulation PDF"):
+        lake_name_of("fia/documents/year=2026/event=x/doc.pdf")
+
+
+def test_unknown_layout_gets_an_empty_table_of_the_same_schema():
+    table = empty_table()
+    assert table.num_rows == 0 and table.schema.equals(SCHEMA)
