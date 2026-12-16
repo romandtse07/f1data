@@ -154,3 +154,19 @@ def test_each_pdf_gets_its_own_lake_file():
 def test_unknown_layout_gets_an_empty_table_of_the_same_schema():
     table = empty_table()
     assert table.num_rows == 0 and table.schema.equals(SCHEMA)
+
+
+def _bold_line(text):
+    from f1data.fia.articles.pdf import Line, Span
+    return Line(1, 70.0, 42.6, [Span(text, 1, 70.0, 42.6, "Aptos,Bold", 11.0, True, "#002d5f", False)])
+
+
+def test_sectioned_headings_may_space_the_colon():
+    # Issue 01 of the 2026 Section B writes "ARTICLE B1 : ...", later issues "ARTICLE B1: ...".
+    for text in ("ARTICLE B1 : ORGANISATION OF A COMPETITION", "ARTICLE B1: ORGANISATION OF A COMPETITION"):
+        h = sectioned.heading(_bold_line(text), "B", in_appendix=False)
+        assert (h.provision, h.title) == ("B1", "ORGANISATION OF A COMPETITION")
+    h = sectioned.heading(_bold_line("APPENDIX B1 : DEFINITIONS"), "B", in_appendix=False)
+    assert (h.provision, h.part) == ("Appendix B1", "appendix")
+    cover = sectioned.cover("SECTION B : SPORTING\nSECTION B: SPORTING REGULATIONS\nVersion: Issue 1\nDate: 10/10/2024")
+    assert (cover.section, cover.title, cover.issue) == ("B", "SECTION B: SPORTING REGULATIONS", 1)

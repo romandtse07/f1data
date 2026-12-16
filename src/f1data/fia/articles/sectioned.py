@@ -3,7 +3,7 @@
 Checked 2026-12-16 on Section B issue 09 for 2026 and issue 02 for 2027 (excerpt in tests/fia/fixtures):
 - page 1: "SECTION B: SPORTING REGULATIONS", "Version: Issue 09", "Date: 01/10/2026",
   "WMSC approval date: 30/09/2026", a colour key ("CONVENTION:"), then the contents;
-- "ARTICLE B1: ORGANISATION OF A COMPETITION", under it red governance lines
+- "ARTICLE B1: ORGANISATION OF A COMPETITION" (issue 01 of 2026 writes "ARTICLE B1 : ..."), under it red governance lines
   ("Advisory Committee: SAC", "Governance: F1 Commission / WMSC");
 - "B1.1 General Principles & Provisions" (bold, with a title), then "B1.1.1" in small bold in
   the margin, its text (sometimes a short title) on the same line; points "a.", "i." are plain text;
@@ -33,7 +33,7 @@ PALETTE = {
 }
 _MARGIN = 50.0
 
-_SECTION = re.compile(r"^SECTION ([A-F]): (.+)$", re.MULTILINE)
+_SECTION = re.compile(r"^SECTION ([A-F]) ?: (.+)$", re.MULTILINE)
 _ISSUE = re.compile(r"^Version: Issue (\d{1,3})$", re.MULTILINE)
 _DATE = re.compile(r"^Date: (\d\d/\d\d/\d{4})$", re.MULTILINE)
 _WMSC = re.compile(r"^WMSC approval date: (\d\d/\d\d/\d{4})$", re.MULTILINE)
@@ -45,7 +45,8 @@ def matches(first_page: str) -> bool:
 
 
 def cover(first_page: str) -> Cover:
-    section = _SECTION.search(first_page)
+    # Some covers name the section twice ("SECTION B : SPORTING", "SECTION B: SPORTING REGULATIONS"): the fuller one.
+    section = max(_SECTION.finditer(first_page), key=lambda m: len(m.group(2)))
     issue_date = _DATE.search(first_page)
     if not issue_date:
         raise ValueError("no 'Date: dd/mm/yyyy' on page 1")
@@ -69,12 +70,12 @@ def heading(line: Line, section: str | None, *, in_appendix: bool) -> Heading | 
     if not line.starts_bold() or line.x0 >= _MARGIN or not section:
         return None
     text = line.text
-    m = re.match(rf"^APPENDIX ({section}\d{{1,2}}): (.+)$", text)
+    m = re.match(rf"^APPENDIX ({section}\d{{1,2}}) ?: (.+)$", text)
     if m:
         return Heading(f"Appendix {m.group(1)}", 1, "appendix", m.group(2).strip(), len(text))
     if in_appendix:
         return None
-    m = re.match(rf"^ARTICLE ({section}\d{{1,2}}): (.+)$", text)
+    m = re.match(rf"^ARTICLE ({section}\d{{1,2}}) ?: (.+)$", text)
     if m:
         return Heading(m.group(1), 1, "body", m.group(2).strip(), len(text))
     m = re.match(rf"^({section}\d{{1,2}}\.\d{{1,2}}) (.+)$", text)
