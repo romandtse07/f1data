@@ -27,42 +27,29 @@ from dataclasses import asdict, dataclass
 from datetime import date, datetime
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import unquote, urljoin, urlsplit
-
-import requests
+from urllib.parse import unquote, urljoin
 
 from f1data.fia import SOURCE
-from f1data.web import REQUEST_TIMEOUT_S, RateLimiter
+from f1data.fia.client import (  # noqa: F401  (FiaRefusedError, REQUEST_INTERVAL_S, MIME_TYPE: re-exported)
+    HOST,
+    MIME_TYPE,
+    REQUEST_INTERVAL_S,
+    FiaRefusedError,
+    download_pdf,
+    fia_file_name,
+    get_page,
+    is_fia_pdf,
+    safe_file_name,
+)
 
 log = logging.getLogger(__name__)
 
 LIST_URL = "https://www.fia.com/regulation/category/110"
-HOST = "www.fia.com"
-# fia.com publishes no limit. On 2026-12-14 one request every 2 s drew 429s after ~115 requests
-# (~4 minutes), with no Retry-After, and the block outlasted the run: the IP was refused for
-# browsing too. So: one request every 20 s, and the first refusal stops everything (FiaRefusedError).
-REQUEST_INTERVAL_S = 20.0
-RATE_LIMITS: tuple[tuple[int, float], ...] = ((1, REQUEST_INTERVAL_S),)
-# Answers that mean fia.com is turning us away; never retried.
-REFUSED_STATUS = {403, 429}
-MIME_TYPE = "application/pdf"
 # This document kind's folder under the source: fia/regulations/.
 FOLDER = "regulations"
 
-_session = requests.Session()
-_session.headers["User-Agent"] = "f1data"
-_limiter = RateLimiter(RATE_LIMITS)
-
 _SEASON_HEADER = re.compile(r"(\d{4})(?: Regulations)?")
 _HAS_YEAR = re.compile(r"\b(?:19|20)\d{2}\b")
-_UNSAFE = re.compile(r"[^A-Za-z0-9._-]+")
-
-
-class FiaRefusedError(Exception):
-    """fia.com refused a request (429/403): stop, and leave it alone until the block lifts.
-
-    Deliberately not a requests.HTTPError, so f1data.web.is_transient says no and nothing retries it.
-    """
 
 
 @dataclass(frozen=True)
@@ -75,8 +62,7 @@ class Regulation:
     @property
     def file_name(self) -> str:
         """<published>_<file name from the URL>: the same shape for every document, dated in its name or not."""
-        name = _UNSAFE.sub("_", unquote(urlsplit(self.url).path.rsplit("/", 1)[-1]))
-        return f"{self.published.isoformat()}_{name}"
+        return f"{self.published.isoformat()}_{safe_file_name(self.url)}"
 
     @property
     def lake_name(self) -> str:
@@ -85,7 +71,7 @@ class Regulation:
 
     def matches(self, wanted: str) -> bool:
         """True if `wanted` names this document: its URL, the FIA's file name, or its file_name in the lake."""
-        fia_name = unquote(urlsplit(self.url).path.rsplit("/", 1)[-1])
+        fia_name = fia_file_name(self.url)
         wanted = wanted.strip()
         names = (self.url, unquote(self.url), fia_name, self.file_name)
         # Also unquoted, so a name or URL copied from a browser (%20 and the like) still matches.
@@ -117,8 +103,7 @@ def missing(regs: list[Regulation], lake_names: list[str]) -> list[Regulation]:
 
 def list_regulations() -> list[Regulation]:
     """Every regulation PDF fia.com lists for Formula One, by season, then publish date."""
-    with _get(LIST_URL) as resp:
-        return parse_listing(resp.text)
+    return parse_listing(get_page(LIST_URL))
 
 
 def parse_listing(page: str) -> list[Regulation]:
@@ -130,7 +115,7 @@ def parse_listing(page: str) -> list[Regulation]:
     found: dict[str, Regulation] = {}
     for season, href, title, published in parser.items:
         url = urljoin(LIST_URL, href)
-        if not _is_fia_pdf(url):
+        if not is_fia_pdf(url):
             log.warning("skipped %r (%s): not a PDF on %s", title, url, HOST)
             continue
         if season is None:
@@ -154,42 +139,8 @@ def parse_listing(page: str) -> list[Regulation]:
 
 
 def download(reg: Regulation, path: Path | str) -> Path:
-    """Save the PDF at `path`. ValueError if fia.com redirects or sends something that isn't a PDF."""
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with _get(reg.url, stream=True) as resp, open(path, "wb") as f:
-        f.writelines(resp.iter_content(chunk_size=1 << 20))
-    with open(path, "rb") as f:
-        if f.read(5) != b"%PDF-":
-            raise ValueError(f"{reg.url} is not a PDF")
-    log.info("downloaded %s (%.2f MB)", reg.url, path.stat().st_size / 1e6)
-    return path
-
-
-def _get(url: str, *, stream: bool = False) -> requests.Response:
-    """GET `url` at the RATE_LIMITS pace.
-
-    FiaRefusedError on a 429 or 403, at once: no waiting it out, no retry. ValueError on a
-    redirect; requests.HTTPError for anything else.
-    """
-    _limiter.acquire()
-    resp = _session.get(url, timeout=REQUEST_TIMEOUT_S, stream=stream, allow_redirects=False)
-    if resp.is_redirect:
-        resp.close()
-        raise ValueError(f"fia.com redirected {url} to {resp.headers.get('Location')!r}; not followed")
-    if resp.status_code in REFUSED_STATUS:
-        resp.close()
-        raise FiaRefusedError(f"fia.com answered {resp.status_code} for {url}; stopped, nothing retried")
-    if not resp.ok:
-        resp.close()
-    resp.raise_for_status()
-    return resp
-
-
-def _is_fia_pdf(url: str) -> bool:
-    parts = urlsplit(url)
-    # Files sit under /system/files/ or /sites/default/files/; any PDF on the host will do.
-    return parts.scheme == "https" and parts.netloc == HOST and parts.path.lower().endswith(".pdf")
+    """Save the PDF at `path`. FiaRefusedError if fia.com answers with anything but the PDF (see f1data.fia.client)."""
+    return download_pdf(reg.url, path)
 
 
 class _ListingParser(HTMLParser):
