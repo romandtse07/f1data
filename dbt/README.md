@@ -37,6 +37,9 @@ The crossings themselves are computed in Airflow (the multiviewer_track_crossing
 - `track_crossings`: every boundary pass per session, driver and lap, for the
   `centerline_method` var. A lap runs from its own s = 0 pass (or its date_start) to the
   next lap's, and never past the car's next time round (a pass whose segment isn't past the
-  one before, by the line or the pit lane); an s = 0 pass belongs only to the lap it starts.
+  one before, by the line or the pit lane; a drop of `jitter_segments` or fewer within
+  `jitter_us` is a spin or re-crossing, not a time round); an s = 0 pass belongs only to the
+  lap it starts.
 - `segment_times`: seconds through each corner and straight per lap, by each timing method:
-  the next pass of the segment's end after its start, by time.
+  the next pass of the segment's end after its start, by time. A segment entered again within
+  a lap keeps its last entry.
