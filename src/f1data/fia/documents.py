@@ -7,8 +7,10 @@ Checked 2026-12-15 against SEASON_URL (saved in tests/fia/fixtures/season-2026-2
   with all its PDFs, and every other event as a closed heading with no documents;
 - each PDF has a title and "Published on dd.mm.yy HH:MM CET" (or CEST).
 
-So one season page gives the latest event's documents only; the per-event pages (not used
-yet) would give the rest. The FIA's file names aren't always right ("2026_abu_dhai_grand_prix")
+So one season page gives the latest event's documents only, and an event's own page gives that
+event's (checked 2026-12-16 on Abu Dhabi's, saved in tests/fia/fixtures/event-2026-abu-dhabi-grand-prix.html:
+the same rows; there the dropdowns' links change shape, and the event's own option links back to the
+season page). The FIA's file names aren't always right ("2026_abu_dhai_grand_prix")
 and are kept as they are. Publish times are read as Paris local time (Europe/Paris), whatever the
 label says, so a summer time labelled "CET" still gets +02:00. The label is only read where the
 clock can't say: the hour that happens twice when the clocks go back, and the hour skipped when
@@ -20,8 +22,8 @@ exists). Every lake name starts with the publish time, in Paris time:
 year is the season the page belongs to. Nothing here deletes or overwrites, so a withdrawn
 document stays; one republished at the same URL with a new time gets a new name next to it.
 
-    page = list_season()
-    for doc in page.documents:
+    page = list_page(event_url(SEASON_URL, "Abu Dhabi Grand Prix"))   # or list_page(SEASON_URL)
+    for doc in published_between(page.documents, paris_time("2026-12-05"), paris_time("2026-12-06", end=True)):
         download(doc, Path(root) / doc.lake_name)
 """
 import logging
@@ -31,7 +33,7 @@ from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta, timezone
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import quote, unquote, urljoin, urlsplit
 from zoneinfo import ZoneInfo
 
 from f1data.fia import SOURCE
@@ -49,8 +51,13 @@ FOLDER = "documents"
 PARIS = ZoneInfo("Europe/Paris")
 LABEL_OFFSET = {"CET": timedelta(hours=1), "CEST": timedelta(hours=2)}
 
-_SEASON = re.compile(r"/season/season-(\d{4})-\d+(?:/|$)")
-_SEASON_PATH = re.compile(r"/documents/championships/fia-formula-one-world-championship-\d+/season/season-(\d{4})-\d+/?")
+# A season page, or one event's page under it.
+_PAGE_PATH = re.compile(r"/documents/championships/fia-formula-one-world-championship-\d+"
+                        r"/season/season-(\d{4})-\d+(?:/event/([^/]+))?/?")
+# An event link in the "Event" dropdown. Other dropdowns' links can also hold /event/ (on an event
+# page: .../event/<name>/season/<another season>, /documents/season/<season>/event/<name>), so only this shape counts.
+_EVENT_LINK = re.compile(r"/documents/championships/fia-formula-one-world-championship-\d+"
+                         r"/season/season-(\d{4})-\d+/event/[^/]+/?")
 _PUBLISHED = re.compile(r"Published on (\d\d\.\d\d\.\d\d \d\d:\d\d) ([A-Z]+)")
 _NOT_SLUG = re.compile(r"[^a-z0-9]+")
 
@@ -95,8 +102,9 @@ class Document:
 
 
 @dataclass(frozen=True)
-class SeasonPage:
+class DocumentsPage:
     season: int
+    event: str | None          # the event a page of one event is for; None for the season page
     events: list[Event]        # every event in the dropdown, as listed
     documents: list[Document]  # the documents shown, newest first
 
@@ -125,24 +133,64 @@ def missing(docs: list[Document], lake_names: list[str]) -> list[Document]:
     return [doc for doc in docs if doc.file_name not in have]
 
 
-def season_of(url: str) -> int:
-    """The season of an F1 season documents page on fia.com, from its URL. ValueError for any other URL."""
+def page_of(url: str) -> tuple[int, str | None]:
+    """(season, event name or None) of an F1 season documents page on fia.com, or of one event's page
+    under it, from its URL. ValueError for any other URL."""
     parts = urlsplit(url)
-    m = _SEASON_PATH.fullmatch(parts.path)
+    m = _PAGE_PATH.fullmatch(parts.path)
     if parts.scheme != "https" or parts.netloc != HOST or parts.query or parts.fragment or not m:
-        raise ValueError(f"not an F1 season documents page on {HOST}: {url!r} (like {SEASON_URL})")
-    return int(m.group(1))
+        raise ValueError(f"not an F1 season or event documents page on {HOST}: {url!r} (like {SEASON_URL})")
+    return int(m.group(1)), unquote(m.group(2)) if m.group(2) else None
 
 
-def list_season(url: str = SEASON_URL) -> SeasonPage:
-    """The events and shown documents of one season page. One request, after checking the URL."""
-    season_of(url)
-    return parse_season_page(get_page(url), url)
+def season_of(url: str) -> int:
+    """The season of an F1 season or event documents page, from its URL. ValueError for any other URL."""
+    return page_of(url)[0]
 
 
-def parse_season_page(page: str, url: str = SEASON_URL) -> SeasonPage:
-    """Parse a season page fetched from `url`. ValueError if anything looks like the layout changed."""
-    season = season_of(url)
+def event_url(season_url: str, name: str) -> str:
+    """The page of the event `name` (as the dropdown spells it) under the season page `season_url`."""
+    season, event = page_of(season_url)
+    if event is not None:
+        raise ValueError(f"{season_url!r} is already an event's page")
+    if not name.strip():
+        raise ValueError("no event name")
+    return f"{season_url.rstrip('/')}/event/{quote(name.strip(), safe='')}"
+
+
+def list_page(url: str = SEASON_URL) -> DocumentsPage:
+    """The events and shown documents of a season or event page. One request, after checking the URL."""
+    page_of(url)
+    return parse_page(get_page(url), url)
+
+
+def paris_time(text: str, *, end: bool = False) -> datetime:
+    """A time as the page shows them, for picking documents by publish time: "2026-12-05" or "2026-12-05 14:30"
+    (or ISO with a "T", seconds or an offset). Without an offset it is Europe/Paris wall-clock time.
+
+    A bare date is its first instant, or with end=True its last, so a date as an end bound takes in the whole day.
+    """
+    text = text.strip()
+    try:
+        t = datetime.fromisoformat(text)
+    except ValueError:
+        raise ValueError(f"{text!r} isn't a date (YYYY-MM-DD) or a time (YYYY-MM-DD HH:MM)") from None
+    if end and len(text) == len("YYYY-MM-DD"):
+        t += timedelta(days=1, microseconds=-1)
+    return t.replace(tzinfo=PARIS) if t.tzinfo is None else t
+
+
+def published_between(docs: list[Document], start: datetime | None = None, end: datetime | None = None) -> list[Document]:
+    """The documents published from `start` to `end`, both included; None for no bound. Order kept."""
+    if start is not None and end is not None and start > end:
+        raise ValueError(f"start {start.isoformat()} is after end {end.isoformat()}")
+    return [d for d in docs
+            if (start is None or d.published >= start) and (end is None or d.published <= end)]
+
+
+def parse_page(page: str, url: str = SEASON_URL) -> DocumentsPage:
+    """Parse a season or event page fetched from `url`. ValueError if anything looks like the layout changed."""
+    season, own_event = page_of(url)
 
     parser = _SeasonParser()
     parser.feed(page)
@@ -150,15 +198,21 @@ def parse_season_page(page: str, url: str = SEASON_URL) -> SeasonPage:
 
     events: dict[str, Event] = {}
     for value, name in parser.options:
-        event_url = urljoin(url, value)
-        m = _SEASON.search(event_url)
-        if not m or "/event/" not in event_url:
+        if name == own_event:
+            # Its own option links back to the season page, to clear the filter.
+            events.setdefault(name, Event(name, url))
+            continue
+        link = urljoin(url, value)
+        m = _EVENT_LINK.fullmatch(urlsplit(link).path)
+        if not m:
             continue
         if int(m.group(1)) != season:
-            raise ValueError(f"event {name!r} links to season {m.group(1)}, not {season}: {event_url}")
-        events.setdefault(name, Event(name, event_url))
+            raise ValueError(f"event {name!r} links to season {m.group(1)}, not {season}: {link}")
+        events.setdefault(name, Event(name, link))
     if not events:
         raise ValueError(f"no events in the dropdown on {url}; has the page changed?")
+    if own_event is not None and own_event not in events:
+        raise ValueError(f"the event dropdown on {url} doesn't list {own_event!r}; is the name spelled as listed?")
 
     found: dict[str, Document] = {}
     for event, href, title, published in parser.items:
@@ -170,6 +224,8 @@ def parse_season_page(page: str, url: str = SEASON_URL) -> SeasonPage:
             raise ValueError(f"{title!r} ({doc_url}) is not under an event; has the page changed?")
         if event not in events:
             raise ValueError(f"{title!r} is under {event!r}, which the event dropdown doesn't list")
+        if own_event is not None and event != own_event:
+            raise ValueError(f"{title!r} is under {event!r} on the page of {own_event!r}; has the page changed?")
         doc = Document(season, event, _parse_published(published, title), title, doc_url)
         first = found.setdefault(doc_url, doc)
         if first != doc:
@@ -186,7 +242,7 @@ def parse_season_page(page: str, url: str = SEASON_URL) -> SeasonPage:
         raise ValueError(f"documents that would share a lake name: {clashes}; file_name needs to tell them apart")
     # By instant: datetimes in one zone compare by wall clock, which misorders the repeated October hour.
     docs = sorted(found.values(), key=lambda d: (d.published.timestamp(), d.url), reverse=True)
-    return SeasonPage(season, list(events.values()), docs)
+    return DocumentsPage(season, own_event, list(events.values()), docs)
 
 
 def download(doc: Document, path: Path | str) -> Path:

@@ -7,24 +7,31 @@ from f1data.fia.documents import (
     Document,
     Event,
     event_slug,
+    event_url,
     missing,
-    parse_season_page,
+    page_of,
+    parse_page,
+    paris_time,
+    published_between,
     season_of,
 )
 
 FIXTURE = Path(__file__).parent / "fixtures" / "season-2026-2072.html"
+EVENT_FIXTURE = Path(__file__).parent / "fixtures" / "event-2026-abu-dhabi-grand-prix.html"
 URL = "https://www.fia.com/documents/championships/fia-formula-one-world-championship-14/season/season-2026-2072"
+ABU_DHABI = f"{URL}/event/Abu%20Dhabi%20Grand%20Prix"
+F1 = "/documents/championships/fia-formula-one-world-championship-14"
 CET = timezone(timedelta(hours=1))
 CEST = timezone(timedelta(hours=2))
 
 
 @pytest.fixture(scope="module")
 def season():
-    return parse_season_page(FIXTURE.read_text(encoding="utf-8"), URL)
+    return parse_page(FIXTURE.read_text(encoding="utf-8"), URL)
 
 
 def test_events(season):
-    assert season.season == 2026
+    assert (season.season, season.event) == (2026, None)
     assert len(season.events) == 23
     assert season.events[0] == Event("Abu Dhabi Grand Prix", f"{URL}/event/Abu%20Dhabi%20Grand%20Prix")
     sao_paulo = next(e for e in season.events if e.name.startswith("S"))
@@ -68,7 +75,7 @@ def test_event_slug():
 
 
 def _page(rows: str, events: str = '<option value="0">Event</option>'
-          '<option value="/documents/x/season/season-2026-2072/event/Qatar%20Grand%20Prix">Qatar Grand Prix</option>') -> str:
+          f'<option value="{F1}/season/season-2026-2072/event/Qatar%20Grand%20Prix">Qatar Grand Prix</option>') -> str:
     return f"<select>{events}</select>{rows}"
 
 
@@ -81,7 +88,7 @@ QATAR = '<div class="event-title active">Qatar Grand Prix</div>'
 
 
 def test_skipped_links():
-    page = parse_season_page(_page(QATAR + _row()
+    page = parse_page(_page(QATAR + _row()
                                    + _row(href="https://example.com/doc.pdf")
                                    + _row(href="/system/files/notes.docx")), URL)
     assert [d.url for d in page.documents] == ["https://www.fia.com/system/files/decision-document/doc.pdf"]
@@ -97,7 +104,7 @@ def test_skipped_links():
     ("25.10.26 02:30 CET", CET),
 ])
 def test_publish_times_are_paris_time(shown, offset):
-    page = parse_season_page(_page(QATAR + _row(published=f"Published on {shown}")), URL)
+    page = parse_page(_page(QATAR + _row(published=f"Published on {shown}")), URL)
     published = page.documents[0].published
     assert published.utcoffset() == offset.utcoffset(None)
     assert published.strftime("%H:%M") == shown[9:14]
@@ -112,7 +119,7 @@ def test_publish_times_are_paris_time(shown, offset):
     ("29.03.26 02:30 CEST", "2026-03-29T0130", CET),
 ])
 def test_skipped_hour_is_stored_as_a_time_that_exists(shown, stored, offset):
-    doc = parse_season_page(_page(QATAR + _row(published=f"Published on {shown}")), URL).documents[0]
+    doc = parse_page(_page(QATAR + _row(published=f"Published on {shown}")), URL).documents[0]
     assert doc.file_name.startswith(stored + "_")
     assert doc.published.utcoffset() == offset.utcoffset(None)
     again = Document.from_dict(doc.to_dict())
@@ -122,7 +129,7 @@ def test_skipped_hour_is_stored_as_a_time_that_exists(shown, stored, offset):
 
 def test_repeated_hour_sorts_by_instant():
     # On 2026-10-25, 02:10 CET comes an hour after 02:50 CEST though its wall clock is earlier.
-    page = parse_season_page(_page(QATAR + _row(href="/system/files/first.pdf", published="Published on 25.10.26 02:50 CEST")
+    page = parse_page(_page(QATAR + _row(href="/system/files/first.pdf", published="Published on 25.10.26 02:50 CEST")
                                    + _row(href="/system/files/second.pdf", published="Published on 25.10.26 02:10 CET")), URL)
     assert [d.url.rsplit("/", 1)[-1] for d in page.documents] == ["second.pdf", "first.pdf"]
 
@@ -136,10 +143,10 @@ def test_unclosed_options_and_rows():
           '<div class="published">Published on 01.12.26 11:00 CET</div></a></ul>'
         + '<a href="/system/files/calendar.pdf" download>Calendar</a>',
         events='<option value="0">Event'
-               '<option value="/documents/x/season/season-2026-2072/event/Qatar%20Grand%20Prix">Qatar Grand Prix'
-               '<option value="/documents/x/season/season-2026-2072/event/Monaco%20Grand%20Prix">Monaco Grand Prix',
+               f'<option value="{F1}/season/season-2026-2072/event/Qatar%20Grand%20Prix">Qatar Grand Prix'
+               f'<option value="{F1}/season/season-2026-2072/event/Monaco%20Grand%20Prix">Monaco Grand Prix',
     )
-    season = parse_season_page(page, URL)
+    season = parse_page(page, URL)
     assert [e.name for e in season.events] == ["Qatar Grand Prix", "Monaco Grand Prix"]
     # The calendar link after the list isn't taken for a third row.
     assert [d.title for d in season.documents] == ["B", "A"]
@@ -150,7 +157,7 @@ def test_row_ends_at_its_list_with_a_nested_list_inside():
                          '<a href="/system/files/a.pdf" download><div class="title">A</div>'
                          '<div class="published">Published on 01.12.26 10:00 CET</div></a></ul>'
                  + '<a href="/system/files/calendar.pdf" download>Calendar</a>')
-    assert [d.title for d in parse_season_page(page, URL).documents] == ["A"]
+    assert [d.title for d in parse_page(page, URL).documents] == ["A"]
 
 
 @pytest.mark.parametrize("page, match", [
@@ -163,16 +170,16 @@ def test_row_ends_at_its_list_with_a_nested_list_inside():
     (_page(QATAR + '<li class="document-row"><a href="/system/files/doc.pdf" download>'
                    '<div class="title">Doc 1</div></a></li>'), "no title or publish date"),
     (_page(QATAR + _row() + _row(href="/system/files/other/doc.pdf")), "share a lake name"),
-    (_page(QATAR + _row(), events='<option value="/documents/x/season/season-2025-2071/event/Qatar">Qatar Grand Prix</option>'),
+    (_page(QATAR + _row(), events=f'<option value="{F1}/season/season-2025-2071/event/Qatar">Qatar Grand Prix</option>'),
      "season 2025"),
 ])
 def test_changed_layout_raises(page, match):
     with pytest.raises(ValueError, match=match):
-        parse_season_page(page, URL)
+        parse_page(page, URL)
 
 
 def test_download_links_outside_the_document_list_are_skipped():
-    page = parse_season_page(_page(
+    page = parse_page(_page(
         '<a href="/system/files/calendar.pdf" download>Calendar</a>'
         + QATAR + _row()
         + '<a href="/system/files/press_kit.pdf" download><div class="title">Press kit</div></a>'), URL)
@@ -182,6 +189,8 @@ def test_download_links_outside_the_document_list_are_skipped():
 def test_season_of():
     assert season_of(URL) == 2026
     assert season_of(URL.replace("season-2026-2072", "season-2024-2043") + "/") == 2024
+    assert page_of(URL) == (2026, None)
+    assert page_of(f"{URL}/event/S%C3%A3o%20Paulo%20Grand%20Prix") == (2026, "São Paulo Grand Prix")
 
 
 @pytest.mark.parametrize("url", [
@@ -189,14 +198,15 @@ def test_season_of():
     "http://www.fia.com/documents/championships/fia-formula-one-world-championship-14/season/season-2026-2072",
     "https://fia.com/documents/championships/fia-formula-one-world-championship-14/season/season-2026-2072",
     "https://www.fia.com/documents/championships/formula-2-championship-44/season/season-2026-2072",
-    f"{URL}/event/Qatar%20Grand%20Prix",
+    f"{URL}/event/Qatar%20Grand%20Prix/season/season-2025-2071",
+    f"{URL}/event/",
     f"{URL}?page=2",
 ])
 def test_not_a_season_page_raises(url):
-    with pytest.raises(ValueError, match="not an F1 season documents page"):
+    with pytest.raises(ValueError, match="not an F1 season or event documents page"):
         season_of(url)
-    with pytest.raises(ValueError, match="not an F1 season documents page"):
-        parse_season_page(_page(QATAR + _row()), url)
+    with pytest.raises(ValueError, match="not an F1 season or event documents page"):
+        parse_page(_page(QATAR + _row()), url)
 
 
 ROW_A = ('<li class="document-row"><a href="/system/files/a.pdf" download><div class="title">A</div>'
@@ -208,7 +218,7 @@ def test_end_tags_inside_a_field_are_ignored():
     page = _page(QATAR + '<ul><li class="document-row"><a href="/system/files/a.pdf" download>'
                          '<div class="title">A </a></li></ul> B</div>'
                          '<div class="published">Published on 01.12.26 10:00 CET</div></a></li></ul>')
-    assert [d.title for d in parse_season_page(page, URL).documents] == ["A B"]
+    assert [d.title for d in parse_page(page, URL).documents] == ["A B"]
 
 
 @pytest.mark.parametrize("ending", ["</li>" + ROW_B + "</ul>", ROW_B + "</ul>", "</ul>" + ROW_B, ""])
@@ -216,12 +226,73 @@ def test_complete_link_left_open_is_kept_when_its_row_ends(ending):
     # A's link has no </a>: it ends with its row (its </li>, the next row, its list's end or the page's
     # end) instead of running into the next row.
     page = _page(QATAR + "<ul>" + ROW_A + ending)
-    titles = [d.title for d in parse_season_page(page, URL).documents]
+    titles = [d.title for d in parse_page(page, URL).documents]
     assert titles == (["B", "A"] if ending else ["A"])
 
 
 def test_incomplete_link_left_open_is_skipped_with_a_warning(caplog):
     page = _page(QATAR + '<ul><li class="document-row"><a href="/system/files/a.pdf" download>'
                          '<div class="title">A</div></li>' + ROW_B + "</ul>")
-    assert [d.title for d in parse_season_page(page, URL).documents] == ["B"]
+    assert [d.title for d in parse_page(page, URL).documents] == ["B"]
     assert "left open at the end of its row" in caplog.text
+
+
+@pytest.fixture(scope="module")
+def abu_dhabi():
+    return parse_page(EVENT_FIXTURE.read_text(encoding="utf-8"), ABU_DHABI)
+
+
+def test_event_page(abu_dhabi, season):
+    assert (abu_dhabi.season, abu_dhabi.event) == (2026, "Abu Dhabi Grand Prix")
+    # Not the other dropdowns' links: seasons (.../event/<name>/season/...) and the championship.
+    assert [e.name for e in abu_dhabi.events] == [e.name for e in season.events]
+    assert abu_dhabi.events[0] == Event("Abu Dhabi Grand Prix", ABU_DHABI)
+    assert abu_dhabi.events[1] == season.events[1]
+    assert abu_dhabi.documents == season.documents
+
+
+def test_event_url():
+    assert event_url(URL, "Abu Dhabi Grand Prix") == ABU_DHABI
+    assert event_url(URL + "/", " São Paulo Grand Prix ") == f"{URL}/event/S%C3%A3o%20Paulo%20Grand%20Prix"
+    with pytest.raises(ValueError, match="already an event"):
+        event_url(ABU_DHABI, "Qatar Grand Prix")
+    with pytest.raises(ValueError, match="no event name"):
+        event_url(URL, " ")
+
+
+def test_event_page_must_list_its_event():
+    with pytest.raises(ValueError, match="doesn't list 'Monaco Grand Prix'"):
+        parse_page(_page(QATAR + _row()), f"{URL}/event/Monaco%20Grand%20Prix")
+
+
+def test_event_page_documents_must_be_under_its_event():
+    events = (f'<option value="{F1}/season/season-2026-2072">Qatar Grand Prix</option>'
+              f'<option value="{F1}/season/season-2026-2072/event/Monaco%20Grand%20Prix">Monaco Grand Prix</option>')
+    page = parse_page(_page(QATAR + _row(), events=events), f"{URL}/event/Qatar%20Grand%20Prix")
+    assert [d.event for d in page.documents] == ["Qatar Grand Prix"]
+    with pytest.raises(ValueError, match="on the page of 'Qatar Grand Prix'"):
+        parse_page(_page('<div class="event-title">Monaco Grand Prix</div>' + _row(), events=events),
+                   f"{URL}/event/Qatar%20Grand%20Prix")
+
+
+def test_paris_time():
+    assert paris_time("2026-12-05") == datetime(2026, 12, 5, tzinfo=CET)
+    assert paris_time(" 2026-12-05 ", end=True) == datetime(2026, 12, 5, 23, 59, 59, 999999, tzinfo=CET)
+    assert paris_time("2026-07-05 14:30") == datetime(2026, 7, 5, 14, 30, tzinfo=CEST)
+    assert paris_time("2026-12-05T14:30", end=True) == datetime(2026, 12, 5, 14, 30, tzinfo=CET)
+    assert paris_time("2026-12-05T13:30Z") == datetime(2026, 12, 5, 14, 30, tzinfo=CET)
+    with pytest.raises(ValueError, match="isn't a date"):
+        paris_time("05.12.26")
+
+
+def test_published_between(season):
+    docs = season.documents
+    friday = published_between(docs, paris_time("2026-12-04"), paris_time("2026-12-04", end=True))
+    assert friday and all(d.published.date().isoformat() == "2026-12-04" for d in friday)
+    assert friday == [d for d in docs if d in friday]  # newest first still
+    newest = docs[0].published
+    assert published_between(docs, newest) == [d for d in docs if d.published == newest]
+    assert published_between(docs, end=docs[-1].published) == [docs[-1]]
+    assert published_between(docs) == docs
+    with pytest.raises(ValueError, match="is after end"):
+        published_between(docs, paris_time("2026-12-05"), paris_time("2026-12-04"))
