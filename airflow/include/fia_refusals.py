@@ -17,6 +17,7 @@ Airflow is imported only where it's used, so the pure parts can be tested withou
 
 import json
 import logging
+import math
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -58,7 +59,7 @@ def request_interval_s(value) -> float:
     if value in (None, ""):
         return REQUEST_INTERVAL_S
     interval = float(value)
-    if interval <= 0:
+    if not math.isfinite(interval) or interval <= 0:
         raise ValueError(f"{INTERVAL_VARIABLE} must be a positive number of seconds, got {value!r}")
     return interval
 

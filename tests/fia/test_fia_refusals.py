@@ -92,8 +92,9 @@ def test_one_pace_for_every_fia_task(refusals):
 
 
 def test_pace_must_be_positive(refusals):
-    with pytest.raises(ValueError, match=refusals.INTERVAL_VARIABLE):
-        refusals.request_interval_s("0")
+    for value in ("0", "-1", "nan", "inf"):
+        with pytest.raises(ValueError, match=refusals.INTERVAL_VARIABLE):
+            refusals.request_interval_s(value)
 
 
 def test_recorded_refusal_stops_before_the_wait(refusals):
