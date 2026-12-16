@@ -35,6 +35,17 @@ def bronze_rows(source: str, table: str, columns: list[str]) -> list[dict]:
     return [dict(row.items()) for row in _client().query(sql).result()]
 
 
+def bronze_table(source: str, table: str, columns: list[str], **equals: int | str) -> pa.Table:
+    """Rows of a bronze table where each `equals` column has its value, as an Arrow table of these columns."""
+    where = " AND ".join(f"`{c}` = @{c}" for c in equals) or "TRUE"
+    sql = f"SELECT {', '.join(f'`{c}`' for c in columns)} FROM `{_table_id(source, table)}` WHERE {where}"
+    params = [
+        bigquery.ScalarQueryParameter(c, "INT64" if isinstance(v, int) else "STRING", v) for c, v in equals.items()
+    ]
+    job = _client().query(sql, job_config=bigquery.QueryJobConfig(query_parameters=params))
+    return job.result().to_arrow(create_bqstorage_client=False)
+
+
 def bronze_column(source: str, table: str, column: str) -> list:
     """Every row's value of one column of a bronze table, bronze_<source>.<table>."""
     return [row[column] for row in bronze_rows(source, table, [column])]

@@ -1,0 +1,58 @@
+models:
+  - name: track_crossings
+    description: >
+      Each pass of a segment's start (at_m along the MultiViewer centerline) per session,
+      driver and lap, timed three ways: linear (between the two position samples either
+      side), speed_fit (car_data speed fitted to positions, best dry), position_fit
+      (quadratic in the positions, better in the wet). From bronze_multiviewer.track_crossings; see src/f1data/multiviewer/track_position.md.
+      No sector calibration: s = 0 is MultiViewer's start, a little before the timing line.
+    data_tests:
+      - unique:
+          column_name: "format('%d/%d/%s/%d/%t', session_key, driver_number, method, segment, linear)"
+    columns:
+      - name: session_key
+        data_tests: [not_null]
+      - name: driver_number
+        data_tests: [not_null]
+      - name: lap_number
+        description: >
+          The OpenF1 lap the pass falls in: from the lap's own pass of s = 0 (or its date_start)
+          to the next lap's. An s = 0 pass has the lap it starts, or none. Null outside every
+          lap, and in a lap with no date_start.
+      - name: method
+        description: The centerline_method var, the track_segments METHOD the boundaries come from.
+        data_tests: [not_null]
+      - name: segment
+        description: The segment whose start this pass is (track_segments.segment).
+        data_tests: [not_null]
+      - name: at_m
+        description: The boundary, metres along the lap; a segment's start_m.
+        data_tests: [not_null]
+      - name: linear
+        data_tests: [not_null]
+      - name: speed_fit
+        description: Null where the fit couldn't be made (too few positions, no car_data).
+      - name: position_fit
+        description: Null where the fit couldn't be made.
+
+  - name: segment_times
+    description: >
+      Seconds through each corner and straight per session, driver and lap, by each
+      crossing method: comparable across laps and drivers to the accuracy in track_position.md.
+      Only segments with both ends timed on that lap.
+    data_tests:
+      - unique:
+          column_name: "format('%d/%d/%d/%s/%d', session_key, driver_number, lap_number, method, segment)"
+    columns:
+      - name: session_key
+        data_tests: [not_null]
+      - name: driver_number
+        data_tests: [not_null]
+      - name: lap_number
+        data_tests: [not_null]
+      - name: segment
+        data_tests: [not_null]
+      - name: entered_at
+        description: The start crossing, linear.
+      - name: linear_s
+        data_tests: [not_null]

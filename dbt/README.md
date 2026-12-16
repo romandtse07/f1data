@@ -1,0 +1,41 @@
+# dbt
+
+Silver models over the bronze datasets, built into the `silver` dataset (`infra/terraform/bigquery.tf`).
+
+## Setup
+
+dbt has its own venv, so its dependencies stay out of `.venv`. From the repo root:
+
+```powershell
+.venv\Scripts\python -m venv .venv-dbt
+.venv-dbt\Scripts\python -m pip install "dbt-core>=1.11" "dbt-bigquery>=1.11"
+```
+
+dbt runs as its own service account, impersonated from the host's gcloud login
+(`gcloud auth application-default login`); no key file. The account reads the bronze datasets
+and the lake files under them, and writes only to silver (`infra/terraform/dbt-iam.tf`).
+The profile (`profiles.yml`, here) reads:
+
+- `GCP_PROJECT`: tofu output `project_id`
+- `DBT_SERVICE_ACCOUNT`: tofu output `dbt_sa_email`
+- optionally `DBT_DATASET` and `BQ_LOCATION` (tofu outputs `silver_dataset`, `bronze_location`); defaults in `profiles.yml`
+
+Run from this folder:
+
+```powershell
+$env:GCP_PROJECT = tofu "-chdir=../infra/terraform" output "-var-file=prod.tfvars" "-raw" project_id
+$env:DBT_SERVICE_ACCOUNT = tofu "-chdir=../infra/terraform" output "-var-file=prod.tfvars" "-raw" dbt_sa_email
+..\.venv-dbt\Scripts\dbt parse
+..\.venv-dbt\Scripts\dbt build "--select" "+segment_times"
+```
+
+## Models
+
+The crossings themselves are computed in Airflow (the multiviewer_track_crossings DAG) into
+`bronze_multiviewer.track_crossings`; the models here are SQL over it and rebuild whole.
+
+- `track_crossings`: every boundary pass per session, driver and lap, for the
+  `centerline_method` var. A lap runs from its own s = 0 pass (or its date_start) to the
+  next lap's; an s = 0 pass belongs only to the lap it starts.
+- `segment_times`: seconds through each corner and straight per lap, by each timing method:
+  the next pass of the segment's end after its start, by time.

@@ -10,16 +10,17 @@ Set `rebuild` to recreate the tables after a deliberate schema change.
 """
 
 from airflow.sdk import Param, dag, get_current_context, task
-
-from f1data.external_tables import LAKE_TABLES
 from include.gcloud_external_tables import create_external_table
 from include.lake_assets import (
     JOLPICA_LAKE_HISTORY,
+    MULTIVIEWER_LAKE_TRACK_CROSSINGS,
     MULTIVIEWER_LAKE_TRACK_LAYOUT,
     OPENF1_LAKE_DIMS,
     OPENF1_LAKE_FACTS,
     tables_from_events,
 )
+
+from f1data.external_tables import LAKE_TABLES
 
 
 @task
@@ -43,7 +44,8 @@ def ensure_external_table(table, params=None):
 @dag(
     doc_md=__doc__,
     dag_id="f1_bigquery_external_tables",
-    schedule=OPENF1_LAKE_DIMS | OPENF1_LAKE_FACTS | MULTIVIEWER_LAKE_TRACK_LAYOUT | JOLPICA_LAKE_HISTORY,
+    schedule=(OPENF1_LAKE_DIMS | OPENF1_LAKE_FACTS | MULTIVIEWER_LAKE_TRACK_LAYOUT
+              | MULTIVIEWER_LAKE_TRACK_CROSSINGS | JOLPICA_LAKE_HISTORY),
     default_args={"retries": 2},
     tags=["f1", "bigquery"],
     max_active_runs=1,
