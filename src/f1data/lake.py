@@ -4,6 +4,9 @@ Every file sits under its source, then its endpoint:
 
     <source>/<endpoint>/year=YYYY[/meeting_key=N | /session_key=N]/part-0.parquet
 
+A table whose rows come one source file at a time (a regulation PDF's provisions) can name
+its own files instead (file_name), so each one is written once and never rewritten.
+
 The source is the same name everywhere: the lake's root folder, the bronze dataset
 (bronze_<source>, see f1data.external_tables) and the dbt source. A "lake table" is
 the "<source>/<endpoint>" prefix, e.g. "openf1/laps": one BigQuery table each.
@@ -29,9 +32,10 @@ _TS = pa.timestamp("us", tz="UTC")
 
 
 def lake_name(
-        source: str, endpoint: str, year: int, *, meeting_key: int | None = None, session_key: int | None = None
+        source: str, endpoint: str, year: int, *, meeting_key: int | None = None, session_key: int | None = None,
+        file_name: str = FILE_NAME,
     ) -> str:
-    """source/endpoint/year=YYYY[/meeting_key=N | /session_key=N]/part-0.parquet.
+    """source/endpoint/year=YYYY[/meeting_key=N | /session_key=N]/<file_name, by default part-0.parquet>.
 
     Fixed per key, so a re-run overwrites exactly the file it covers. Name at the
     grain you pulled: a file written from one meeting's rows must carry meeting_key,
@@ -39,6 +43,8 @@ def lake_name(
     """
     if meeting_key is not None and session_key is not None:
         raise ValueError("pass meeting_key or session_key, not both")
+    if not _is_file_name(file_name):
+        raise ValueError(f"bad file name {file_name!r}: a .parquet name with no '/' or '='")
     for label, value in (("source", source), ("endpoint", endpoint)):
         if not value or "/" in value or "=" in value:
             raise ValueError(f"bad {label} {value!r}")
@@ -47,7 +53,7 @@ def lake_name(
         parts.append(f"meeting_key={meeting_key}")
     if session_key is not None:
         parts.append(f"session_key={session_key}")
-    return "/".join([*parts, FILE_NAME])
+    return "/".join([*parts, file_name])
 
 
 def lake_table(source: str, endpoint: str) -> str:
@@ -92,10 +98,14 @@ def lake_table_of(name: str) -> str:
 def _lake_parts(name: str) -> list[str]:
     parts = name.split("/")
     folders = parts[2:-1]
-    if (len(parts) < 4 or parts[-1] != FILE_NAME or "=" in parts[0] or "=" in parts[1]
+    if (len(parts) < 4 or not _is_file_name(parts[-1]) or "=" in parts[0] or "=" in parts[1]
             or not folders[0].startswith("year=") or not all("=" in f for f in folders)):
         raise ValueError(f"not a lake_name path: {name!r}")
     return parts
+
+
+def _is_file_name(name: str) -> bool:
+    return name.endswith(".parquet") and len(name) > len(".parquet") and "/" not in name and "=" not in name
 
 
 def write_parquet(table: pa.Table, path: Path | str) -> Path:

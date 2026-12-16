@@ -7,7 +7,7 @@ from airflow.providers.google.cloud.hooks.gcs import GCSHook
 from airflow.sdk import Variable
 
 from f1data.external_tables import bigquery_external_table_ddl
-from f1data.lake import FILE_NAME, partition_keys
+from f1data.lake import partition_keys
 
 log = logging.getLogger(__name__)
 
@@ -15,11 +15,11 @@ log = logging.getLogger(__name__)
 def lake_partition_keys(table: str) -> tuple[str, ...] | None:
     """Partition keys of a lake table's files in the bucket, read off one data file's path; None if it has none.
 
-    Only part files are looked at, so a folder placeholder or stray object can't decide the layout.
+    Only Parquet files are looked at, so a folder placeholder or stray object can't decide the layout.
     """
     storage = GCSHook(impersonation_chain=Variable.get("airflow_sa")).get_conn()
     blobs = storage.list_blobs(
-        Variable.get("raw_bucket"), prefix=f"{table}/", match_glob=f"{table}/year=*/**/{FILE_NAME}", max_results=1
+        Variable.get("raw_bucket"), prefix=f"{table}/", match_glob=f"{table}/year=*/**/*.parquet", max_results=1
     )
     sample = next(iter(blobs), None)
     return partition_keys(sample.name) if sample else None

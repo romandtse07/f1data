@@ -50,13 +50,26 @@ def lake_files(table: str) -> list[str]:
     return list(lake_files_metadata(table))
 
 
-def lake_files_metadata(table: str) -> dict[str, dict[str, str]]:
-    """Like lake_files, with each file's custom metadata (empty if none)."""
+def lake_files_metadata(table: str, *, file_glob: str = FILE_NAME) -> dict[str, dict[str, str]]:
+    """Like lake_files, with each file's custom metadata (empty if none).
+
+    file_glob matches the file names: a table whose files are named per source document
+    (lake_name's file_name) passes "*.parquet".
+    """
     storage = GCSHook(impersonation_chain=Variable.get("airflow_sa")).get_conn()
     blobs = storage.list_blobs(
-        Variable.get("raw_bucket"), prefix=f"{table}/", match_glob=f"{table}/year=*/**/{FILE_NAME}"
+        Variable.get("raw_bucket"), prefix=f"{table}/", match_glob=f"{table}/year=*/**/{file_glob}"
     )
     return {b.name: b.metadata or {} for b in blobs}
+
+
+def download(name: str, path: Path) -> Path:
+    """Save the raw bucket's object `name` (no gs:// prefix) at `path`."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    GCSHook(impersonation_chain=Variable.get("airflow_sa")).download(
+        Variable.get("raw_bucket"), name, filename=str(path)
+    )
+    return path
 
 
 def read_lake_file(name: str, columns: list[str] | None = None) -> pa.Table:

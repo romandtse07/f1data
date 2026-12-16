@@ -16,3 +16,13 @@ sources:
         description: >
           Every pass of a segment's start per session and driver, timed three ways
           (multiviewer_track_crossings DAG, f1data.multiviewer.track_crossings).
+
+  - name: fia
+    schema: bronze_fia
+    description: Tables read from the FIA PDFs in the lake (fia/regulations/...).
+    tables:
+      - name: regulation_provisions
+        description: >
+          One row per numbered provision of each regulation PDF (f1data.fia.articles):
+          text in force, struck text, governance, references and comments kept apart,
+          with every styled run of text in spans.

@@ -2,3 +2,5 @@ apache-airflow-providers-google
 numpy
 # f1data.fia.documents reads Europe/Paris through zoneinfo; tzdata covers hosts without a system tz database.
 tzdata
+# f1data.fia.articles reads regulation PDFs (text, fonts, colours, strike-through lines).
+pdfplumber

@@ -35,7 +35,7 @@ browsing included. So:
   `astro dev run variables delete fia_refused_at`), then run again; it skips whatever is
   already in the lake.
 
-PDFs only, so there's no lake asset or BigQuery table.
+Each file uploaded publishes the fia_regulations asset, which runs fia_regulation_provisions.
 """
 
 import tempfile
@@ -45,6 +45,7 @@ from airflow.sdk import Param, dag, get_current_context, task
 from airflow.sdk.exceptions import AirflowSkipException
 from include.fia_refusals import fia_requests
 from include.gcloud_lake import bucket_names, upload
+from include.lake_assets import FIA_REGULATIONS
 from include.retries import retry_only_transient
 
 from f1data.fia.regulations import (
@@ -91,7 +92,7 @@ def select_new(params=None):
 
 
 # One file per task, one task at a time.
-@task(map_index_template="{{ label }}", max_active_tis_per_dag=1)
+@task(map_index_template="{{ label }}", max_active_tis_per_dag=1, outlets=[FIA_REGULATIONS])
 def fetch_file(doc):
     reg = Regulation.from_dict(doc)
     ti = get_current_context()["ti"]
