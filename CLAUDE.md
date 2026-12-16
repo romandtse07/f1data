@@ -5,6 +5,7 @@ An extract package (`src/f1data`) with one subpackage per source (`openf1`, `jol
 ## Where code goes
 - `src/f1data`: everything about the API, schemas, the parquet format and the lake layout. It must not import Airflow. Source-specific code goes in `src/f1data/<source>/`; only what every source shares sits at the top (`web.py` for timeouts, rate limiting and retryable errors; `lake.py`; `external_tables.py`).
 - `airflow/dags`, `airflow/include`: orchestration only. That covers how much to pull per task, temp directories and uploading to GCS.
+- `dbt/`: SQL models over the bronze datasets, built into `silver`; setup and how to run it in `dbt/README.md`.
 
 ## Non-standard wiring
 - **The DAGs import `f1data` from a mounted folder, not an installed package.** [airflow/docker-compose.override.yml](airflow/docker-compose.override.yml) mounts `../src` into the scheduler, dag-processor and triggerer, and adds it to `PYTHONPATH`. Changes to `src/` reach Airflow without rebuilding the image. A new dependency of `f1data` must also be added to `airflow/requirements.txt`.
