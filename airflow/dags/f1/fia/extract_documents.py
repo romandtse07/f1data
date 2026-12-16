@@ -4,28 +4,35 @@
 Source: fia.com, **not OpenF1**, so its rate limit doesn't apply.
 
 Downloads the Formula One documents (stewards' decisions, summonses, notes...) shown on one
-season page (`season_url`, an F1 season page under fia.com/documents; the season is read from
-it) that aren't in the lake yet, as-is, into the raw bucket:
+page that aren't in the lake yet, as-is, into the raw bucket:
 
     fia/documents/year=<season>/event=<event slug>/<published YYYY-MM-DDTHHMM>_<FIA file name>.pdf
+
+The page is the season page (`season_url`, an F1 season page under fia.com/documents, never an event's page; the
+season is read from it), or with `event` set, that event's page, as the page's "Event" filter
+picks it: the season page is read first and the event's link taken from its dropdown, so a
+name it doesn't list fails there, without a request for a page that may not exist. `published_from` and `published_to` keep only the documents published
+in that window, both ends included, in the page's own Paris times: `2026-12-05` or
+`2026-12-05 14:30`; a date alone as `published_to` takes in the whole day. Blank means no bound.
 
 The publish time in the name is Europe/Paris wall-clock time, as the page shows it. The hour
 that happens twice when the clocks go back in October is ambiguous in the name (accepted);
 the `published` metadata carries the UTC offset, so it isn't.
 
-The season page shows only the latest event's documents; the other events' pages aren't
-read yet. A document counts as already there when an object with the same file name exists
-anywhere under fia/documents/. Nothing is overwritten or deleted. Each object keeps the
+The season page shows only the latest event's documents; any other event needs `event`.
+A document counts as already there when an object with the same file name exists anywhere
+under fia/documents/. Nothing is overwritten or deleted. Each object keeps the
 FIA's title, URL, season, event and publish time as metadata.
 
 Careful with fia.com: on 2026-12-14 a faster pull (one every 2 s) got the IP blocked,
 browsing included. So:
-- one request for the season page, then one task per file, one at a time
+- one request for the season page (two with `event`, unless it's the event the season page
+  already shows: then the event's page, after the pace again), then one task per file, one at a time
 - every task that requests fia.com, the season page included, waits the shared pace before
   its request (`fia_request_interval_s`, else client.REQUEST_INTERVAL_S) and runs in the `fia`
   pool (one slot) shared with the regulations DAG, so that pace is the gap between any two
   fia.com requests from either DAG
-- at most `max_files` files a run (capped at MAX_FILES), newest first
+- at most `max_files` files a run (capped at MAX_FILES), newest first, after the time window
 - no retries: the first file that fails for any reason fails, and every file after it
   skips without sending a request
 - a refusal (anything but a 2xx, 404 or 410, or a page or file that isn't what was asked
@@ -53,9 +60,13 @@ from f1data.fia.documents import (
     SEASON_URL,
     Document,
     download,
+    find_event,
     lake_prefix,
-    list_season,
+    list_page,
     missing,
+    page_of,
+    paris_time,
+    published_between,
 )
 
 MAX_FILES = 5
@@ -63,18 +74,35 @@ MAX_FILES = 5
 
 @task
 def select_new(params=None):
-    """Shown documents with no object of the same file name yet: newest first, at most max_files."""
+    """Shown documents in the time window with no object of the same file name yet: newest first, at most max_files."""
     # The schema's bounds guard the form; this guards a run triggered with a conf that skips them.
     if not 1 <= params["max_files"] <= MAX_FILES:
         raise ValueError(f"max_files must be 1 to {MAX_FILES}, got {params['max_files']!r}")
     max_files = params["max_files"]
+    # Every param is checked before fia.com is asked anything; the event name, against the season page's dropdown.
+    url = params["season_url"].strip()
+    event = (params.get("event") or "").strip()
+    if page_of(url)[1] is not None:
+        # An event page is only ever reached through the season page's dropdown (see find_event).
+        raise ValueError(f"season_url {url!r} is an event's page; give the season page, and the event as event")
+    start = paris_time(params["published_from"]) if (params.get("published_from") or "").strip() else None
+    end = paris_time(params["published_to"], end=True) if (params.get("published_to") or "").strip() else None
+    published_between([], start, end)
     # A recorded refusal fails this before the wait; fia_requests waits the pace and records a new refusal.
     with retry_only_transient("fia season page"), fia_requests():
-        page = list_season(params["season_url"].strip())
-    new = missing(page.documents, bucket_names(lake_prefix()))
+        page = list_page(url)
+    if event:
+        event_page = find_event(page, event).url
+        # The season page already holds its open event's documents: no second request for them.
+        if not (page.documents and all(d.event == event for d in page.documents)):
+            with retry_only_transient("fia event page"), fia_requests():
+                page = list_page(event_page)
+    shown = published_between(page.documents, start, end)
+    new = missing(shown, bucket_names(lake_prefix()))
     todo = new[:max_files]
-    print(f"season {page.season}: {len(page.events)} events, {len(page.documents)} documents shown, "
-          f"{len(page.documents) - len(new)} already in the lake, {len(new)} missing, fetching {len(todo)} this run")
+    print(f"season {page.season}, event {event or '(season page)'}: {len(page.documents)} documents shown, "
+          f"{len(shown)} published from {start or 'any time'} to {end or 'any time'}, "
+          f"{len(shown) - len(new)} of them already in the lake, {len(new)} missing, fetching {len(todo)} this run")
     return [doc.to_dict() for doc in todo]
 
 
@@ -120,6 +148,15 @@ def fetch_file(doc):
                            description=f"Most PDFs to download this run (newest first, {MAX_FILES} at most)"),
         "season_url": Param(SEASON_URL, type="string",
                             description="The F1 season documents page on fia.com to read (its season is in the URL)"),
+        "event": Param("", type="string",
+                       description="An event of that season, spelled as the page's Event filter lists it "
+                                   "(\"Abu Dhabi Grand Prix\"), to read its page; blank for the season page"),
+        "published_from": Param("", type="string",
+                                description="Earliest publish time to take, Paris time as the page shows it: "
+                                            "2026-12-05 or 2026-12-05 14:30; blank for no bound"),
+        "published_to": Param("", type="string",
+                              description="Latest publish time to take, included, Paris time: 2026-12-07 "
+                                          "(the whole day) or 2026-12-07 18:00; blank for no bound"),
     },
 )
 def fia_documents_download():
