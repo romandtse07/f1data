@@ -24,6 +24,8 @@ Start Airflow on your local machine by running 'astro dev start'.
 
 The DAGs run in the pools named in the tracked `pools.json` (`openf1`, `fia`), and a task in a pool that doesn't exist is never scheduled. On any stack that lacks one of them (a fresh stack, or one older than a new pool), import the file: `astro dev run pools import /usr/local/airflow/pools.json`. The import creates the pools it names and sets their slots (and descriptions) to the file's values, overwriting whatever the stack had for those pools; pools it doesn't name are left alone. The image copies the project folder, so the file is there once the image is built with it.
 
+Every fia.com task in both FIA DAGs waits one shared pace before its request: f1data.fia.client.REQUEST_INTERVAL_S, or the Airflow Variable `fia_request_interval_s` (seconds) when it's set. Change the pace there, not in a DAG.
+
 When fia.com refuses a request, or answers in a way that may mean it is (anything but a 2xx, 404 or 410, or a page or file that isn't what was asked for), the FIA DAGs record it in the Airflow Variable `fia_refused_at` (when, which URL, which status, why). While it's set, every fia.com task in both FIA DAGs fails before it waits or requests, in every run. Nothing clears it on its own: once the block has lifted, delete it by hand (Admin > Variables, or `astro dev run variables delete fia_refused_at`), then run the DAG again.
 
 This command will spin up five Docker containers on your machine, each for a different Airflow component:

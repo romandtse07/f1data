@@ -19,10 +19,10 @@ URL, season and publish date as metadata.
 Careful with fia.com: on 2026-12-14 a faster pull (one every 2 s) got the IP blocked,
 browsing included. So:
 - one request for the listing, then one task per file, one at a time
-- every task that requests fia.com, the listing included, waits REQUEST_INTERVAL_S before
-  its request, and runs in the `fia` pool (one slot) shared with the season documents DAG,
-  whose tasks wait their own interval the same way. So two fia.com requests from either DAG
-  are never closer together than the shorter of the two intervals.
+- every task that requests fia.com, the listing included, waits the shared pace before
+  its request (`fia_request_interval_s`, else client.REQUEST_INTERVAL_S) and runs in the `fia`
+  pool (one slot) shared with the season documents DAG, so that pace is the gap between any two
+  fia.com requests from either DAG
 - at most `max_files` files a run (newest seasons first); `years` limits it to some seasons,
   `files` to particular documents
 - no retries: the first file that fails for any reason fails, and every file after it
@@ -39,7 +39,6 @@ PDFs only, so there's no lake asset or BigQuery table.
 """
 
 import tempfile
-import time
 from pathlib import Path
 
 from airflow.sdk import Param, dag, get_current_context, task
@@ -50,7 +49,6 @@ from include.retries import retry_only_transient
 
 from f1data.fia.regulations import (
     MIME_TYPE,
-    REQUEST_INTERVAL_S,
     Regulation,
     download,
     lake_prefix,
@@ -68,10 +66,8 @@ def select_new(params=None):
     `years` narrows it to those seasons (the season the FIA files a document under), and
     `files` to those documents: each a URL, the FIA's file name, or the file name in the lake.
     """
-    # A recorded refusal fails this before the wait; a new one gets recorded (include/fia_refusals.py).
+    # A recorded refusal fails this before the wait; fia_requests waits the pace and records a new refusal.
     with retry_only_transient("fia regulations list"), fia_requests():
-        # The pool's last task may have just requested fia.com; keep the pace from it.
-        time.sleep(REQUEST_INTERVAL_S)
         listed = list_regulations()
     years = sorted({int(y) for y in params["years"] or []})
     if years:
@@ -108,18 +104,15 @@ def fetch_file(doc):
     if not missing([reg], bucket_names(lake_prefix())):
         raise AirflowSkipException(f"{reg.file_name} is already in the lake")
 
-    with fia_requests():
-        # Each task is a fresh process, so the pace is kept here, not by a limiter.
-        time.sleep(REQUEST_INTERVAL_S)
-        with tempfile.TemporaryDirectory() as tmp:
-            path = download(reg, Path(tmp) / reg.lake_name)
-            # One object per document, written whole: a file in the bucket is a complete one.
-            uri = upload(path, tmp, mime_type=MIME_TYPE, metadata={
-                "title": reg.title,
-                "source_url": reg.url,
-                "season": str(reg.season),
-                "published": reg.published.isoformat(),
-            })
+    with fia_requests(), tempfile.TemporaryDirectory() as tmp:
+        path = download(reg, Path(tmp) / reg.lake_name)
+        # One object per document, written whole: a file in the bucket is a complete one.
+        uri = upload(path, tmp, mime_type=MIME_TYPE, metadata={
+            "title": reg.title,
+            "source_url": reg.url,
+            "season": str(reg.season),
+            "published": reg.published.isoformat(),
+        })
     print(f"uploaded {uri}")
     return uri
 

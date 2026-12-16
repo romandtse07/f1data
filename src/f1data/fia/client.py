@@ -2,8 +2,8 @@
 
 Every FIA document kind (regulations, season documents) goes through get() and download_pdf(),
 so one process never has two clocks pacing fia.com. Across processes, the Airflow DAGs run every
-task that requests fia.com in one pool with a single slot, and each such task waits its DAG's
-interval before its request, so no two requests from any of them come closer than the shortest interval.
+task that requests fia.com in one pool with a single slot, and each such task waits the same pace
+before its request (airflow/include/fia_refusals.py, adjustable there with an Airflow Variable).
 """
 import logging
 import re
@@ -19,8 +19,9 @@ log = logging.getLogger(__name__)
 HOST = "www.fia.com"
 # fia.com publishes no limit. On 2026-12-14 one request every 2 s drew 429s after ~115 requests
 # (~4 minutes), with no Retry-After, and the block outlasted the run: the IP was refused for
-# browsing too. So: one request every 20 s, and the first refusal stops everything (FiaRefusedError).
-REQUEST_INTERVAL_S = 20.0
+# browsing too. So: a pace well under that (the user's choice), shared by every FIA document kind,
+# and the first refusal stops everything (FiaRefusedError).
+REQUEST_INTERVAL_S = 7.0
 RATE_LIMITS: tuple[tuple[int, float], ...] = ((1, REQUEST_INTERVAL_S),)
 # The only answers besides a 2xx that aren't taken as fia.com turning us away: that one document is
 # gone, which says nothing about being blocked, so it fails its own task and stops nothing else.
