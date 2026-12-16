@@ -4,6 +4,9 @@
 -- A lap's own pass of s = 0 is one within this of its date_start: the outline's start is
 -- a few metres off the timing line, and laps are far longer than this.
 {% set line_match_us = 5000000 %}
+-- A drop of at most jitter_segments within jitter_us is a spin or a re-crossing, not a time round.
+{% set jitter_segments = 2 %}
+{% set jitter_us = 30000000 %}
 
 with crossings as (
   select session_key, meeting_key, driver_number, method, segment, at_m, linear, speed_fit, position_fit
@@ -45,7 +48,34 @@ lap_lines as (
   where nearest_for_lap = 1 and nearest_for_pass = 1
 ),
 
--- Each driver's s = 0 passes and last pass, to end a last lap that has no lap_duration.
+-- A wrap: a pass whose segment isn't past the previous pass's, so the car has come round
+-- again, by the line or not (through the pit lane, or rejoining from the pits).
+wraps as (
+  select
+    session_key,
+    driver_number,
+    linear,
+    segment <= prev_segment
+      and not (
+        prev_segment - segment <= {{ jitter_segments }}
+        and timestamp_diff(linear, prev_pass, microsecond) < {{ jitter_us }}
+      ) as is_wrap,
+    prev_pass
+  from (
+    select
+      session_key,
+      driver_number,
+      linear,
+      segment,
+      lag(segment) over w as prev_segment,
+      lag(linear) over w as prev_pass
+    from crossings
+    window w as (partition by session_key, driver_number order by linear, segment)
+  )
+),
+
+-- Each driver's s = 0 passes and last pass, to end a last lap that has no lap_duration,
+-- and their wraps, to end any lap that runs on round again.
 driver_passes as (
   select
     session_key,
@@ -56,9 +86,21 @@ driver_passes as (
   group by session_key, driver_number
 ),
 
+driver_wraps as (
+  select
+    session_key,
+    driver_number,
+    array_agg(struct(linear, prev_pass) order by linear) as wrap_passes
+  from wraps
+  where is_wrap
+  group by session_key, driver_number
+),
+
 -- A lap starts at its own s = 0 pass, else at its date_start. It ends where the next lap
 -- (by number) starts; failing that, after its lap_duration; failing that (a last lap),
 -- at the driver's next s = 0 pass or after their last pass. No date_start: no start, no passes.
+-- And never past its first wrap after a pass of its own: a lap goes round once, whatever
+-- a late date_start, a missed line pass or a fallback says.
 lap_spans as (
   select
     l.session_key,
@@ -73,7 +115,7 @@ lap_spans as (
     and ll.lap_number = l.lap_number
 ),
 
-lap_ends as (
+lap_ends_unwrapped as (
   select
     s.session_key,
     s.driver_number,
@@ -89,6 +131,23 @@ lap_ends as (
   inner join driver_passes as d on d.session_key = s.session_key and d.driver_number = s.driver_number
   where s.lap_start is not null
   window w as (partition by s.session_key, s.driver_number order by s.lap_number)
+),
+
+-- The first wrap whose previous pass is in the lap already: an out-lap's first pass is a
+-- wrap too (pit exit is past the line), but its previous pass belongs to the lap before.
+-- A date_start more than line_match_us early (rare) ends its lap at its own line pass.
+lap_ends as (
+  select
+    e.session_key,
+    e.driver_number,
+    e.lap_number,
+    e.lap_start,
+    coalesce(
+      least(e.lap_end, (select min(p.linear) from unnest(dw.wrap_passes) as p where p.prev_pass >= e.lap_start)),
+      e.lap_end
+    ) as lap_end
+  from lap_ends_unwrapped as e
+  left join driver_wraps as dw on dw.session_key = e.session_key and dw.driver_number = e.driver_number
 ),
 
 -- Passes of other boundaries go to the lap whose span holds them. An s = 0 pass belongs only
