@@ -8,7 +8,7 @@ page that aren't in the lake yet, as-is, into the raw bucket:
 
     fia/documents/year=<season>/event=<event slug>/<published YYYY-MM-DDTHHMM>_<FIA file name>.pdf
 
-The page is the season page (`season_url`, an F1 season page under fia.com/documents; the
+The page is the season page (`season_url`, an F1 season page under fia.com/documents, never an event's page; the
 season is read from it), or with `event` set, that event's page, as the page's "Event" filter
 picks it: the season page is read first and the event's link taken from its dropdown, so a
 name it doesn't list fails there, without a request for a page that may not exist. `published_from` and `published_to` keep only the documents published
@@ -26,8 +26,8 @@ FIA's title, URL, season, event and publish time as metadata.
 
 Careful with fia.com: on 2026-12-14 a faster pull (one every 2 s) got the IP blocked,
 browsing included. So:
-- one request for the season page (two with `event`: then the event's page, after the pace
-  again), then one task per file, one at a time
+- one request for the season page (two with `event`, unless it's the event the season page
+  already shows: then the event's page, after the pace again), then one task per file, one at a time
 - every task that requests fia.com, the season page included, waits the shared pace before
   its request (`fia_request_interval_s`, else client.REQUEST_INTERVAL_S) and runs in the `fia`
   pool (one slot) shared with the regulations DAG, so that pace is the gap between any two
@@ -82,8 +82,9 @@ def select_new(params=None):
     # Every param is checked before fia.com is asked anything; the event name, against the season page's dropdown.
     url = params["season_url"].strip()
     event = (params.get("event") or "").strip()
-    if event and page_of(url)[1] is not None:
-        raise ValueError(f"season_url {url!r} is already an event's page; give the season page with event")
+    if page_of(url)[1] is not None:
+        # An event page is only ever reached through the season page's dropdown (see find_event).
+        raise ValueError(f"season_url {url!r} is an event's page; give the season page, and the event as event")
     start = paris_time(params["published_from"]) if (params.get("published_from") or "").strip() else None
     end = paris_time(params["published_to"], end=True) if (params.get("published_to") or "").strip() else None
     published_between([], start, end)
@@ -92,12 +93,14 @@ def select_new(params=None):
         page = list_page(url)
     if event:
         event_page = find_event(page, event).url
-        with retry_only_transient("fia event page"), fia_requests():
-            page = list_page(event_page)
+        # The season page already holds its open event's documents: no second request for them.
+        if not (page.documents and all(d.event == event for d in page.documents)):
+            with retry_only_transient("fia event page"), fia_requests():
+                page = list_page(event_page)
     shown = published_between(page.documents, start, end)
     new = missing(shown, bucket_names(lake_prefix()))
     todo = new[:max_files]
-    print(f"season {page.season}, event {page.event or '(season page)'}: {len(page.documents)} documents shown, "
+    print(f"season {page.season}, event {event or '(season page)'}: {len(page.documents)} documents shown, "
           f"{len(shown)} published from {start or 'any time'} to {end or 'any time'}, "
           f"{len(shown) - len(new)} of them already in the lake, {len(new)} missing, fetching {len(todo)} this run")
     return [doc.to_dict() for doc in todo]
