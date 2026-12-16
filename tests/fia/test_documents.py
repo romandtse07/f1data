@@ -7,7 +7,7 @@ from f1data.fia.documents import (
     Document,
     Event,
     event_slug,
-    event_url,
+    find_event,
     missing,
     page_of,
     parse_page,
@@ -251,13 +251,23 @@ def test_event_page(abu_dhabi, season):
     assert abu_dhabi.documents == season.documents
 
 
-def test_event_url():
-    assert event_url(URL, "Abu Dhabi Grand Prix") == ABU_DHABI
-    assert event_url(URL + "/", " São Paulo Grand Prix ") == f"{URL}/event/S%C3%A3o%20Paulo%20Grand%20Prix"
-    with pytest.raises(ValueError, match="already an event"):
-        event_url(ABU_DHABI, "Qatar Grand Prix")
-    with pytest.raises(ValueError, match="no event name"):
-        event_url(URL, " ")
+def test_find_event(season):
+    assert find_event(season, " Abu Dhabi Grand Prix ").url == ABU_DHABI
+    assert find_event(season, "São Paulo Grand Prix").url == f"{URL}/event/S%C3%A3o%20Paulo%20Grand%20Prix"
+    with pytest.raises(ValueError, match="no event 'Abu Dhabi GP' in season 2026; the events are: Abu Dhabi Grand Prix, "):
+        find_event(season, "Abu Dhabi GP")
+
+
+def test_event_page_with_no_documents_yet():
+    events = f'<option value="{F1}/season/season-2026-2072">Qatar Grand Prix</option>'
+    page = parse_page(_page(QATAR, events=events), f"{URL}/event/Qatar%20Grand%20Prix")
+    assert (page.event, page.documents) == ("Qatar Grand Prix", [])
+
+
+def test_season_page_event_link_of_another_shape_raises():
+    events = f'<option value="/documents/season/season-2025-2071/event/Qatar%20Grand%20Prix">Qatar Grand Prix</option>'
+    with pytest.raises(ValueError, match="not an event page of this season"):
+        parse_page(_page(QATAR + _row(), events=events), URL)
 
 
 def test_event_page_must_list_its_event():
@@ -281,8 +291,10 @@ def test_paris_time():
     assert paris_time("2026-07-05 14:30") == datetime(2026, 7, 5, 14, 30, tzinfo=CEST)
     assert paris_time("2026-12-05T14:30", end=True) == datetime(2026, 12, 5, 14, 30, tzinfo=CET)
     assert paris_time("2026-12-05T13:30Z") == datetime(2026, 12, 5, 14, 30, tzinfo=CET)
-    with pytest.raises(ValueError, match="isn't a date"):
-        paris_time("05.12.26")
+    assert paris_time("2026-12-05 14:30:15+01:00") == datetime(2026, 12, 5, 14, 30, 15, tzinfo=CET)
+    for text in ["05.12.26", "20261205", "2026-12-05T14", "2026-W49", ""]:
+        with pytest.raises(ValueError, match="isn't a date"):
+            paris_time(text)
 
 
 def test_published_between(season):
@@ -296,3 +308,14 @@ def test_published_between(season):
     assert published_between(docs) == docs
     with pytest.raises(ValueError, match="is after end"):
         published_between(docs, paris_time("2026-12-05"), paris_time("2026-12-04"))
+
+
+def test_published_between_the_repeated_october_hour():
+    # 02:10 CET is 01:10 UTC, forty minutes after 02:30 CEST (00:30 UTC), though its wall clock is earlier.
+    page = parse_page(_page(QATAR + _row(published="Published on 25.10.26 02:10 CET")), URL)
+    bound = paris_time("2026-10-25 02:30")
+    assert bound.utcoffset() == timedelta(hours=2)
+    assert published_between(page.documents, end=bound) == []
+    assert published_between(page.documents, start=bound) == page.documents
+    with pytest.raises(ValueError, match="is after end"):
+        published_between([], page.documents[0].published, bound)

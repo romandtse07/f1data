@@ -22,7 +22,7 @@ exists). Every lake name starts with the publish time, in Paris time:
 year is the season the page belongs to. Nothing here deletes or overwrites, so a withdrawn
 document stays; one republished at the same URL with a new time gets a new name next to it.
 
-    page = list_page(event_url(SEASON_URL, "Abu Dhabi Grand Prix"))   # or list_page(SEASON_URL)
+    page = list_page(find_event(list_page(SEASON_URL), "Abu Dhabi Grand Prix").url)   # or just list_page(SEASON_URL)
     for doc in published_between(page.documents, paris_time("2026-12-05"), paris_time("2026-12-06", end=True)):
         download(doc, Path(root) / doc.lake_name)
 """
@@ -30,10 +30,10 @@ import logging
 import re
 import unicodedata
 from dataclasses import asdict, dataclass
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import quote, unquote, urljoin, urlsplit
+from urllib.parse import unquote, urljoin, urlsplit
 from zoneinfo import ZoneInfo
 
 from f1data.fia import SOURCE
@@ -60,6 +60,9 @@ _EVENT_LINK = re.compile(r"/documents/championships/fia-formula-one-world-champi
                          r"/season/season-(\d{4})-\d+/event/[^/]+/?")
 _PUBLISHED = re.compile(r"Published on (\d\d\.\d\d\.\d\d \d\d:\d\d) ([A-Z]+)")
 _NOT_SLUG = re.compile(r"[^a-z0-9]+")
+# What paris_time takes: a date, or a date and time to the minute (seconds and an offset allowed).
+_DATE = re.compile(r"\d{4}-\d\d-\d\d")
+_TIME = re.compile(r"\d{4}-\d\d-\d\d[T ]\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d)?")
 
 
 @dataclass(frozen=True)
@@ -148,14 +151,17 @@ def season_of(url: str) -> int:
     return page_of(url)[0]
 
 
-def event_url(season_url: str, name: str) -> str:
-    """The page of the event `name` (as the dropdown spells it) under the season page `season_url`."""
-    season, event = page_of(season_url)
-    if event is not None:
-        raise ValueError(f"{season_url!r} is already an event's page")
-    if not name.strip():
-        raise ValueError("no event name")
-    return f"{season_url.rstrip('/')}/event/{quote(name.strip(), safe='')}"
+def find_event(page: DocumentsPage, name: str) -> Event:
+    """The event `name` in a page's dropdown, spelled as listed. ValueError, naming them all, if it isn't one.
+
+    Pick an event page from here rather than building its URL: an unknown name sent to fia.com
+    may come back as a redirect, which counts as a refusal (f1data.fia.client).
+    """
+    for event in page.events:
+        if event.name == name.strip():
+            return event
+    raise ValueError(f"no event {name.strip()!r} in season {page.season}; the events are: "
+                     + ", ".join(e.name for e in page.events))
 
 
 def list_page(url: str = SEASON_URL) -> DocumentsPage:
@@ -166,26 +172,33 @@ def list_page(url: str = SEASON_URL) -> DocumentsPage:
 
 def paris_time(text: str, *, end: bool = False) -> datetime:
     """A time as the page shows them, for picking documents by publish time: "2026-12-05" or "2026-12-05 14:30"
-    (or ISO with a "T", seconds or an offset). Without an offset it is Europe/Paris wall-clock time.
+    ("T" for the space, seconds and an offset allowed). Without an offset it is Europe/Paris wall-clock time.
 
     A bare date is its first instant, or with end=True its last, so a date as an end bound takes in the whole day.
     """
     text = text.strip()
     try:
-        t = datetime.fromisoformat(text)
+        if _DATE.fullmatch(text):
+            t = datetime.combine(date.fromisoformat(text), datetime.min.time())
+            if end:
+                t += timedelta(days=1, microseconds=-1)
+        elif _TIME.fullmatch(text):
+            t = datetime.fromisoformat(text)
+        else:
+            raise ValueError
     except ValueError:
         raise ValueError(f"{text!r} isn't a date (YYYY-MM-DD) or a time (YYYY-MM-DD HH:MM)") from None
-    if end and len(text) == len("YYYY-MM-DD"):
-        t += timedelta(days=1, microseconds=-1)
     return t.replace(tzinfo=PARIS) if t.tzinfo is None else t
 
 
 def published_between(docs: list[Document], start: datetime | None = None, end: datetime | None = None) -> list[Document]:
     """The documents published from `start` to `end`, both included; None for no bound. Order kept."""
-    if start is not None and end is not None and start > end:
+    # By instant: datetimes in one zone compare by wall clock, which misplaces the repeated October hour.
+    lo = start.timestamp() if start is not None else float("-inf")
+    hi = end.timestamp() if end is not None else float("inf")
+    if lo > hi:
         raise ValueError(f"start {start.isoformat()} is after end {end.isoformat()}")
-    return [d for d in docs
-            if (start is None or d.published >= start) and (end is None or d.published <= end)]
+    return [d for d in docs if lo <= d.published.timestamp() <= hi]
 
 
 def parse_page(page: str, url: str = SEASON_URL) -> DocumentsPage:
@@ -205,6 +218,9 @@ def parse_page(page: str, url: str = SEASON_URL) -> DocumentsPage:
         link = urljoin(url, value)
         m = _EVENT_LINK.fullmatch(urlsplit(link).path)
         if not m:
+            # Only an event page's other dropdowns hold /event/ links of another shape.
+            if own_event is None and "/event/" in link:
+                raise ValueError(f"event {name!r} links to {link}, not an event page of this season; has the page changed?")
             continue
         if int(m.group(1)) != season:
             raise ValueError(f"event {name!r} links to season {m.group(1)}, not {season}: {link}")
@@ -231,7 +247,8 @@ def parse_page(page: str, url: str = SEASON_URL) -> DocumentsPage:
         if first != doc:
             log.warning("%s listed twice: %s/%s kept, %s/%s ignored",
                         doc_url, first.event, first.published, doc.event, doc.published)
-    if not found:
+    # An event's page may have nothing yet; the season page always shows its latest event's.
+    if not found and own_event is None:
         raise ValueError(f"no document PDFs found on {url}; has the page changed?")
     # Two URLs with one file_name would share a lake object, and the second would never be fetched.
     by_name: dict[str, list[str]] = {}

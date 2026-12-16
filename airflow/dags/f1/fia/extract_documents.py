@@ -9,8 +9,9 @@ page that aren't in the lake yet, as-is, into the raw bucket:
     fia/documents/year=<season>/event=<event slug>/<published YYYY-MM-DDTHHMM>_<FIA file name>.pdf
 
 The page is the season page (`season_url`, an F1 season page under fia.com/documents; the
-season is read from it), or with `event` set, that event's page under it, as the page's
-"Event" filter picks it. `published_from` and `published_to` keep only the documents published
+season is read from it), or with `event` set, that event's page, as the page's "Event" filter
+picks it: the season page is read first and the event's link taken from its dropdown, so a
+name it doesn't list fails there, without a request for a page that may not exist. `published_from` and `published_to` keep only the documents published
 in that window, both ends included, in the page's own Paris times: `2026-12-05` or
 `2026-12-05 14:30`; a date alone as `published_to` takes in the whole day. Blank means no bound.
 
@@ -25,7 +26,8 @@ FIA's title, URL, season, event and publish time as metadata.
 
 Careful with fia.com: on 2026-12-14 a faster pull (one every 2 s) got the IP blocked,
 browsing included. So:
-- one request for the season or event page, then one task per file, one at a time
+- one request for the season page (two with `event`: then the event's page, after the pace
+  again), then one task per file, one at a time
 - every task that requests fia.com, the season page included, waits the shared pace before
   its request (`fia_request_interval_s`, else client.REQUEST_INTERVAL_S) and runs in the `fia`
   pool (one slot) shared with the regulations DAG, so that pace is the gap between any two
@@ -58,10 +60,11 @@ from f1data.fia.documents import (
     SEASON_URL,
     Document,
     download,
-    event_url,
+    find_event,
     lake_prefix,
     list_page,
     missing,
+    page_of,
     paris_time,
     published_between,
 )
@@ -76,16 +79,21 @@ def select_new(params=None):
     if not 1 <= params["max_files"] <= MAX_FILES:
         raise ValueError(f"max_files must be 1 to {MAX_FILES}, got {params['max_files']!r}")
     max_files = params["max_files"]
-    # Every param is checked before fia.com is asked anything.
+    # Every param is checked before fia.com is asked anything; the event name, against the season page's dropdown.
     url = params["season_url"].strip()
-    if (params.get("event") or "").strip():
-        url = event_url(url, params["event"])
+    event = (params.get("event") or "").strip()
+    if event and page_of(url)[1] is not None:
+        raise ValueError(f"season_url {url!r} is already an event's page; give the season page with event")
     start = paris_time(params["published_from"]) if (params.get("published_from") or "").strip() else None
     end = paris_time(params["published_to"], end=True) if (params.get("published_to") or "").strip() else None
     published_between([], start, end)
     # A recorded refusal fails this before the wait; fia_requests waits the pace and records a new refusal.
-    with retry_only_transient("fia documents page"), fia_requests():
+    with retry_only_transient("fia season page"), fia_requests():
         page = list_page(url)
+    if event:
+        event_page = find_event(page, event).url
+        with retry_only_transient("fia event page"), fia_requests():
+            page = list_page(event_page)
     shown = published_between(page.documents, start, end)
     new = missing(shown, bucket_names(lake_prefix()))
     todo = new[:max_files]
