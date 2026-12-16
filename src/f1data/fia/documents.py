@@ -41,8 +41,6 @@ log = logging.getLogger(__name__)
 
 # The season pages' ids can't be derived from the year, so the season is picked by its page URL.
 SEASON_URL = "https://www.fia.com/documents/championships/fia-formula-one-world-championship-14/season/season-2026-2072"
-# Between document downloads: the user's choice for now, faster than client.REQUEST_INTERVAL_S.
-DOWNLOAD_INTERVAL_S = 7.0
 # This document kind's folder under the source: fia/documents/.
 FOLDER = "documents"
 

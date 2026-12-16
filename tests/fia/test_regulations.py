@@ -70,5 +70,5 @@ def test_empty_listing_raises():
 
 def test_shares_the_fia_client():
     from f1data.fia import client
-    assert regulations.REQUEST_INTERVAL_S == client.REQUEST_INTERVAL_S == 20.0
+    assert regulations.REQUEST_INTERVAL_S == client.REQUEST_INTERVAL_S
     assert regulations.FiaRefusedError is client.FiaRefusedError

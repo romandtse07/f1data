@@ -1,5 +1,9 @@
 """
-Stop every FIA DAG once fia.com refuses a request, not only the run that drew the refusal.
+Every Airflow task's fia.com work: one pace for all FIA DAGs, and a stop once fia.com refuses.
+
+Each task waits the pace before its request: the Airflow Variable `fia_request_interval_s` if
+set, else f1data.fia.client.REQUEST_INTERVAL_S. With the one-slot `fia` pool, that is the gap
+between any two fia.com requests from any FIA DAG. Change the pace by setting the Variable.
 
 A refusal (FiaRefusedError: a 403 or 429, a 5xx, a redirect, a page or file that isn't what was
 asked for; see f1data.fia.client) is recorded in the Airflow Variable `fia_refused_at`
@@ -13,15 +17,17 @@ Airflow is imported only where it's used, so the pure parts can be tested withou
 
 import json
 import logging
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 
-from f1data.fia.client import FiaRefusedError
+from f1data.fia.client import REQUEST_INTERVAL_S, FiaRefusedError
 
 log = logging.getLogger(__name__)
 
 VARIABLE = "fia_refused_at"
+INTERVAL_VARIABLE = "fia_request_interval_s"
 
 
 class FiaStoppedError(Exception):
@@ -47,11 +53,21 @@ def stopped_message(value: str) -> str:
             f"{VARIABLE} and run again.")
 
 
-@contextmanager
-def fia_requests(variables=None) -> Iterator[None]:
-    """Around every task's fia.com work: fail at once if a refusal is recorded, record one if it happens.
+def request_interval_s(value) -> float:
+    """The pace: `fia_request_interval_s` when set to a positive number, else REQUEST_INTERVAL_S."""
+    if value in (None, ""):
+        return REQUEST_INTERVAL_S
+    interval = float(value)
+    if interval <= 0:
+        raise ValueError(f"{INTERVAL_VARIABLE} must be a positive number of seconds, got {value!r}")
+    return interval
 
-    `variables` stands in for airflow.sdk.Variable (get/set) in tests.
+
+@contextmanager
+def fia_requests(variables=None, sleep=time.sleep) -> Iterator[None]:
+    """Around every task's fia.com work: fail at once if a refusal is recorded, wait the pace, record a refusal.
+
+    `variables` and `sleep` stand in for airflow.sdk.Variable (get/set) and time.sleep in tests.
     """
     if variables is None:
         from airflow.sdk import Variable
@@ -59,6 +75,8 @@ def fia_requests(variables=None) -> Iterator[None]:
     value = variables.get(VARIABLE, default=None)
     if value:
         raise FiaStoppedError(stopped_message(value))
+    # The pool's last task may have just requested fia.com; keep the pace from it.
+    sleep(request_interval_s(variables.get(INTERVAL_VARIABLE, default=None)))
     try:
         yield
     except FiaRefusedError as e:
