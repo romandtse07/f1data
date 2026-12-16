@@ -27,7 +27,8 @@ PALETTE = {
 _MARGIN = 80.0
 
 _TITLE = re.compile(r"^(\d{4} FORMULA ONE [A-Z ]+REGULATIONS)$", re.MULTILINE)
-_PUBLISHED = re.compile(r"^PUBLISHED ON (\d{1,2} [A-Z]+ \d{4})$", re.MULTILINE)
+# The month is in capitals or not: "30 APRIL 2025", "25 October 2023".
+_PUBLISHED = re.compile(r"^PUBLISHED ON (\d{1,2} [A-Za-z]+ \d{4})$", re.MULTILINE)
 _ISSUE = re.compile(r"^Issue (\d{1,3})$", re.MULTILINE)
 _ARTICLE = re.compile(r"^(\d{1,3})\)\s*([A-Z].*)$")
 _SUB = re.compile(r"^(\d{1,3}\.\d{1,3})$")

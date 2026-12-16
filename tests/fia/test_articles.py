@@ -170,3 +170,8 @@ def test_sectioned_headings_may_space_the_colon():
     assert (h.provision, h.part) == ("Appendix B1", "appendix")
     cover = sectioned.cover("SECTION B : SPORTING\nSECTION B: SPORTING REGULATIONS\nVersion: Issue 1\nDate: 10/10/2024")
     assert (cover.section, cover.title, cover.issue) == ("B", "SECTION B: SPORTING REGULATIONS", 1)
+
+
+def test_classic_cover_month_in_any_case():
+    cover = classic.cover("2024 FORMULA ONE SPORTING REGULATIONS\nPUBLISHED ON 25 October 2023\nIssue 2\n")
+    assert (cover.issue, cover.issue_date) == (2, date(2023, 10, 25))
