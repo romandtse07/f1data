@@ -34,10 +34,6 @@ integrated over time, to the positions within ±FIT_WINDOW_S (a scale and a shif
 ~15 ms when dry, worse when tyres slip. position_fit fits a quadratic to the positions
 alone: ~20 ms dry, less affected by rain.
 
-udf_crossing_times does both for one driver-session, as the entry point of the dbt
-function crossing_times: dbt/functions/crossing_times.py is a copy of this file
-(dbt/sync_udfs.py), so run that after any change here.
-
 What the feed supports (snapped positions, timing accuracy, sector lines): track_position.md.
 """
 import numpy as np
@@ -293,23 +289,3 @@ def crossing_times(t, s, offset, tc, speed, lap_length, at_m):
         "speed_fit": np.array([r[2] for r in kept], dtype=float),
         "position_fit": np.array([r[3] for r in kept], dtype=float),
     }
-
-
-def udf_crossing_times(t, x, y, tc, speed, cx, cy, cs, ch, lap_length, at_m):
-    """match_to_centerline then crossing_times, for one driver-session: the BigQuery UDF's entry point.
-
-    Takes and returns plain Python values (BigQuery passes arrays as lists, a NULL array
-    as None) in the units above: x, y in metres, speed in m/s. Returns one dict per pass,
-    in time order, with at_m and the three times; a fit that couldn't be made is None.
-    """
-    t, x, y, tc, speed = ([] if a is None else a for a in (t, x, y, tc, speed))
-    s, offset = match_to_centerline(t, x, y, cx, cy, cs, ch, lap_length)
-    passes = crossing_times(t, s, offset, tc, speed, lap_length, at_m)
-    at_m = np.asarray(at_m, float)
-    return [{
-        "boundary": int(b),
-        "at_m": float(at_m[b]),
-        "linear": float(lin),
-        "speed_fit": None if np.isnan(sf) else float(sf),
-        "position_fit": None if np.isnan(pf) else float(pf),
-    } for b, lin, sf, pf in zip(passes["boundary"], passes["linear"], passes["speed_fit"], passes["position_fit"])]

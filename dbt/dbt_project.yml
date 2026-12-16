@@ -4,7 +4,6 @@ version: "1.0.0"
 profile: f1data
 
 model-paths: ["models"]
-function-paths: ["functions"]
 clean-targets: ["target", "dbt_packages"]
 
 models:
@@ -14,9 +13,5 @@ models:
       +materialized: table
 
 vars:
-  # The track_segments METHOD whose centerline and segments track_crossings times against.
+  # The track_segments METHOD whose crossings and segments the models read.
   centerline_method: curvature-v1
-  # track_crossings' integer-range partitions, one per session_key. BigQuery caps the
-  # number of partitions; keys outside the range all share one, which still works but
-  # makes a rebuild of one of them replace them all.
-  session_key_partitions: {start: 7000, end: 17000}

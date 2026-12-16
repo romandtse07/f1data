@@ -1,25 +1,14 @@
--- Each pass of a segment boundary per session, driver and lap, timed three ways, from
--- track_crossings_raw (the crossing_times UDF's stored output): this only assigns laps, so it's
--- rebuilt whole each run and never calls the UDF.
+-- Each pass of a segment boundary per session, driver and lap, timed three ways. The passes
+-- come from bronze_multiviewer.track_crossings (computed in Airflow); this assigns laps.
 
 -- A lap's own pass of s = 0 is one within this of its date_start: the outline's start is
 -- a few metres off the timing line, and laps are far longer than this.
 {% set line_match_us = 5000000 %}
 
 with crossings as (
-  select
-    r.session_key,
-    r.meeting_key,
-    r.driver_number,
-    r.method,
-    x.boundary,
-    x.at_m,
-    timestamp_micros(cast(round(x.linear * 1e6) as int64)) as linear,
-    timestamp_micros(cast(round(x.speed_fit * 1e6) as int64)) as speed_fit,
-    timestamp_micros(cast(round(x.position_fit * 1e6) as int64)) as position_fit
-  from {{ ref('track_crossings_raw') }} as r
-  cross join unnest(r.passes) as x
-  where r.method = '{{ var('centerline_method') }}'
+  select session_key, meeting_key, driver_number, method, segment, at_m, linear, speed_fit, position_fit
+  from {{ source('multiviewer', 'track_crossings') }}
+  where method = '{{ var('centerline_method') }}'
 ),
 
 laps as (
@@ -105,7 +94,7 @@ lap_ends as (
 -- Passes of other boundaries go to the lap whose span holds them. An s = 0 pass belongs only
 -- to the lap it starts (lap_lines), so no lap gets two and none is counted twice.
 other_laps as (
-  select c.session_key, c.driver_number, c.boundary, c.linear, e.lap_number
+  select c.session_key, c.driver_number, c.segment, c.linear, e.lap_number
   from crossings as c
   inner join lap_ends as e
     on e.session_key = c.session_key
@@ -115,7 +104,7 @@ other_laps as (
   where c.at_m != 0
   -- Spans only overlap when a lap_duration overruns the next start; take the later lap.
   qualify row_number() over (
-    partition by c.session_key, c.driver_number, c.boundary, c.linear
+    partition by c.session_key, c.driver_number, c.segment, c.linear
     order by e.lap_number desc
   ) = 1
 )
@@ -127,7 +116,7 @@ select
   c.driver_number,
   coalesce(ll.lap_number, o.lap_number) as lap_number,
   c.method,
-  c.boundary,
+  c.segment,
   c.at_m,
   c.linear,
   c.speed_fit,
@@ -142,5 +131,5 @@ left join other_laps as o
   on c.at_m != 0
   and o.session_key = c.session_key
   and o.driver_number = c.driver_number
-  and o.boundary = c.boundary
+  and o.segment = c.segment
   and o.linear = c.linear

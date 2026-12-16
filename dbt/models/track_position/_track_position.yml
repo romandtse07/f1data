@@ -1,54 +1,14 @@
 models:
-  - name: track_samples
-    description: >
-      One row per session and driver: location (t, x, y) and car_data (tc, speed) as ordered,
-      deduplicated arrays in the crossing_times UDF's units. Staged once per session.
-    data_tests:
-      - unique:
-          column_name: "format('%d/%d', session_key, driver_number)"
-    columns:
-      - name: session_key
-        data_tests: [not_null]
-      - name: driver_number
-        data_tests: [not_null]
-      - name: has_car_data
-        description: The session had any car_data when staged; it's restaged when that lands.
-        data_tests: [not_null]
-
-  - name: track_lines
-    description: >
-      One row per meeting and centerline method: the centerline arrays and segment boundaries
-      (at_m), and line_hash over both.
-    data_tests:
-      - unique:
-          column_name: "format('%d/%s', meeting_key, method)"
-    columns:
-      - name: line_hash
-        data_tests: [not_null]
-
-  - name: track_crossings_raw
-    description: >
-      The crossing_times UDF's output per session and driver (passes, an array), with the
-      method and line_hash it was timed against and when.
-    data_tests:
-      - unique:
-          column_name: "format('%d/%d', session_key, driver_number)"
-    columns:
-      - name: session_key
-        data_tests: [not_null]
-      - name: line_hash
-        data_tests: [not_null]
-
   - name: track_crossings
     description: >
-      Each pass of a segment boundary (at_m along the MultiViewer centerline) per session,
+      Each pass of a segment's start (at_m along the MultiViewer centerline) per session,
       driver and lap, timed three ways: linear (between the two position samples either
       side), speed_fit (car_data speed fitted to positions, best dry), position_fit
-      (quadratic in the positions, better in the wet). See src/f1data/multiviewer/track_position.md.
+      (quadratic in the positions, better in the wet). From bronze_multiviewer.track_crossings; see src/f1data/multiviewer/track_position.md.
       No sector calibration: s = 0 is MultiViewer's start, a little before the timing line.
     data_tests:
       - unique:
-          column_name: "format('%d/%d/%s/%d/%t', session_key, driver_number, method, boundary, linear)"
+          column_name: "format('%d/%d/%s/%d/%t', session_key, driver_number, method, segment, linear)"
     columns:
       - name: session_key
         data_tests: [not_null]
@@ -62,8 +22,8 @@ models:
       - name: method
         description: The centerline_method var, the track_segments METHOD the boundaries come from.
         data_tests: [not_null]
-      - name: boundary
-        description: Index of at_m among the meeting's boundaries.
+      - name: segment
+        description: The segment whose start this pass is (track_segments.segment).
         data_tests: [not_null]
       - name: at_m
         description: The boundary, metres along the lap; a segment's start_m.

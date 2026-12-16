@@ -3,11 +3,11 @@
 with crossings as (
   select
     *,
-    lead(linear) over (partition by session_key, driver_number, method, boundary order by linear) as next_same
+    lead(linear) over (partition by session_key, driver_number, method, segment order by linear) as next_same
   from {{ ref('track_crossings') }}
 ),
 
--- A segment ending at the lap's length ends at the next pass of s = 0.
+-- A segment ends where the next one starts; the last one at the next lap's segment 1 (s = 0).
 segments as (
   select
     meeting_key,
@@ -17,8 +17,7 @@ segments as (
     label,
     start_m,
     end_m,
-    cast(start_m as float64) as start_at_m,
-    if(end_m >= lap_length_m, 0, cast(end_m as float64)) as end_at_m
+    if(end_m >= lap_length_m, 1, segment + 1) as end_segment
   from {{ source('multiviewer', 'track_segments') }}
   where method = '{{ var('centerline_method') }}'
 )
@@ -45,12 +44,12 @@ from crossings as s
 inner join segments as g
   on g.meeting_key = s.meeting_key
   and g.method = s.method
-  and g.start_at_m = s.at_m
+  and g.segment = s.segment
 inner join crossings as e
   on e.session_key = s.session_key
   and e.driver_number = s.driver_number
   and e.method = s.method
-  and e.at_m = g.end_at_m
+  and e.segment = g.end_segment
   and e.linear > s.linear
   and (s.next_same is null or e.linear <= s.next_same)
 where s.lap_number is not null

@@ -3,12 +3,6 @@ sources:
     schema: bronze_openf1
     description: External tables over the OpenF1 lake (f1data.external_tables).
     tables:
-      - name: location
-        description: Car positions; x, y, z in decimetres, x = y = 0 for none.
-      - name: car_data
-        description: Car telemetry; speed in km/h.
-      - name: sessions
-        description: One row per session; typed session_key and meeting_key, the rest in payload.
       - name: laps
         description: One row per lap; typed keys, the rest in payload (JSON).
 
@@ -16,7 +10,9 @@ sources:
     schema: bronze_multiviewer
     description: MultiViewer layouts, and the tables the multiviewer_track_segments DAG derives from them.
     tables:
-      - name: track_centerline
-        description: Smoothed centerline per meeting, a point every metre or so (f1data.multiviewer.track_segments).
       - name: track_segments
         description: Corners and straights per meeting, start_m and end_m along the centerline.
+      - name: track_crossings
+        description: >
+          Every pass of a segment's start per session and driver, timed three ways
+          (multiviewer_track_crossings DAG, f1data.multiviewer.track_crossings).

@@ -9,6 +9,7 @@ import tempfile
 from pathlib import Path
 
 import pyarrow as pa
+import pyarrow.parquet as pq
 from airflow.providers.google.cloud.hooks.gcs import GCSHook
 from airflow.sdk import Variable
 
@@ -17,10 +18,10 @@ from f1data.lake import FILE_NAME, write_parquet
 log = logging.getLogger(__name__)
 
 
-def write_and_upload(table: pa.Table, name: str) -> str:
+def write_and_upload(table: pa.Table, name: str, *, metadata: dict[str, str] | None = None) -> str:
     """Write the table as Parquet in a temp dir, upload it as `name`, return its gs:// URI."""
     with tempfile.TemporaryDirectory() as tmp:
-        uri = upload(write_parquet(table, Path(tmp) / name), tmp)
+        uri = upload(write_parquet(table, Path(tmp) / name), tmp, metadata=metadata)
     log.info("uploaded %s rows to %s", f"{table.num_rows:,}", uri)
     return uri
 
@@ -46,8 +47,23 @@ def lake_files(table: str) -> list[str]:
 
     Only files under a year= folder count, as lake_name writes them; strays elsewhere are ignored.
     """
+    return list(lake_files_metadata(table))
+
+
+def lake_files_metadata(table: str) -> dict[str, dict[str, str]]:
+    """Like lake_files, with each file's custom metadata (empty if none)."""
     storage = GCSHook(impersonation_chain=Variable.get("airflow_sa")).get_conn()
     blobs = storage.list_blobs(
         Variable.get("raw_bucket"), prefix=f"{table}/", match_glob=f"{table}/year=*/**/{FILE_NAME}"
     )
-    return [b.name for b in blobs]
+    return {b.name: b.metadata or {} for b in blobs}
+
+
+def read_lake_file(name: str, columns: list[str] | None = None) -> pa.Table:
+    """A lake file (lake_name path, no gs:// prefix) from the raw bucket, as a table of these columns."""
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / FILE_NAME
+        GCSHook(impersonation_chain=Variable.get("airflow_sa")).download(
+            Variable.get("raw_bucket"), name, filename=str(path)
+        )
+        return pq.read_table(path, columns=columns)

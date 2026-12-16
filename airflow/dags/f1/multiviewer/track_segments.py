@@ -14,6 +14,7 @@ Runs after any multiviewer_track_layout_extract run that wrote layouts
 (the multiviewer_lake_track_layout asset), and by hand.
 
 A layout that can't be split is left out of both and fails the run after the rest are written.
+Publishes multiviewer_track_segments when the tables are written, for multiviewer_track_crossings.
 """
 
 import json
@@ -22,7 +23,10 @@ import pyarrow as pa
 from airflow.sdk import dag, task
 from airflow.sdk.exceptions import AirflowFailException
 from include.gcloud_bronze import bronze_rows, replace_bronze_table
-from include.lake_assets import MULTIVIEWER_LAKE_TRACK_LAYOUT
+from include.lake_assets import (
+    MULTIVIEWER_LAKE_TRACK_LAYOUT,
+    MULTIVIEWER_TRACK_SEGMENTS,
+)
 
 from f1data import multiviewer
 from f1data.multiviewer.track_layout import LAYOUT_ENDPOINT
@@ -38,7 +42,7 @@ from f1data.multiviewer.track_segments import (
 _LAYOUT_COLUMNS = ["meeting_key", "circuit_key", "layout_year", "payload"]
 
 
-@task
+@task(inlets=[MULTIVIEWER_LAKE_TRACK_LAYOUT], outlets=[MULTIVIEWER_TRACK_SEGMENTS])
 def build_segments():
     layouts = bronze_rows(multiviewer.SOURCE, LAYOUT_ENDPOINT, _LAYOUT_COLUMNS)
     segments, centerlines, failed = [], [], {}
