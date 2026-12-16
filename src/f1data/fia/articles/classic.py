@@ -13,7 +13,7 @@ The FIA sometimes numbers two articles alike (2025 issue 5 has two 23.6); both a
 import re
 from datetime import datetime
 
-from f1data.fia.articles.layout import Cover, Heading, between
+from f1data.fia.articles.layout import Cover, Heading, between, ends_with_page_number
 from f1data.fia.articles.pdf import Line
 
 NAME = "classic"
@@ -59,7 +59,8 @@ def cover(first_page: str) -> Cover:
 
 def starts_body(line: Line, section: str | None) -> bool:
     m = _ARTICLE.match(line.text)
-    return bool(m and m.group(1) == "1" and line.starts_bold() and line.x0 < _MARGIN)
+    return bool(m and m.group(1) == "1" and line.starts_bold() and line.x0 < _MARGIN
+                and not ends_with_page_number(line.text))
 
 
 def heading(line: Line, section: str | None, *, in_appendix: bool) -> Heading | None:
@@ -80,6 +81,7 @@ def heading(line: Line, section: str | None, *, in_appendix: bool) -> Heading | 
 
 
 def cites(text: str) -> list[str]:
+    # "of the Code" after a list covers the whole list: "Articles 3.2 and 12.1 of the Code" cites neither here.
     found = []
     for m in _CITATION.finditer(text):
         if _ELSEWHERE.match(text, m.end()):

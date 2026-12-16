@@ -112,6 +112,7 @@ def _struck(char, rules) -> bool:
 def _line(chars, page_number: int, rules) -> Line | None:
     chars = sorted(chars, key=lambda c: c["x0"])
     line: Line | None = None
+    placed = False
     prev = None
     for ch in chars:
         # Some glyphs (ligatures) are drawn twice in the same place.
@@ -133,6 +134,9 @@ def _line(chars, page_number: int, rules) -> Line | None:
         )
         if line is None:
             line = Line(page_number, span.top, span.x0)
+        # The line starts where its first visible glyph does, not at a leading space glyph.
+        if not placed and not text.isspace():
+            line.x0, placed = span.x0, True
         last = line.spans[-1] if line.spans else None
         if last and (last.font, last.size, last.colour, last.struck) == (span.font, span.size, span.colour, span.struck):
             line.spans[-1] = Span(last.text + span.text, last.page, last.top, last.x0, last.font, last.size,

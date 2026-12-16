@@ -15,9 +15,12 @@ Reads the bucket only: **no request to fia.com**, so it's outside the `fia` pool
 - A PDF in no known layout (f1data.fia.articles.LAYOUTS: technical and financial sections, older
   power unit documents...) gets an empty file with metadata `layout=unknown`, so it isn't
   downloaded again every run. `reparse`: "unknown" reads those again (after adding a layout),
-  "all" reads every PDF again (after a parser change).
-- A PDF in a known layout that fails to parse fails its task; the others carry on, what was
-  written is published, and the run ends failed.
+  "failed" those that failed, "all" every PDF (after a parser change).
+- A PDF in a known layout that fails to parse (no cover date, no provisions found) gets an
+  empty file with metadata `layout=failed` and the error, then fails its task without a retry;
+  the others carry on, what was written is published, and the run ends failed. Later runs skip
+  it until `reparse` "failed" (after fixing the parser). Other errors (a download) fail the task
+  and leave no file, so the next run tries again.
 - At most `max_files` a run, newest season first; `years` narrows it. A 100-page PDF takes
   about a minute (pdfminer reading it).
 
@@ -29,6 +32,7 @@ import tempfile
 from pathlib import Path
 
 from airflow.sdk import Param, dag, get_current_context, task
+from airflow.sdk.exceptions import AirflowFailException
 from include.gcloud_lake import (
     bucket_names,
     download,
@@ -56,6 +60,9 @@ MAX_FILES = 50
 # PDFs parsed at once; each is one CPU-bound process.
 PARALLEL = 4
 UNKNOWN = "unknown"
+FAILED = "failed"
+# Characters of a parse error kept in the marker file's metadata.
+_ERROR_CHARS = 500
 
 
 @task
@@ -77,7 +84,7 @@ def select_pdfs(params=None):
         if years and season not in years:
             continue
         meta = done.get(out)
-        if meta is None or reparse == "all" or (reparse == UNKNOWN and meta.get("layout") == UNKNOWN):
+        if meta is None or reparse == "all" or (reparse in (UNKNOWN, FAILED) and meta.get("layout") == reparse):
             due.append((season, name))
     if odd:
         print(f"not under fia/regulations/year=YYYY/, skipped: {odd}")
@@ -100,6 +107,13 @@ def read_pdf(name):
             # Written empty, so the PDF counts as done until reparse=unknown.
             print(f"no known layout, writing an empty file: {e}")
             table, layout = empty_table(), UNKNOWN
+        except ValueError as e:
+            # The same PDF fails the same way every time: mark it so later runs skip it until
+            # reparse=failed, and fail this task once, without a retry.
+            write_and_upload(empty_table(), lake_name_of(name), metadata={
+                "document": name, "layout": FAILED, "provisions": "0", "error": str(e)[:_ERROR_CHARS],
+            })
+            raise AirflowFailException(f"{name}: {e}") from e
     print(f"{layout}: {table.num_rows} provisions")
     return [write_and_upload(table, lake_name_of(name), metadata={
         "document": name, "layout": layout, "provisions": str(table.num_rows),
@@ -129,8 +143,8 @@ def all_pdfs_read(uploads):
                            description="Most PDFs to read this run (newest seasons first)"),
         "years": Param(None, type=["array", "null"], examples=[[2026]],
                        description="Only these seasons, e.g. [2026] (empty = every season)"),
-        "reparse": Param("none", enum=["none", UNKNOWN, "all"],
-                         description="Read again: none, PDFs of unknown layout, or all PDFs"),
+        "reparse": Param("none", enum=["none", UNKNOWN, FAILED, "all"],
+                         description="Read again: none, PDFs of unknown layout, PDFs that failed to parse, or all PDFs"),
     },
 )
 def fia_regulation_provisions():
