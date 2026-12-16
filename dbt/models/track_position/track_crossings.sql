@@ -4,6 +4,9 @@
 -- A lap's own pass of s = 0 is one within this of its date_start: the outline's start is
 -- a few metres off the timing line, and laps are far longer than this.
 {% set line_match_us = 5000000 %}
+-- A drop of at most jitter_segments within jitter_us is a spin or a re-crossing, not a time round.
+{% set jitter_segments = 2 %}
+{% set jitter_us = 30000000 %}
 
 with crossings as (
   select session_key, meeting_key, driver_number, method, segment, at_m, linear, speed_fit, position_fit
@@ -52,10 +55,23 @@ wraps as (
     session_key,
     driver_number,
     linear,
-    segment <= lag(segment) over w as is_wrap,
-    lag(linear) over w as prev_pass
-  from crossings
-  window w as (partition by session_key, driver_number order by linear)
+    segment <= prev_segment
+      and not (
+        prev_segment - segment <= {{ jitter_segments }}
+        and timestamp_diff(linear, prev_pass, microsecond) < {{ jitter_us }}
+      ) as is_wrap,
+    prev_pass
+  from (
+    select
+      session_key,
+      driver_number,
+      linear,
+      segment,
+      lag(segment) over w as prev_segment,
+      lag(linear) over w as prev_pass
+    from crossings
+    window w as (partition by session_key, driver_number order by linear, segment)
+  )
 ),
 
 -- Each driver's s = 0 passes and last pass, to end a last lap that has no lap_duration,
@@ -119,6 +135,7 @@ lap_ends_unwrapped as (
 
 -- The first wrap whose previous pass is in the lap already: an out-lap's first pass is a
 -- wrap too (pit exit is past the line), but its previous pass belongs to the lap before.
+-- A date_start more than line_match_us early (rare) ends its lap at its own line pass.
 lap_ends as (
   select
     e.session_key,
