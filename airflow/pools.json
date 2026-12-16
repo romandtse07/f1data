@@ -1,0 +1,12 @@
+{
+  "openf1": {
+    "slots": 1,
+    "description": "One OpenF1 request stream at a time: the free API's rate limit covers the whole IP",
+    "include_deferred": false
+  },
+  "fia": {
+    "slots": 1,
+    "description": "One fia.com request stream across the FIA DAGs: fia.com blocks the IP when pushed",
+    "include_deferred": false
+  }
+}

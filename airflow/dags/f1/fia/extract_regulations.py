@@ -18,12 +18,22 @@ URL, season and publish date as metadata.
 
 Careful with fia.com: on 2026-12-14 a faster pull (one every 2 s) got the IP blocked,
 browsing included. So:
-- one task per file, one at a time, each waiting 20 s before its request
+- one request for the listing, then one task per file, one at a time
+- every task that requests fia.com, the listing included, waits REQUEST_INTERVAL_S before
+  its request, and runs in the `fia` pool (one slot) shared with the season documents DAG,
+  whose tasks wait their own interval the same way. So two fia.com requests from either DAG
+  are never closer together than the shorter of the two intervals.
 - at most `max_files` files a run (newest seasons first); `years` limits it to some seasons,
   `files` to particular documents
 - no retries: the first file that fails for any reason fails, and every file after it
-  skips without sending a request. Leave fia.com alone until the block lifts, then run
-  it again; it skips whatever is already in the lake.
+  skips without sending a request
+- a refusal (anything but a 2xx, 404 or 410, or a page or file that isn't what was asked
+  for; see f1data.fia.client), in either FIA DAG, is recorded in the Airflow Variable
+  `fia_refused_at` (include/fia_refusals.py). While it's set, every fia.com task in both
+  DAGs fails before it waits or requests, in this run and every later one. Clearing it is
+  a manual step: once the block has lifted, delete the Variable (Admin > Variables, or
+  `astro dev run variables delete fia_refused_at`), then run again; it skips whatever is
+  already in the lake.
 
 PDFs only, so there's no lake asset or BigQuery table.
 """
@@ -34,6 +44,7 @@ from pathlib import Path
 
 from airflow.sdk import Param, dag, get_current_context, task
 from airflow.sdk.exceptions import AirflowSkipException
+from include.fia_refusals import fia_requests
 from include.gcloud_lake import bucket_names, upload
 from include.retries import retry_only_transient
 
@@ -57,7 +68,10 @@ def select_new(params=None):
     `years` narrows it to those seasons (the season the FIA files a document under), and
     `files` to those documents: each a URL, the FIA's file name, or the file name in the lake.
     """
-    with retry_only_transient("fia regulations list"):
+    # A recorded refusal fails this before the wait; a new one gets recorded (include/fia_refusals.py).
+    with retry_only_transient("fia regulations list"), fia_requests():
+        # The pool's last task may have just requested fia.com; keep the pace from it.
+        time.sleep(REQUEST_INTERVAL_S)
         listed = list_regulations()
     years = sorted({int(y) for y in params["years"] or []})
     if years:
@@ -94,17 +108,18 @@ def fetch_file(doc):
     if not missing([reg], bucket_names(lake_prefix())):
         raise AirflowSkipException(f"{reg.file_name} is already in the lake")
 
-    # Each task is a fresh process, so the pace is kept here, not by a limiter.
-    time.sleep(REQUEST_INTERVAL_S)
-    with tempfile.TemporaryDirectory() as tmp:
-        path = download(reg, Path(tmp) / reg.lake_name)
-        # One object per document, written whole: a file in the bucket is a complete one.
-        uri = upload(path, tmp, mime_type=MIME_TYPE, metadata={
-            "title": reg.title,
-            "source_url": reg.url,
-            "season": str(reg.season),
-            "published": reg.published.isoformat(),
-        })
+    with fia_requests():
+        # Each task is a fresh process, so the pace is kept here, not by a limiter.
+        time.sleep(REQUEST_INTERVAL_S)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = download(reg, Path(tmp) / reg.lake_name)
+            # One object per document, written whole: a file in the bucket is a complete one.
+            uri = upload(path, tmp, mime_type=MIME_TYPE, metadata={
+                "title": reg.title,
+                "source_url": reg.url,
+                "season": str(reg.season),
+                "published": reg.published.isoformat(),
+            })
     print(f"uploaded {uri}")
     return uri
 
@@ -113,8 +128,9 @@ def fetch_file(doc):
     doc_md=__doc__,
     dag_id="fia_regulations_download",
     schedule=None,
-    # No retries anywhere: a failure stops the run (see fetch_file).
-    default_args={"retries": 0},
+    # No retries anywhere: a failure stops the run (see fetch_file). The fia pool (one slot) keeps
+    # this DAG and the season documents one from requesting fia.com at the same time.
+    default_args={"retries": 0, "pool": "fia"},
     tags=["f1", "fia"],
     max_active_runs=1,
     params={
