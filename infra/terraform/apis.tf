@@ -4,6 +4,9 @@ resource "google_project_service" "apis" {
     "iam.googleapis.com",
     "iamcredentials.googleapis.com",
     "bigquery.googleapis.com",
+    "compute.googleapis.com",
+    "iap.googleapis.com",
+    "secretmanager.googleapis.com",
   ])
 
   project            = var.project_id
