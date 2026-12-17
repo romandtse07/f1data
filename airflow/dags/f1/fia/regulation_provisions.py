@@ -23,6 +23,8 @@ Reads the bucket only: **no request to fia.com**, so it's outside the `fia` pool
   and leave no file, so the next run tries again.
 - At most `max_files` a run, newest season first; `years` narrows it. A 100-page PDF takes
   about a minute (pdfminer reading it).
+- `documents` names PDFs to read whatever their state (lake object name or just the file name);
+  it overrides `years`, `reparse` and `max_files`, and a name that isn't in the lake fails the run.
 
 Runs when fia_regulations_download uploads a PDF (fia_regulations), and by hand. Publishes
 fia_lake_regulation_provisions when it writes files.
@@ -68,6 +70,8 @@ _ERROR_CHARS = 500
 @task
 def select_pdfs(params=None):
     """Regulation PDFs to read this run, as lake object names: newest season first, at most max_files."""
+    if params["documents"]:
+        return _named(params["documents"])
     done = lake_files_metadata(lake_table(fia.SOURCE, fia.PROVISIONS_ENDPOINT), file_glob="*.parquet")
     years = {int(y) for y in params["years"] or []}
     reparse = params["reparse"]
@@ -92,6 +96,23 @@ def select_pdfs(params=None):
     todo = [name for _, name in sorted(due, key=lambda d: (-d[0], d[1]))[:params["max_files"]]]
     print(f"{len(due)} PDF(s) due (reparse={reparse}{f', seasons {sorted(years)}' if years else ''}), "
           f"reading {len(todo)} this run")
+    return todo
+
+
+def _named(documents: list[str]) -> list[str]:
+    """The lake PDFs `documents` names, each by its object name or file name. Fails on a name not in the lake."""
+    by_name = {}
+    for name in bucket_names(lake_prefix()):
+        try:
+            lake_name_of(name)
+        except ValueError:
+            continue
+        by_name[name] = by_name[name.rsplit("/", 1)[-1]] = name
+    missing = [d for d in documents if d not in by_name]
+    if missing:
+        raise AirflowFailException(f"not regulation PDFs in the lake: {missing}")
+    todo = list(dict.fromkeys(by_name[d] for d in documents))
+    print(f"reading {len(todo)} named PDF(s)")
     return todo
 
 
@@ -145,6 +166,10 @@ def all_pdfs_read(uploads):
                        description="Only these seasons, e.g. [2026] (empty = every season)"),
         "reparse": Param("none", enum=["none", UNKNOWN, FAILED, "all"],
                          description="Read again: none, PDFs of unknown layout, PDFs that failed to parse, or all PDFs"),
+        "documents": Param(None, type=["array", "null"],
+                           examples=[["2025-06-10_fia_2026_f1_regulations_-_section_d_financial_regulations_-_f1_teams_-_iss_03-_2025-06-10.pdf"]],
+                           description="Only these PDFs, read again whatever their state: lake object or file names "
+                                       "(overrides years, reparse and max_files)"),
     },
 )
 def fia_regulation_provisions():
