@@ -33,9 +33,13 @@ _ISSUE = re.compile(r"^Issue (\d{1,3})$", re.MULTILINE)
 _ARTICLE = re.compile(r"^(\d{1,3})\)\s*([A-Z].*)$")
 _SUB = re.compile(r"^(\d{1,3}\.\d{1,3})$")
 _APPENDIX = re.compile(r"^APPENDIX (\d{1,2})\b\s*(.*)$")
-# "Article 54.3d)", "Articles 54.3a), 54.3b), or 54.3c)", "Article 23.6 a)"; not "Article 12 of the Code".
-_CITATION = re.compile(r"\bArticles?\s+((?:\d{1,3}\.\d{1,3}(?:\s?[a-z]\))?(?:\s?[ivx]+\))?(?:,\s*(?:or\s+|and\s+)?|\s+(?:and|or|to)\s+)?)+)")
-_ONE = re.compile(r"(\d{1,3}\.\d{1,3})(?:\s?([a-z])\))?")
+# "Article 54.3d)", "Articles 54.3a), 54.3b), or 54.3c)", "Article 23.6 a)", "Article 48"; not "Article 12 of the Code".
+# One cited number: "54.3", "54.3d)", "23.6 a)", or a whole article "48".
+_ITEM = r"\d{1,3}(?:\.\d{1,3})?(?!\d)(?!\.\d)(?:\s?[a-z]\))?(?:\s?[ivx]+\))?"
+# Between items: "and", "or", "to", or a comma before another number.
+_SEP = r"(?:,\s*(?:or\s+|and\s+)?|,?\s+(?:and|or|to)\s+)(?=\d)"
+_CITATION = re.compile(rf"\bArticle(s?)\s+({_ITEM}(?:{_SEP}{_ITEM})*)")
+_ONE = re.compile(r"(\d{1,3}(?:\.\d{1,3})?)(?:\s?([a-z])\))?")
 _ELSEWHERE = re.compile(r"\s*of\s+(?:the\s+)?(?:Code|International Sporting Code|ISC|Technical|Financial|Appendix|FIA)")
 
 
@@ -86,6 +90,10 @@ def cites(text: str) -> list[str]:
     for m in _CITATION.finditer(text):
         if _ELSEWHERE.match(text, m.end()):
             continue
-        for one in _ONE.finditer(m.group(1)):
+        plural = bool(m.group(1))
+        for i, one in enumerate(_ONE.finditer(m.group(2))):
+            # After "Article" a list goes on in sub-articles only: "Article 48 and 3 grid places" cites 48.
+            if i and not plural and "." not in one.group(1):
+                break
             found.append(one.group(1) + (one.group(2) or ""))
     return found

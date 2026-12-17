@@ -12,7 +12,8 @@ Checked 2026-12-16 on Section B issue 09 for 2026 and issue 02 for 2027 (excerpt
   FIA documents, green non-binding comments. Struck-through text is deleted, and a provision
   replaced whole appears twice under one number: the struck one, then the new one.
 
-Citations read "Article B5.15.2a" or "B5.15.2(f)", and may point at other sections ("C4.6b").
+Citations read "Article B5.15.2a" or "B5.15.2(f)", and may point at other sections ("C4.6b");
+a whole article is cited only after "Article" ("Article B1").
 """
 import re
 from datetime import datetime
@@ -38,6 +39,9 @@ _ISSUE = re.compile(r"^Version: Issue (\d{1,3})$", re.MULTILINE)
 _DATE = re.compile(r"^Date: (\d\d/\d\d/\d{4})$", re.MULTILINE)
 _WMSC = re.compile(r"^WMSC approval date: (\d\d/\d\d/\d{4})$", re.MULTILINE)
 _CITATION = re.compile(r"\b([A-F]\d{1,2}(?:\.\d{1,2}){1,2})(?:\(?([a-z])\)?)?(?![\w.]*\d)")
+_REF = r"[A-F]\d{1,2}(?:\.\d{1,2}){0,2}(?:\(?[a-z]\)?)?"
+_ARTICLES = re.compile(rf"\bArticles?\s+({_REF}(?:(?:,\s*|,?\s+(?:and|or|to)\s+){_REF})*)")
+_WHOLE = re.compile(r"\b([A-F]\d{1,2})\b(?!\.\d)")
 
 
 def matches(first_page: str) -> bool:
@@ -87,7 +91,11 @@ def heading(line: Line, section: str | None, *, in_appendix: bool) -> Heading | 
 
 
 def cites(text: str) -> list[str]:
-    return [m.group(1) + (m.group(2) or "") for m in _CITATION.finditer(text)]
+    found = [(m.start(), m.group(1) + (m.group(2) or "")) for m in _CITATION.finditer(text)]
+    # A whole article only after "Article(s)": "Article B1", "Articles B1 and B2"; a bare "B1" may be anything.
+    for m in _ARTICLES.finditer(text):
+        found += [(m.start(1) + a.start(), a.group(1)) for a in _WHOLE.finditer(m.group(1))]
+    return [c for _, c in sorted(found)]
 
 
 def _date(text: str):

@@ -198,3 +198,19 @@ def test_line_starts_at_its_first_visible_glyph():
 
     line = _line([char(" ", 40.0), char(" ", 45.0), char("4", 90.0), char("8", 95.0)], 1, [])
     assert (line.x0, line.text) == (90.0, "48")
+
+
+def test_classic_cites_whole_articles():
+    assert classic.cites("in accordance with Article 48 the stewards") == ["48"]
+    assert classic.cites("see Article 48.") == ["48"]
+    assert classic.cites("Articles 48, 49.1 and 50") == ["48", "49.1", "50"]
+    assert classic.cites("Article 12 of the Code") == []
+    # After a singular "Article" a bare number is a count, not another article.
+    assert classic.cites("Article 48 and 3 grid places") == ["48"]
+    assert classic.cites("Article 2025 season") == []
+
+
+def test_sectioned_cites_whole_articles_only_after_the_word_article():
+    assert sectioned.cites("see Article B1") == ["B1"]
+    assert sectioned.cites("Articles B1, B2 and B3.1") == ["B1", "B2", "B3.1"]
+    assert sectioned.cites("APPENDIX B1 applies") == []
