@@ -1,12 +1,15 @@
 # Makes the repo's src/ importable in the Airflow containers.
 # Same layout as the repo: src/f1data -> import f1data
+# GCP credentials: on a Windows host, its gcloud login (APPDATA). The cloud VM's f1data-astro
+# wrapper points APPDATA at an empty folder and sets F1DATA_ADC_FILE empty, so the hooks use the
+# VM's service account instead (infra/terraform/airflow-vm/startup.sh).
 x-f1data-src: &f1data-src
   volumes:
     - ../src:/usr/local/airflow/src
     - ${APPDATA}/gcloud:/gcloud:ro
   environment:
     PYTHONPATH: /usr/local/airflow:/usr/local/airflow/src
-    GOOGLE_APPLICATION_CREDENTIALS: /gcloud/application_default_credentials.json
+    GOOGLE_APPLICATION_CREDENTIALS: ${F1DATA_ADC_FILE-/gcloud/application_default_credentials.json}
 
 services:
   scheduler: *f1data-src
