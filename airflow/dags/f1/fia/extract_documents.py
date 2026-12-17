@@ -43,14 +43,22 @@ browsing included. So:
   `astro dev run variables delete fia_refused_at`), then run again; it skips whatever is
   already in the lake.
 
+Scheduled runs happen only on the stack that sets the environment variable F1DATA_UNATTENDED
+(the cloud VM; see airflow/README.md), every SCHEDULE. They take no event from their params: each
+reads the next event of a walk through the seasons in include/fia_walk.SEASONS, and moves on once
+the event has nothing left missing (include/fia_walk.py says how). Manual runs work as above,
+wherever they run, and don't move the walk.
+
 PDFs only, so there's no lake asset or BigQuery table.
 """
 
+import os
 import tempfile
 from pathlib import Path
 
 from airflow.sdk import Param, dag, get_current_context, task
 from airflow.sdk.exceptions import AirflowSkipException
+from include import fia_walk
 from include.fia_refusals import fia_requests
 from include.gcloud_lake import bucket_names, upload
 from include.retries import retry_only_transient
@@ -70,6 +78,8 @@ from f1data.fia.documents import (
 )
 
 MAX_FILES = 5
+# How often the unattended stack runs the walk; MAX_FILES files a run at most.
+SCHEDULE = "*/10 * * * *"
 
 
 @task
@@ -80,8 +90,10 @@ def select_new(params=None):
         raise ValueError(f"max_files must be 1 to {MAX_FILES}, got {params['max_files']!r}")
     max_files = params["max_files"]
     # Every param is checked before fia.com is asked anything; the event name, against the season page's dropdown.
-    url = params["season_url"].strip()
-    event = (params.get("event") or "").strip()
+    walking = get_current_context()["dag_run"].run_type == "scheduled"
+    walk = fia_walk.read() if walking else None
+    url = walk.season_url if walking else params["season_url"].strip()
+    event = "" if walking else (params.get("event") or "").strip()
     if page_of(url)[1] is not None:
         # An event page is only ever reached through the season page's dropdown (see find_event).
         raise ValueError(f"season_url {url!r} is an event's page; give the season page, and the event as event")
@@ -91,6 +103,11 @@ def select_new(params=None):
     # A recorded refusal fails this before the wait; fia_requests waits the pace and records a new refusal.
     with retry_only_transient("fia season page"), fia_requests():
         page = list_page(url)
+    if walking:
+        # The season page's dropdown, kept: page may be the event's next, and the walk goes by this list.
+        season_events = page.events
+        walk_event = fia_walk.event_to_read(season_events, walk)
+        event = walk_event.name
     if event:
         event_page = find_event(page, event).url
         # The season page already holds its open event's documents: no second request for them.
@@ -100,6 +117,9 @@ def select_new(params=None):
     shown = published_between(page.documents, start, end)
     new = missing(shown, bucket_names(lake_prefix()))
     todo = new[:max_files]
+    if walking and len(new) <= max_files:
+        # This run takes the rest of the event: the next one reads the next event.
+        fia_walk.write(fia_walk.after(walk, season_events, walk_event))
     print(f"season {page.season}, event {event or '(season page)'}: {len(page.documents)} documents shown, "
           f"{len(shown)} published from {start or 'any time'} to {end or 'any time'}, "
           f"{len(shown) - len(new)} of them already in the lake, {len(new)} missing, fetching {len(todo)} this run")
@@ -137,7 +157,8 @@ def fetch_file(doc):
 @dag(
     doc_md=__doc__,
     dag_id="fia_documents_download",
-    schedule=None,
+    schedule=SCHEDULE if os.environ.get("F1DATA_UNATTENDED") else None,
+    catchup=False,
     # No retries anywhere: a failure stops the run (see fetch_file). The fia pool (one slot) keeps
     # this DAG and the regulations one from requesting fia.com at the same time.
     default_args={"retries": 0, "pool": "fia"},

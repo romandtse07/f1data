@@ -30,6 +30,14 @@ When fia.com refuses a request, or answers in a way that may mean it is (anythin
 
 Airflow's GCP hooks name no identity: they use the `google_cloud_default` connection, which finds credentials the standard way (Application Default Credentials), as Google recommends. Locally those are the host's gcloud login, and the connection that `sync-airflow-env.ps1` writes into `.env` carries an `impersonation_chain` extra, so every hook acts as the Airflow service account (tofu output `airflow_sa_email`) and a local run has only its permissions. A stack running on a GCP VM attached to that service account leaves the extra out. There are no key files anywhere.
 
+## The cloud VM
+
+A second stack runs on a GCE VM (`infra/terraform/airflow-vm.tf`), so DAGs can run unattended with the laptop off. It's the same five containers, built from a checkout of `main` that pulls itself every few minutes (a merge is a deploy; DAG and `src/` changes are live at once, image or compose changes restart the stack). Its hooks run as the VM's own service account; its `.env` is written by the startup script (`infra/terraform/airflow-vm/startup.sh`), not `sync-airflow-env.ps1`, and sets `F1DATA_UNATTENDED`, which turns on the schedules only the VM runs (the FIA documents walk). Development and branch tests stay on the local stack; don't run the same DAG on both at once.
+
+- **Reach it:** only through IAP SSH; the network lets nothing else in. For the UI, forward a port and open `http://localhost:8081` (8081, so it doesn't clash with a local stack): `gcloud compute ssh airflow "--zone=<zone>" "--tunnel-through-iap" -- -N -L 8081:localhost:8080`. Without `-- -N -L ...` it's a shell.
+- **On the VM:** `f1data-astro <command>` is `astro dev <command>` for this stack (e.g. `sudo f1data-astro logs -s scheduler`); the startup script's output is in `journalctl -u google-startup-scripts`, the pulls' in `journalctl -u f1data-pull`.
+- **Start and stop it** by hand: `gcloud compute instances start airflow "--zone=<zone>"` (or `stop`; name and zone are the tofu output `airflow_vm`). Tofu never starts or stops it. Pause the DAGs or wait for runs to end before stopping, or the running task is killed. The disk (and with it the Airflow database) is kept while stopped and snapshotted daily.
+
 This command will spin up five Docker containers on your machine, each for a different Airflow component:
 
 - Postgres: Airflow's Metadata Database

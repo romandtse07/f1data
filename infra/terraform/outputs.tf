@@ -31,3 +31,8 @@ output "dbt_sa_email" {
   description = "Service account dbt impersonates"
   value       = google_service_account.dbt_service_acct.email
 }
+
+output "airflow_vm" {
+  description = "The Airflow VM, as gcloud compute instances start/stop take it"
+  value       = { name = google_compute_instance.airflow.name, zone = google_compute_instance.airflow.zone }
+}

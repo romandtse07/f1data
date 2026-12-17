@@ -16,7 +16,7 @@ An extract package (`src/f1data`, one subpackage per source: `openf1`, `jolpica`
 ## Shared resources: ask first
 - **fia.com blocks the whole IP**, browsing included. Never send it a request without asking, not even one page. Every request goes through `f1data/fia/client.py`; the DAG-side guards (pool, refusal Variable) are in `airflow/README.md`.
 - **OpenF1** has one rate limit per IP. No live probes while an extract is running.
-- **Everything is prod**: one GCS bucket, one BigQuery project, one Airflow stack. There's no dev.
+- **Everything is prod**: one GCS bucket, one BigQuery project. There's no dev. Two Airflow stacks write to it: the local one (development, branch tests) and the cloud VM's (unattended runs, `main` only; see `airflow/README.md`). Never run the same DAG on both at once, and start or stop the VM only when the user asks.
 
 ## Coordinating work
 Tracking lives outside the repo in `~/.work/f1data/`; its `README.md` has the format and lease mechanics. When starting or resuming, read `features/`, `leases/` and `git worktree list` first.
@@ -27,7 +27,7 @@ Tracking lives outside the repo in `~/.work/f1data/`; its `README.md` has the fo
 
 ## Worktrees, Airflow and infra
 - Worktrees go in `.claude/worktrees/<name>/`; remove them with `git worktree remove`. They lack gitignored files: point at the main `.venv`, and copy `prod.tfvars` only for tofu.
-- Airflow runs only from the main checkout (`astro dev start` in `airflow/`); one started in a worktree is a separate, empty stack. To test a branch: commit, free the branch from its worktree, take the `airflow` lease, `git switch` the main checkout to it, test, switch back to `main` and release. Changes to `airflow/requirements.txt`, the Dockerfile or the compose override need a restart.
+- Local Airflow runs only from the main checkout (`astro dev start` in `airflow/`); one started in a worktree is a separate, empty stack. The VM follows `main` by itself, so a merge is a deploy there; schedules gated by `F1DATA_UNATTENDED` run only on the VM. To test a branch: commit, free the branch from its worktree, take the `airflow` lease, `git switch` the main checkout to it, test, switch back to `main` and release. Changes to `airflow/requirements.txt`, the Dockerfile or the compose override need a restart.
 - With no dev project, a tofu change is tried by applying it from its branch, with the user's go-ahead, under the `tofu` lease with a rollback written in it. Nobody applies from anywhere else until the branch is merged and `main` applied.
 
 ## Testing
