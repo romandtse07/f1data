@@ -16,7 +16,7 @@ An extract package (`src/f1data`, one subpackage per source: `openf1`, `jolpica`
 ## Shared resources: ask first
 - **fia.com blocks the whole IP**, browsing included. Never send it a request without asking, not even one page. Every request goes through `f1data/fia/client.py`; the DAG-side guards (pool, refusal Variable) are in `airflow/README.md`.
 - **OpenF1** has one rate limit per IP. No live probes while an extract is running.
-- **Everything is prod**: one GCS bucket, one BigQuery project. There's no dev. Two Airflow stacks write to it: the local one (development, branch tests) and the cloud VM's (unattended runs, `main` only; see `airflow/README.md`). Never run the same DAG on both at once, and start or stop the VM only when the user asks.
+- **Everything is prod**: one GCS bucket, one BigQuery project. There's no dev. Two Airflow stacks write to it: the local one (development, branch tests) and the cloud VM's (unattended runs, `main` only; see `airflow/README.md`). Never run the same DAG on both at once, and start or stop the VM only when the user asks. To check on the VM, follow "Checking on the VM" in `airflow/README.md`: read-only, no lease needed.
 
 ## Coordinating work
 Tracking lives outside the repo in `~/.work/f1data/`; its `README.md` has the format and lease mechanics. When starting or resuming, read `features/`, `leases/` and `git worktree list` first.

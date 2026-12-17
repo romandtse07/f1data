@@ -38,6 +38,27 @@ A second stack runs on a GCE VM (`infra/terraform/airflow-vm.tf`), so DAGs can r
 - **On the VM:** `f1data-astro <command>` is `astro dev <command>` for this stack (e.g. `sudo f1data-astro logs -s scheduler`); the startup script's output is in `journalctl -u google-startup-scripts`, the pulls' in `journalctl -u f1data-pull`.
 - **Start and stop it** by hand: `gcloud compute instances start airflow "--zone=<zone>"` (or `stop`; name and zone are the tofu output `airflow_vm`). Tofu never starts or stops it. Pause the DAGs or wait for runs to end before stopping, or the running task is killed. The disk (and with it the Airflow database) is kept while stopped and snapshotted daily.
 
+### The FIA documents walk
+
+On the VM, `fia_documents_download` runs on its own every `SCHEDULE` (see the DAG) and walks the events of the seasons in `include/fia_walk.SEASONS`, one event at a time in the season page's dropdown order, at most `MAX_FILES` documents a run. Its place is the Variable `fia_documents_walk`; delete it to start over. When it has been through every event it starts again, so new documents keep arriving until the VM is stopped. To walk an older season, add its season page URL to `SEASONS` (the season dropdown on fia.com links them) and merge.
+
+### Checking on the VM
+
+Read-only, so it needs no lease and changes nothing; anyone can run it any time. From the repo root (name and zone: tofu output `airflow_vm`):
+
+```powershell
+gcloud compute instances describe airflow "--zone=<zone>" "--format=value(status)"
+gcloud compute ssh airflow "--zone=<zone>" "--tunnel-through-iap" "--command=sudo bash /opt/f1data/infra/terraform/airflow-vm/status.sh"
+```
+
+The first says whether the VM is running (`TERMINATED` means stopped; stop at that, it's on purpose). The second prints, from `infra/terraform/airflow-vm/status.sh`: the commit the VM runs and its last pull, the containers, import errors, `fia_refused_at`, the walk's place, whether the DAG is paused, its latest runs, the FIA documents in the lake by season, and disk use. What to do with what it shows:
+
+- **`fia_refused_at` set:** fia.com refused (often a 429). Every FIA task is already stopped, so nothing else gets sent. Report its value to the user and leave it: don't delete it or rerun anything. Clearing it, waiting, or stopping the VM (a restart gets a new IP) is the user's call.
+- **Failed runs with `fia_refused_at` not set:** some other error. Read the failed task's log in the UI, or on the VM under `/usr/local/airflow/logs/dag_id=fia_documents_download/` in the scheduler container (`sudo docker exec -it $(sudo docker ps -qf name=scheduler) bash`), and report it.
+- **The commit isn't `main`'s latest, or the last pull failed:** `journalctl -u f1data-pull` on the VM says why.
+- **Containers down, or import errors:** report them; restarting the stack (`sudo f1data-astro start`) waits for the user.
+- **Progress:** the season counts going up between two checks, with the walk's event moving along. A season with no event left to download only rises when the FIA publishes something new.
+
 This command will spin up five Docker containers on your machine, each for a different Airflow component:
 
 - Postgres: Airflow's Metadata Database
