@@ -17,7 +17,7 @@ def lake_partition_keys(table: str) -> tuple[str, ...] | None:
 
     Only Parquet files are looked at, so a folder placeholder or stray object can't decide the layout.
     """
-    storage = GCSHook(impersonation_chain=Variable.get("airflow_sa")).get_conn()
+    storage = GCSHook().get_conn()
     blobs = storage.list_blobs(
         Variable.get("raw_bucket"), prefix=f"{table}/", match_glob=f"{table}/year=*/**/*.parquet", max_results=1
     )
@@ -42,7 +42,7 @@ def create_external_table(table: str, *, replace: bool = False) -> bool:
         bucket=Variable.get("raw_bucket"),
         replace=replace,
     )
-    BigQueryHook(impersonation_chain=Variable.get("airflow_sa"), use_legacy_sql=False).insert_job(
+    BigQueryHook(use_legacy_sql=False).insert_job(
         configuration={"query": {"query": sql, "useLegacySql": False}},
         project_id=Variable.get("gcp_project"),
         location=Variable.get("bronze_location"),

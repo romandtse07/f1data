@@ -28,6 +28,8 @@ Every fia.com task in both FIA DAGs waits one shared pace before its request: f1
 
 When fia.com refuses a request, or answers in a way that may mean it is (anything but a 2xx, 404 or 410, or a page or file that isn't what was asked for), the FIA DAGs record it in the Airflow Variable `fia_refused_at` (when, which URL, which status, why). While it's set, every fia.com task in both FIA DAGs fails before it waits or requests, in every run. Nothing clears it on its own: once the block has lifted, delete it by hand (Admin > Variables, or `astro dev run variables delete fia_refused_at`), then run the DAG again.
 
+Airflow's GCP hooks name no identity: they use the `google_cloud_default` connection, which finds credentials the standard way (Application Default Credentials), as Google recommends. Locally those are the host's gcloud login, and the connection that `sync-airflow-env.ps1` writes into `.env` carries an `impersonation_chain` extra, so every hook acts as the Airflow service account (tofu output `airflow_sa_email`) and a local run has only its permissions. A stack running on a GCP VM attached to that service account leaves the extra out. There are no key files anywhere.
+
 This command will spin up five Docker containers on your machine, each for a different Airflow component:
 
 - Postgres: Airflow's Metadata Database

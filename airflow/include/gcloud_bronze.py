@@ -20,7 +20,7 @@ log = logging.getLogger(__name__)
 
 
 def _client() -> bigquery.Client:
-    return BigQueryHook(impersonation_chain=Variable.get("airflow_sa"), use_legacy_sql=False).get_client(
+    return BigQueryHook(use_legacy_sql=False).get_client(
         project_id=Variable.get("gcp_project"), location=Variable.get("bronze_location")
     )
 

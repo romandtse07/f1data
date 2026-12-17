@@ -1,7 +1,8 @@
 """
 Getting lake files into GCS. f1data.lake decides the layout and how files are written;
 this just writes them to a temp dir and uploads.
-Right now I'm just impersonating the account, ended up not using default function
+The hooks use the google_cloud_default connection: who they act as is the environment's to say
+(airflow/README.md), never the code's.
 """
 
 import logging
@@ -30,7 +31,7 @@ def upload(path: Path, root: str, *, mime_type: str | None = None, metadata: dic
     """Upload `path` as its path under `root` (e.g. "openf1/laps/year=2024/part-0.parquet"); return its gs:// URI."""
     bucket = Variable.get("raw_bucket")
     name = path.relative_to(root).as_posix()
-    GCSHook(impersonation_chain=Variable.get("airflow_sa")).upload(
+    GCSHook().upload(
         bucket, name, str(path), mime_type=mime_type, metadata=metadata
     )
     return f"gs://{bucket}/{name}"
@@ -38,7 +39,7 @@ def upload(path: Path, root: str, *, mime_type: str | None = None, metadata: dic
 
 def bucket_names(prefix: str) -> list[str]:
     """Names (no gs:// prefix) of every object under `prefix` in the raw bucket, e.g. "fia/regulations/"."""
-    storage = GCSHook(impersonation_chain=Variable.get("airflow_sa")).get_conn()
+    storage = GCSHook().get_conn()
     return [b.name for b in storage.list_blobs(Variable.get("raw_bucket"), prefix=prefix)]
 
 
@@ -56,7 +57,7 @@ def lake_files_metadata(table: str, *, file_glob: str = FILE_NAME) -> dict[str, 
     file_glob matches the file names: a table whose files are named per source document
     (lake_name's file_name) passes "*.parquet".
     """
-    storage = GCSHook(impersonation_chain=Variable.get("airflow_sa")).get_conn()
+    storage = GCSHook().get_conn()
     blobs = storage.list_blobs(
         Variable.get("raw_bucket"), prefix=f"{table}/", match_glob=f"{table}/year=*/**/{file_glob}"
     )
@@ -66,7 +67,7 @@ def lake_files_metadata(table: str, *, file_glob: str = FILE_NAME) -> dict[str, 
 def download(name: str, path: Path) -> Path:
     """Save the raw bucket's object `name` (no gs:// prefix) at `path`."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    GCSHook(impersonation_chain=Variable.get("airflow_sa")).download(
+    GCSHook().download(
         Variable.get("raw_bucket"), name, filename=str(path)
     )
     return path
@@ -76,7 +77,7 @@ def read_lake_file(name: str, columns: list[str] | None = None) -> pa.Table:
     """A lake file (lake_name path, no gs:// prefix) from the raw bucket, as a table of these columns."""
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / FILE_NAME
-        GCSHook(impersonation_chain=Variable.get("airflow_sa")).download(
+        GCSHook().download(
             Variable.get("raw_bucket"), name, filename=str(path)
         )
         return pq.read_table(path, columns=columns)
