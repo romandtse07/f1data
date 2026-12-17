@@ -12,8 +12,9 @@ $project = Get-TofuOutput project_id
 $bqLocation = Get-TofuOutput bronze_location
 @"
 AIRFLOW_VAR_RAW_BUCKET=$bucket
+# airflow_sa is read only by branches cut before the hooks stopped naming an identity; drop it once none is in flight.
 AIRFLOW_VAR_AIRFLOW_SA=$sa
 AIRFLOW_VAR_GCP_PROJECT=$project
 AIRFLOW_VAR_BRONZE_LOCATION=$bqLocation
-AIRFLOW_CONN_GOOGLE_CLOUD_DEFAULT={"conn_type":"google_cloud_platform","extra":{"project":"$project"}}
+AIRFLOW_CONN_GOOGLE_CLOUD_DEFAULT={"conn_type":"google_cloud_platform","extra":{"project":"$project","impersonation_chain":"$sa"}}
 "@ | Set-Content -Encoding ascii airflow/.env

@@ -9,7 +9,7 @@ An extract package (`src/f1data`, one subpackage per source: `openf1`, `jolpica`
 
 ## Wiring that bites
 - The DAGs import `f1data` from `src/`, mounted into the containers by `airflow/docker-compose.override.yml`, so `src/` changes need no rebuild. A new `f1data` dependency also goes in `airflow/requirements.txt`.
-- GCP credentials are the host's gcloud login (`gcloud auth application-default login`); there are no key files.
+- GCP credentials are the host's gcloud login (`gcloud auth application-default login`); there are no key files. Code never names an identity: the local Airflow connection impersonates the Airflow service account, dbt's profile the dbt one.
 - `airflow/.env` is generated from the tofu outputs by `sync-airflow-env.ps1`; rerun it after an infra change. Tofu needs the gitignored `infra/terraform/prod.tfvars` and access to the state's KMS key: see `infra/README.md`. Never destroy that key.
 - In commands for the user, quote PowerShell args that start with a dash: `"-var-file=prod.tfvars"`.
 
