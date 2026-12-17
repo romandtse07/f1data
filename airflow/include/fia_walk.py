@@ -3,7 +3,8 @@ Where the scheduled FIA documents runs are in their walk through the seasons' ev
 
 A scheduled run of fia_documents_download reads one event's page and downloads what's missing
 from it, up to the run's cap. Once a run has taken the rest of an event's missing documents, the
-walk moves on to the next event in the season page's dropdown (newest first), then to the next
+walk moves on to the next event in the season page's dropdown, in its order (alphabetical on
+2026-12-17), then to the next
 season in SEASONS. After the last one it starts over from the first, so the latest event keeps
 being checked for new documents. The place is kept in the Airflow Variable `fia_documents_walk`;
 delete it to start over.
