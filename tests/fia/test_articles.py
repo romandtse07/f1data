@@ -175,3 +175,59 @@ def test_sectioned_headings_may_space_the_colon():
 def test_classic_cover_month_in_any_case():
     cover = classic.cover("2024 FORMULA ONE SPORTING REGULATIONS\nPUBLISHED ON 25 October 2023\nIssue 2\n")
     assert (cover.issue, cover.issue_date) == (2, date(2023, 10, 25))
+
+
+def test_classic_body_starts_after_the_contents():
+    # A contents line in bold at the margin ends with its page number; the article itself doesn't.
+    assert not classic.starts_body(_bold_line("1) REGULATIONS 3"), None)
+    assert classic.starts_body(_bold_line("1) REGULATIONS"), None)
+
+
+def test_classic_citations_of_another_document_cover_the_whole_list():
+    # "of the Code" belongs to every number before it; a second "Article" starts a new citation.
+    assert classic.cites("Articles 3.2 and 12.1 of the Code") == []
+    assert classic.cites("Article 3.2 and Article 12.1 of the Code") == ["3.2"]
+
+
+def test_line_starts_at_its_first_visible_glyph():
+    from f1data.fia.articles.pdf import _line
+
+    def char(text, x0):
+        return {"text": text, "x0": x0, "x1": x0 + 5, "top": 100.0, "bottom": 110.0, "size": 10.0,
+                "fontname": "ABCDEF+Calibri-Bold", "non_stroking_color": (0,)}
+
+    line = _line([char(" ", 40.0), char(" ", 45.0), char("4", 90.0), char("8", 95.0)], 1, [])
+    assert (line.x0, line.text) == (90.0, "48")
+
+
+def test_classic_cites_whole_articles():
+    assert classic.cites("in accordance with Article 48 the stewards") == ["48"]
+    assert classic.cites("see Article 48.") == ["48"]
+    assert classic.cites("Articles 48, 49.1 and 50") == ["48", "49.1", "50"]
+    assert classic.cites("Article 12 of the Code") == []
+    # After a singular "Article" a bare number is a count, not another article.
+    assert classic.cites("Article 48 and 3 grid places") == ["48"]
+    assert classic.cites("Article 2025 season") == []
+
+
+def test_sectioned_cites_whole_articles_only_after_the_word_article():
+    assert sectioned.cites("see Article B1") == ["B1"]
+    assert sectioned.cites("Articles B1, B2 and B3.1") == ["B1", "B2", "B3.1"]
+    assert sectioned.cites("APPENDIX B1 applies") == []
+
+
+def test_a_later_whole_number_that_counts_something_isnt_cited():
+    assert classic.cites("Articles 3.2 and 100 laps") == ["3.2"]
+    assert classic.cites("Articles 48 and 49 apply") == ["48", "49"]
+    assert sectioned.cites("Article A1 and F1 teams") == ["A1"]
+    assert sectioned.cites("Articles A1 and F1 teams") == ["A1"]
+
+
+def test_an_unreadable_cover_is_a_parse_error():
+    from f1data.fia.articles import ParseError
+    with pytest.raises(ParseError):
+        classic.cover("2024 FORMULA ONE SPORTING REGULATIONS\nIssue 2\n")
+    with pytest.raises(ParseError):
+        classic.cover("2024 FORMULA ONE SPORTING REGULATIONS\nPUBLISHED ON 31 Octember 2023\nIssue 2\n")
+    with pytest.raises(ParseError):
+        sectioned.cover("SECTION B: SPORTING REGULATIONS\nVersion: Issue 1\nDate: 31/02/2026")

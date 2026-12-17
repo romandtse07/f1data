@@ -7,6 +7,10 @@ from typing import Protocol
 from f1data.fia.articles.pdf import Line
 
 
+class ParseError(ValueError):
+    """A PDF in a known layout that the parser can't read: the same every time it's tried."""
+
+
 @dataclass(frozen=True)
 class Cover:
     """A regulation's own account of itself, from its first page."""
@@ -41,6 +45,13 @@ class Layout(Protocol):
 
 
 _TOC_PAGE = re.compile(r"\s\d{1,3}$")
+# A word after a number that makes it a count ("100 laps"); the words a citation is followed by aren't.
+_COUNTED = re.compile(r"\s+(?!(?:of|and|or|to|in|shall|will|must|may|apply|applies|is|are|above|below|respectively)\b)[a-z]")
+
+
+def counts_something(text: str, end: int) -> bool:
+    """Whether the number ending at `end` is followed by a word it counts: "Articles 3.2 and 100 laps"."""
+    return bool(_COUNTED.match(text, end))
 
 
 def ends_with_page_number(text: str) -> bool:
