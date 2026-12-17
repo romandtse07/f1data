@@ -31,9 +31,7 @@ def upload(path: Path, root: str, *, mime_type: str | None = None, metadata: dic
     """Upload `path` as its path under `root` (e.g. "openf1/laps/year=2024/part-0.parquet"); return its gs:// URI."""
     bucket = Variable.get("raw_bucket")
     name = path.relative_to(root).as_posix()
-    GCSHook().upload(
-        bucket, name, str(path), mime_type=mime_type, metadata=metadata
-    )
+    GCSHook().upload(bucket, name, str(path), mime_type=mime_type, metadata=metadata)
     return f"gs://{bucket}/{name}"
 
 
@@ -67,9 +65,7 @@ def lake_files_metadata(table: str, *, file_glob: str = FILE_NAME) -> dict[str, 
 def download(name: str, path: Path) -> Path:
     """Save the raw bucket's object `name` (no gs:// prefix) at `path`."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    GCSHook().download(
-        Variable.get("raw_bucket"), name, filename=str(path)
-    )
+    GCSHook().download(Variable.get("raw_bucket"), name, filename=str(path))
     return path
 
 
@@ -77,7 +73,5 @@ def read_lake_file(name: str, columns: list[str] | None = None) -> pa.Table:
     """A lake file (lake_name path, no gs:// prefix) from the raw bucket, as a table of these columns."""
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / FILE_NAME
-        GCSHook().download(
-            Variable.get("raw_bucket"), name, filename=str(path)
-        )
+        GCSHook().download(Variable.get("raw_bucket"), name, filename=str(path))
         return pq.read_table(path, columns=columns)
