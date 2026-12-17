@@ -16,15 +16,18 @@ Reads the bucket only: **no request to fia.com**, so it's outside the `fia` pool
   power unit documents...) gets an empty file with metadata `layout=unknown`, so it isn't
   downloaded again every run. `reparse`: "unknown" reads those again (after adding a layout),
   "failed" those that failed, "all" every PDF (after a parser change).
-- A PDF in a known layout that fails to parse (no cover date, no provisions found) gets an
-  empty file with metadata `layout=failed` and the error, then fails its task without a retry;
-  the others carry on, what was written is published, and the run ends failed. Later runs skip
-  it until `reparse` "failed" (after fixing the parser). Other errors (a download) fail the task
-  and leave no file, so the next run tries again.
+- A PDF in a known layout that fails to parse (f1data.fia.articles.ParseError: no cover date, no
+  provisions found) gets an empty file with metadata `layout=failed` and the error, then fails its
+  task without a retry; the others carry on, what was written is published, and the run ends
+  failed. Later runs skip it until `reparse` "failed" (after fixing the parser). Other errors (a
+  download, a bug) fail the task and leave no file, so the next run tries again.
+- A reparse never replaces a PDF's provisions with an empty file: if it now fails or reads as
+  unknown, its task fails and the earlier file stays.
 - At most `max_files` a run, newest season first; `years` narrows it. A 100-page PDF takes
   about a minute (pdfminer reading it).
 - `documents` names PDFs to read whatever their state (lake object name or just the file name);
-  it overrides `years`, `reparse` and `max_files`, and a name that isn't in the lake fails the run.
+  it overrides `years`, `reparse` and `max_files`. A name that isn't in the lake, or a file name in
+  more than one season, fails the run.
 
 Runs when fia_regulations_download uploads a PDF (fia_regulations), and by hand. Publishes
 fia_lake_regulation_provisions when it writes files.
@@ -49,6 +52,7 @@ from include.lake_assets import (
 
 from f1data import fia
 from f1data.fia.articles import (
+    ParseError,
     UnknownLayout,
     empty_table,
     lake_name_of,
@@ -100,18 +104,25 @@ def select_pdfs(params=None):
 
 
 def _named(documents: list[str]) -> list[str]:
-    """The lake PDFs `documents` names, each by its object name or file name. Fails on a name not in the lake."""
-    by_name = {}
+    """The lake PDFs `documents` names, each by its object name or file name.
+
+    Fails on a name not in the lake, and on a file name in more than one season.
+    """
+    by_name: dict[str, set[str]] = {}
     for name in bucket_names(lake_prefix()):
         try:
             lake_name_of(name)
         except ValueError:
             continue
-        by_name[name] = by_name[name.rsplit("/", 1)[-1]] = name
+        for key in (name, name.rsplit("/", 1)[-1]):
+            by_name.setdefault(key, set()).add(name)
     missing = [d for d in documents if d not in by_name]
     if missing:
         raise AirflowFailException(f"not regulation PDFs in the lake: {missing}")
-    todo = list(dict.fromkeys(by_name[d] for d in documents))
+    ambiguous = {d: sorted(by_name[d]) for d in documents if len(by_name[d]) > 1}
+    if ambiguous:
+        raise AirflowFailException(f"in more than one season, give the object name: {ambiguous}")
+    todo = list(dict.fromkeys(next(iter(by_name[d])) for d in documents))
     print(f"reading {len(todo)} named PDF(s)")
     return todo
 
@@ -125,10 +136,12 @@ def read_pdf(name):
             rows = parse(path, document=name)
             table, layout = to_table(rows), rows[0]["layout"]
         except UnknownLayout as e:
+            _keep_earlier_provisions(name, e)
             # Written empty, so the PDF counts as done until reparse=unknown.
             print(f"no known layout, writing an empty file: {e}")
             table, layout = empty_table(), UNKNOWN
-        except ValueError as e:
+        except ParseError as e:
+            _keep_earlier_provisions(name, e)
             # The same PDF fails the same way every time: mark it so later runs skip it until
             # reparse=failed, and fail this task once, without a retry.
             write_and_upload(empty_table(), lake_name_of(name), metadata={
@@ -139,6 +152,16 @@ def read_pdf(name):
     return [write_and_upload(table, lake_name_of(name), metadata={
         "document": name, "layout": layout, "provisions": str(table.num_rows),
     })]
+
+
+def _keep_earlier_provisions(name: str, error: Exception) -> None:
+    """Fail without a retry, writing nothing, if the PDF already has provisions: a reparse got worse."""
+    out = lake_name_of(name)
+    earlier = lake_files_metadata(lake_table(fia.SOURCE, fia.PROVISIONS_ENDPOINT), file_glob="*.parquet").get(out)
+    if earlier is not None and earlier.get("layout") not in (UNKNOWN, FAILED):
+        raise AirflowFailException(
+            f"{name}: read as {earlier.get('layout')} before, fails now ({error}); {out} left as it was"
+        ) from error
 
 
 # all_done: publish what did upload even if some PDFs failed.

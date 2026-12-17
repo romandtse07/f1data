@@ -18,7 +18,7 @@ a whole article is cited only after "Article" ("Article B1").
 import re
 from datetime import datetime
 
-from f1data.fia.articles.layout import Cover, Heading, between, ends_with_page_number
+from f1data.fia.articles.layout import Cover, Heading, ParseError, between, counts_something, ends_with_page_number
 from f1data.fia.articles.pdf import Line
 
 NAME = "sectioned"
@@ -40,8 +40,8 @@ _DATE = re.compile(r"^Date: (\d\d/\d\d/\d{4})$", re.MULTILINE)
 _WMSC = re.compile(r"^WMSC approval date: (\d\d/\d\d/\d{4})$", re.MULTILINE)
 _CITATION = re.compile(r"\b([A-F]\d{1,2}(?:\.\d{1,2}){1,2})(?:\(?([a-z])\)?)?(?![\w.]*\d)")
 _REF = r"[A-F]\d{1,2}(?:\.\d{1,2}){0,2}(?:\(?[a-z]\)?)?"
-_ARTICLES = re.compile(rf"\bArticles?\s+({_REF}(?:(?:,\s*|,?\s+(?:and|or|to)\s+){_REF})*)")
-_WHOLE = re.compile(r"\b([A-F]\d{1,2})\b(?!\.\d)")
+_ARTICLES = re.compile(rf"\bArticle(s?)\s+({_REF}(?:(?:,\s*|,?\s+(?:and|or|to)\s+){_REF})*)")
+_WHOLE = re.compile(r"[A-F]\d{1,2}")
 
 
 def matches(first_page: str) -> bool:
@@ -53,7 +53,7 @@ def cover(first_page: str) -> Cover:
     section = max(_SECTION.finditer(first_page), key=lambda m: len(m.group(2)))
     issue_date = _DATE.search(first_page)
     if not issue_date:
-        raise ValueError("no 'Date: dd/mm/yyyy' on page 1")
+        raise ParseError("no 'Date: dd/mm/yyyy' on page 1")
     wmsc = _WMSC.search(first_page)
     return Cover(
         title=f"SECTION {section.group(1)}: {section.group(2).strip()}",
@@ -93,10 +93,21 @@ def heading(line: Line, section: str | None, *, in_appendix: bool) -> Heading | 
 def cites(text: str) -> list[str]:
     found = [(m.start(), m.group(1) + (m.group(2) or "")) for m in _CITATION.finditer(text)]
     # A whole article only after "Article(s)": "Article B1", "Articles B1 and B2"; a bare "B1" may be anything.
+    # Later in a list, only after "Articles" and not before a word: "Article A1 and F1 teams" cites A1.
     for m in _ARTICLES.finditer(text):
-        found += [(m.start(1) + a.start(), a.group(1)) for a in _WHOLE.finditer(m.group(1))]
+        plural = bool(m.group(1))
+        for i, ref in enumerate(re.finditer(_REF, m.group(2))):
+            if not _WHOLE.fullmatch(ref.group(0)):
+                continue
+            end = m.start(2) + ref.end()
+            if i and (not plural or counts_something(text, end)):
+                break
+            found.append((m.start(2) + ref.start(), ref.group(0)))
     return [c for _, c in sorted(found)]
 
 
 def _date(text: str):
-    return datetime.strptime(text, "%d/%m/%Y").date()
+    try:
+        return datetime.strptime(text, "%d/%m/%Y").date()
+    except ValueError as e:
+        raise ParseError(f"cover date {text!r}: {e}") from e

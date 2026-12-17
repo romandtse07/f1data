@@ -214,3 +214,20 @@ def test_sectioned_cites_whole_articles_only_after_the_word_article():
     assert sectioned.cites("see Article B1") == ["B1"]
     assert sectioned.cites("Articles B1, B2 and B3.1") == ["B1", "B2", "B3.1"]
     assert sectioned.cites("APPENDIX B1 applies") == []
+
+
+def test_a_later_whole_number_that_counts_something_isnt_cited():
+    assert classic.cites("Articles 3.2 and 100 laps") == ["3.2"]
+    assert classic.cites("Articles 48 and 49 apply") == ["48", "49"]
+    assert sectioned.cites("Article A1 and F1 teams") == ["A1"]
+    assert sectioned.cites("Articles A1 and F1 teams") == ["A1"]
+
+
+def test_an_unreadable_cover_is_a_parse_error():
+    from f1data.fia.articles import ParseError
+    with pytest.raises(ParseError):
+        classic.cover("2024 FORMULA ONE SPORTING REGULATIONS\nIssue 2\n")
+    with pytest.raises(ParseError):
+        classic.cover("2024 FORMULA ONE SPORTING REGULATIONS\nPUBLISHED ON 31 Octember 2023\nIssue 2\n")
+    with pytest.raises(ParseError):
+        sectioned.cover("SECTION B: SPORTING REGULATIONS\nVersion: Issue 1\nDate: 31/02/2026")

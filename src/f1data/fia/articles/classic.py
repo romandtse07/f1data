@@ -13,7 +13,7 @@ The FIA sometimes numbers two articles alike (2025 issue 5 has two 23.6); both a
 import re
 from datetime import datetime
 
-from f1data.fia.articles.layout import Cover, Heading, between, ends_with_page_number
+from f1data.fia.articles.layout import Cover, Heading, ParseError, between, counts_something, ends_with_page_number
 from f1data.fia.articles.pdf import Line
 
 NAME = "classic"
@@ -50,12 +50,12 @@ def matches(first_page: str) -> bool:
 def cover(first_page: str) -> Cover:
     published = _PUBLISHED.search(first_page)
     if not published:
-        raise ValueError("no 'PUBLISHED ON <date>' on page 1")
+        raise ParseError("no 'PUBLISHED ON <date>' on page 1")
     return Cover(
         title=_TITLE.search(first_page).group(1),
         section=None,
         issue=int(_ISSUE.search(first_page).group(1)),
-        issue_date=datetime.strptime(published.group(1).title(), "%d %B %Y").date(),
+        issue_date=_date(published.group(1)),
         wmsc_approved=None,
         convention=between(first_page, "Convention:", "ART CONTENTS"),
     )
@@ -92,8 +92,16 @@ def cites(text: str) -> list[str]:
             continue
         plural = bool(m.group(1))
         for i, one in enumerate(_ONE.finditer(m.group(2))):
-            # After "Article" a list goes on in sub-articles only: "Article 48 and 3 grid places" cites 48.
-            if i and not plural and "." not in one.group(1):
+            # A whole number later in a list is an article only after "Articles", and not when it
+            # counts something: "Article 48 and 3 grid places", "Articles 3.2 and 100 laps".
+            if i and "." not in one.group(1) and (not plural or counts_something(text, m.start(2) + one.end())):
                 break
             found.append(one.group(1) + (one.group(2) or ""))
     return found
+
+
+def _date(text: str):
+    try:
+        return datetime.strptime(text.title(), "%d %B %Y").date()
+    except ValueError as e:
+        raise ParseError(f"cover date {text!r}: {e}") from e

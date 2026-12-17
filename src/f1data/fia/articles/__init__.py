@@ -31,7 +31,7 @@ import pyarrow as pa
 
 from f1data.fia import PROVISIONS_ENDPOINT, SOURCE
 from f1data.fia.articles import classic, sectioned
-from f1data.fia.articles.layout import Cover, Heading
+from f1data.fia.articles.layout import Cover, Heading, ParseError
 from f1data.fia.articles.pdf import Line, Span, first_page_text, read_lines
 from f1data.lake import lake_name
 
@@ -113,7 +113,8 @@ def layout_of(first_page: str):
 def parse(path: Path | str, *, document: str) -> list[dict]:
     """The provisions of the regulation PDF at `path`, as SCHEMA rows. `document` is its lake object name.
 
-    UnknownLayout if the layout isn't known; ValueError if no provision is found in it.
+    UnknownLayout if the layout isn't known; ParseError if it is but can't be read (no cover date,
+    no provision found); ValueError if `document` doesn't carry the listing's date.
     """
     path = Path(path)
     m = _PUBLISHED.match(document.rsplit("/", 1)[-1])
@@ -128,7 +129,7 @@ def parse(path: Path | str, *, document: str) -> list[dict]:
 
     provisions = _assemble(layout, cov, lines)
     if not provisions:
-        raise ValueError(f"{document}: no provisions found in the {layout.NAME} layout")
+        raise ParseError(f"{document}: no provisions found in the {layout.NAME} layout")
     sha = hashlib.sha256(path.read_bytes()).hexdigest()
     doc = {
         "document": document, "sha256": sha, "published": published, "layout": layout.NAME,
