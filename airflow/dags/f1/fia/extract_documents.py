@@ -44,7 +44,7 @@ browsing included. So:
   already in the lake.
 
 Scheduled runs happen only on the stack that sets the environment variable F1DATA_UNATTENDED
-(the cloud VM; see airflow/README.md), every SCHEDULE. They take no event from their params: each
+(the cloud VM; see airflow/README.md), back to back (SCHEDULE). They take no event from their params: each
 reads the next event of a walk through the seasons in include/fia_walk.SEASONS, and moves on once
 the event has nothing left missing (include/fia_walk.py says how). Manual runs work as above,
 wherever they run, and don't move the walk.
@@ -78,8 +78,9 @@ from f1data.fia.documents import (
 )
 
 MAX_FILES = 5
-# How often the unattended stack runs the walk; MAX_FILES files a run at most.
-SCHEDULE = "*/10 * * * *"
+# The unattended stack starts the next walk run as soon as the last one ends (one at a time), so
+# fia.com sees the request pace and nothing slower; MAX_FILES files a run at most.
+SCHEDULE = "@continuous"
 
 
 @task
