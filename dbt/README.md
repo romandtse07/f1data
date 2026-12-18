@@ -50,3 +50,17 @@ The crossings themselves are computed in Airflow (the multiviewer_track_crossing
 - `segment_times`: seconds through each corner and straight per lap, by each timing method:
   the next pass of the segment's end after its start, by time. A segment entered again within
   a lap keeps its last entry.
+
+Race control (`silver_race_control`), from OpenF1's race control messages, read from their text:
+
+- `steward_messages`: every message about an incident, a penalty or a lap's time, classified
+  (`kind`, `incident_status`, `penalty_type`), with its reason, location and the cars it names.
+- `penalties`: one row per penalty, with how it was served (`served_how`). A time penalty is
+  served at the car's next stop if it makes one, else added to its race time. A stop is
+  paired with a "PENALTY SERVED" message where there is one, else placed at the next stop
+  (`served_inferred`).
+- `race_control_codes` (a seed, `seeds/race_control/`): every code the models above emit, by
+  field, with what it means. The tests check each coded column against it, so a new code goes
+  there first.
+- `affected_laps`: the laps a decision touched: a serving stop's in-lap and out-lap (slower for
+  it), and laps whose time was deleted (still in the laps data, but not counted).

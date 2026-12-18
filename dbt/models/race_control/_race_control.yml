@@ -1,0 +1,127 @@
+models:
+  - name: steward_messages
+    description: >
+      Codes in kind, incident_status and penalty_type are described in the race_control_codes seed.
+      Race control messages about incidents, penalties and lap times, classified from their text
+      (OpenF1 leaves driver_number empty on most): incident updates from noted to no further
+      action, penalties and their serving, deleted and reinstated laps, black-and-white and
+      black-and-orange flags. Corrections are kept, marked is_correction.
+    columns:
+      - name: message_id
+        description: farm_fingerprint of session_key, date and message.
+        data_tests: [unique, not_null]
+      - name: session_key
+        data_tests: [not_null]
+      - name: race_lap_number
+        description: OpenF1's lap_number for the message, the leader's lap; not the car's.
+      - name: kind
+        data_tests:
+          - not_null
+          - in_race_control_codes:
+              arguments:
+                field: kind
+      - name: incident_status
+        description: For an incident; null when the message gives none.
+        data_tests:
+          - in_race_control_codes:
+              arguments:
+                field: incident_status
+      - name: penalty_type
+        description: For a penalty or one served.
+        data_tests:
+          - in_race_control_codes:
+              arguments:
+                field: penalty_type
+      - name: penalty_seconds
+        description: A time penalty's seconds, or a stop-go's when given.
+      - name: reason
+        description: The offence (after " - "), or a lap deletion's cause.
+      - name: location
+        description: "Where: TURN 3, PIT LANE, PIT EXIT; for a lap deletion, where limits were broken."
+      - name: session_part
+        description: Q1-Q3 or SQ1-SQ3 when the message names one.
+      - name: incident_time
+        description: The "(hh:mm:ss)" some messages end with, shared by an incident's messages; local time.
+      - name: driver_lap_number
+        description: A deleted or reinstated lap's number, the car's own, when the message gives it.
+      - name: lap_time_s
+        description: A deleted or reinstated lap's time, when the message gives it.
+      - name: next_lap_deleted_too
+        description: "(NEXT LAP): broken at the lap's end, so the next lap's time goes too."
+      - name: cars
+        description: >
+          The cars named, in order (a penalty's car first): driver_number, name_acronym, and
+          in_session, false for a car the session's drivers lack (support-series races share
+          the feed). Empty for ALL CARS or a team.
+
+  - name: penalties
+    description: >
+      One row per penalty a car in the session was given, with how it was served. A time penalty
+      is served at the car's next stop if it makes one, else added to its race time; a
+      drive-through or stop-go is served in the pit lane. A served penalty costs time on the
+      serving stop's in-lap and out-lap (affected_laps).
+    columns:
+      - name: penalty_id
+        description: The penalty message's steward_messages.message_id.
+        data_tests: [unique, not_null]
+      - name: driver_number
+        data_tests: [not_null]
+      - name: penalty_type
+        data_tests:
+          - in_race_control_codes:
+              arguments:
+                field: penalty_type
+      - name: served_how
+        description: >
+          pit_stop (a time penalty held at a stop), pit_lane (drive-through or stop-go),
+          race_time (added to the result), disqualified (black flag), not_served (reprimand, warning).
+        data_tests:
+          - not_null
+          - in_race_control_codes:
+              arguments:
+                field: served_how
+      - name: served_message_id
+        description: The PENALTY SERVED message paired with it, if any.
+        data_tests: [unique]
+      - name: served_inferred
+        description: >
+          Served in the pits without a PENALTY SERVED message: placed at the car's next stop.
+          2023 has no such messages, so all its pit serves are inferred.
+      - name: in_lap_number
+        description: The serving stop's in-lap; null if served with no stop on record.
+      - name: seconds_held_in_pit
+        description: Seconds held stationary for the penalty (time or stop-go served in the pits).
+      - name: seconds_added_to_result
+        description: A time penalty's seconds when added to race time; null for an unserved drive-through or stop-go.
+
+  - name: affected_laps
+    description: >
+      Laps a decision touched: the in-lap and out-lap of a stop where a penalty was served
+      (effect penalty_served: slower for it), and laps whose time was deleted (effect
+      time_deleted: the time stands in the laps data but didn't count), found by the lap number
+      or, failing that, the time the message gives.
+    data_tests:
+      - unique:
+          column_name: "format('%d/%d/%d/%s/%d', session_key, driver_number, lap_number, effect, message_id)"
+    columns:
+      - name: session_key
+        data_tests: [not_null]
+      - name: driver_number
+        data_tests: [not_null]
+      - name: lap_number
+        data_tests: [not_null]
+      - name: effect
+        data_tests:
+          - in_race_control_codes:
+              arguments:
+                field: effect
+      - name: lap_role
+        description: in_lap or out_lap of a serving stop; lap, or next_lap for a "(NEXT LAP)" deletion.
+        data_tests:
+          - in_race_control_codes:
+              arguments:
+                field: lap_role
+      - name: message_id
+        description: The penalty's penalty_id, or the deletion's steward_messages.message_id.
+      - name: reinstated
+        description: A deleted time a later message reinstated.
