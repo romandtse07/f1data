@@ -20,7 +20,13 @@ from f1data.fia.documents import SEASON_URL, Event
 
 # The season pages the walk covers, in order. To walk an older season too, add its page URL
 # (the season dropdown on fia.com links them; their ids can't be derived from the year).
-SEASONS: tuple[str, ...] = (SEASON_URL,)
+_F1 = "https://www.fia.com/documents/championships/fia-formula-one-world-championship-14/season"
+SEASONS: tuple[str, ...] = (
+    SEASON_URL,
+    f"{_F1}/season-2025-2071",
+    f"{_F1}/season-2024-2043",
+    f"{_F1}/season-2023-2042",
+)
 VARIABLE = "fia_documents_walk"
 
 
