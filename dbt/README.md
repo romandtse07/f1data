@@ -24,6 +24,9 @@ The profile (`profiles.yml`, here) reads:
 - `DBT_SERVICE_ACCOUNT`: tofu output `dbt_sa_email`
 - optionally `BQ_LOCATION` (tofu output `bronze_location`); default in `profiles.yml`
 
+The dataset prefix, `silver`, is fixed in `profiles.yml`: the dbt account can write only to the
+`silver_<domain>` datasets, so there's no scratch prefix to point it at.
+
 Run from this folder:
 
 ```powershell

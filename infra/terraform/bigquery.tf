@@ -44,6 +44,7 @@ resource "google_bigquery_dataset_iam_member" "airflow_bronze_editor" {
 # subject area (silver_<domain>), not per source. dbt routes each model folder to its domain
 # (+schema in dbt/dbt_project.yml); it can't create datasets, so a new domain is added here.
 locals {
+  # race_control is made ahead of its first model (penalties).
   silver_domains = toset(["staging", "track_position", "race_control"])
 }
 
