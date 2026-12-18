@@ -29,3 +29,5 @@ seeds:
 vars:
   # The track_segments METHOD whose crossings and segments the models read.
   centerline_method: curvature-v1
+  # Laps after notification within which a drive-through or stop-go must be served (Sporting Regulations).
+  penalty_serve_laps: 3

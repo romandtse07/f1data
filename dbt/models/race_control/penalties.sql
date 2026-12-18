@@ -48,9 +48,22 @@ imposed as (
   where p.kind = 'penalty'
 ),
 
+-- The lap the car was on when the penalty came.
+lap_at_imposition as (
+  select i.message_id, max(l.lap_number) as car_lap
+  from imposed as i
+  join {{ ref('stg_openf1__laps') }} as l
+    on l.session_key = i.session_key
+    and l.driver_number = i.driver_number
+    and l.date_start <= i.imposed_at
+  group by i.message_id
+),
+
 -- The car's first stop after the penalty: where a time penalty is served if the car stops
 -- again, and the lane a drive-through or stop-go goes down. With a "PENALTY SERVED" message, the
--- stop must come before it (with slack: the message can lead the pit record's time).
+-- stop must come before it (with slack: the message can lead the pit record's time). Without
+-- one, a drive-through or stop-go must be taken within the regulations' limit (var
+-- penalty_serve_laps), so a later stop is an ordinary one and the penalty went on the race time.
 serving_stop as (
   select
     i.message_id,
@@ -58,12 +71,17 @@ serving_stop as (
     pit.lane_duration,
     pit.stop_duration
   from imposed as i
+  left join lap_at_imposition as li using (message_id)
   join {{ ref('stg_openf1__pit') }} as pit
     on pit.session_key = i.session_key
     and pit.driver_number = i.driver_number
     and pit.date > i.imposed_at
     and (i.served_message_at is null or pit.date <= timestamp_add(i.served_message_at, interval 2 minute))
   where i.penalty_type in ('time', 'drive_through', 'stop_go')
+    and not (
+      i.penalty_type in ('drive_through', 'stop_go') and i.served_message_at is null
+      and pit.lap_number > li.car_lap + {{ var('penalty_serve_laps') }}
+    )
   qualify row_number() over (partition by i.message_id order by pit.date) = 1
 ),
 

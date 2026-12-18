@@ -35,15 +35,17 @@ deletions as (
   where kind in ('lap_deleted', 'lap_time_deleted') and cars[safe_offset(0)].in_session
 ),
 
--- The message gives the lap ("LAP 2") or only its time ("TIME 1:30.123"): find it by time.
+-- The message gives the lap ("LAP 2") or only its time ("TIME 1:30.123"): find it by time,
+-- the last such lap begun before the message, should the car have set the time twice.
 deleted_laps as (
   select
     d.*,
     coalesce(
       d.driver_lap_number,
-      (select min(l.lap_number) from {{ ref('stg_openf1__laps') }} as l
+      (select max(l.lap_number) from {{ ref('stg_openf1__laps') }} as l
         where l.session_key = d.session_key and l.driver_number = d.driver_number
-          and abs(l.lap_duration - d.lap_time_s) < 0.0015)
+          and abs(l.lap_duration - d.lap_time_s) < 0.0015
+          and (l.date_start is null or l.date_start < d.date))
     ) as lap_number
   from deletions as d
 ),
