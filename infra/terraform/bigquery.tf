@@ -62,17 +62,3 @@ resource "google_bigquery_dataset" "silver_domain" {
 
   depends_on = [google_project_service.apis]
 }
-
-# Retired by silver_domain: removed once its tables are rebuilt in the domains and dropped.
-resource "google_bigquery_dataset" "silver" {
-  dataset_id  = "silver"
-  description = "Models and functions built by the dbt project in dbt/ from the bronze datasets"
-  location    = local.bq_location # with bronze: a query can't span locations
-
-  labels = {
-    managed_by = "dbt"
-    layer      = "silver"
-  }
-
-  depends_on = [google_project_service.apis]
-}

@@ -37,13 +37,6 @@ resource "google_bigquery_dataset_iam_member" "dbt_silver_domain_editor" {
   member     = "serviceAccount:${google_service_account.dbt_service_acct.email}"
 }
 
-# Retired with the silver dataset
-resource "google_bigquery_dataset_iam_member" "dbt_silver_editor" {
-  dataset_id = google_bigquery_dataset.silver.dataset_id
-  role       = "roles/bigquery.dataEditor"
-  member     = "serviceAccount:${google_service_account.dbt_service_acct.email}"
-}
-
 # dbt runs by impersonation from the gcloud login; no key file
 resource "google_service_account_iam_member" "dbt_impersonation" {
   service_account_id = google_service_account.dbt_service_acct.name
