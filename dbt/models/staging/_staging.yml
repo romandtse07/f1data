@@ -11,3 +11,31 @@ models:
         data_tests: [not_null]
       - name: lap_number
         data_tests: [not_null]
+
+  - name: stg_openf1__race_control
+    description: OpenF1 race control messages, payload parsed; exact repeats kept once.
+    columns:
+      - name: session_key
+        data_tests: [not_null]
+      - name: message
+        data_tests: [not_null]
+
+  - name: stg_openf1__pit
+    description: OpenF1 pit stops. In a race, lap_number is the in-lap; stop_duration only from 2024.
+    columns:
+      - name: session_key
+        data_tests: [not_null]
+      - name: driver_number
+        data_tests: [not_null]
+
+  - name: stg_openf1__sessions
+    description: OpenF1 sessions, payload parsed.
+    columns:
+      - name: session_key
+        data_tests: [unique, not_null]
+
+  - name: stg_openf1__drivers
+    description: OpenF1 drivers per session, payload parsed.
+    data_tests:
+      - unique:
+          column_name: "format('%d/%d', session_key, driver_number)"
