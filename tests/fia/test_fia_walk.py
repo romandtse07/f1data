@@ -53,7 +53,11 @@ def test_after_goes_event_by_event_then_season_by_season_then_round(walk):
     assert walk.after(walk.Position(S26, "Las Vegas"), EVENTS, EVENTS[2], (S26,)) == walk.Position(S26, None)
 
 
-def test_walk_covers_the_current_season(walk):
-    from f1data.fia.documents import SEASON_URL
+def test_walk_covers_the_current_season_then_older_ones_newest_first(walk):
+    from f1data.fia.documents import SEASON_URL, page_of
 
     assert walk.SEASONS[0] == SEASON_URL
+    seasons = [page_of(url) for url in walk.SEASONS]
+    assert all(event is None for _, event in seasons)
+    years = [year for year, _ in seasons]
+    assert years == sorted(years, reverse=True) and len(set(years)) == len(years)
