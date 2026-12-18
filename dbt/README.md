@@ -1,6 +1,10 @@
 # dbt
 
-Silver models over the bronze datasets, built into the `silver` dataset (`infra/terraform/bigquery.tf`).
+Silver models over the bronze datasets, built into one dataset per subject area,
+`silver_<domain>`: each model folder names its domain with `+schema` in `dbt_project.yml`, and
+`macros/generate_schema_name.sql` routes it there. The datasets come from tofu (`silver_domains`
+in `infra/terraform/bigquery.tf`): dbt can't create datasets, so a new domain is added there
+first, then applied. A model folder without a domain fails to build.
 
 ## Setup
 
@@ -13,12 +17,15 @@ dbt has its own venv, so its dependencies stay out of `.venv`. From the repo roo
 
 dbt runs as its own service account, impersonated from the host's gcloud login
 (`gcloud auth application-default login`); no key file. The account reads the bronze datasets
-and the lake files under them, and writes only to silver (`infra/terraform/dbt-iam.tf`).
+and the lake files under them, and writes only to the silver datasets (`infra/terraform/dbt-iam.tf`).
 The profile (`profiles.yml`, here) reads:
 
 - `GCP_PROJECT`: tofu output `project_id`
 - `DBT_SERVICE_ACCOUNT`: tofu output `dbt_sa_email`
-- optionally `DBT_DATASET` and `BQ_LOCATION` (tofu outputs `silver_dataset`, `bronze_location`); defaults in `profiles.yml`
+- optionally `BQ_LOCATION` (tofu output `bronze_location`); default in `profiles.yml`
+
+The dataset prefix, `silver`, is fixed in `profiles.yml`: the dbt account can write only to the
+`silver_<domain>` datasets, so there's no scratch prefix to point it at.
 
 Run from this folder:
 

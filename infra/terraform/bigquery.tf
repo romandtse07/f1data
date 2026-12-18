@@ -40,15 +40,25 @@ resource "google_bigquery_dataset_iam_member" "airflow_bronze_editor" {
   member     = "serviceAccount:${google_service_account.airflow_service_acct.email}"
 }
 
-# Silver: the dbt project's models and UDFs (dbt/), built from the bronze datasets.
-resource "google_bigquery_dataset" "silver" {
-  dataset_id  = "silver"
-  description = "Models and functions built by the dbt project in dbt/ from the bronze datasets"
+# Silver: the dbt project's models (dbt/), built from the bronze datasets, one dataset per
+# subject area (silver_<domain>), not per source. dbt routes each model folder to its domain
+# (+schema in dbt/dbt_project.yml); it can't create datasets, so a new domain is added here.
+locals {
+  # race_control is made ahead of its first model (penalties).
+  silver_domains = toset(["staging", "track_position", "race_control"])
+}
+
+resource "google_bigquery_dataset" "silver_domain" {
+  for_each = local.silver_domains
+
+  dataset_id  = "silver_${each.key}"
+  description = "${each.key} models built by the dbt project in dbt/ from the bronze datasets"
   location    = local.bq_location # with bronze: a query can't span locations
 
   labels = {
     managed_by = "dbt"
     layer      = "silver"
+    domain     = each.key
   }
 
   depends_on = [google_project_service.apis]
