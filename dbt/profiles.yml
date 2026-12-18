@@ -8,7 +8,8 @@ f1data:
       method: oauth
       impersonate_service_account: "{{ env_var('DBT_SERVICE_ACCOUNT') }}"
       project: "{{ env_var('GCP_PROJECT') }}"
-      dataset: "{{ env_var('DBT_DATASET', 'silver') }}"
+      # Prefix of the domain datasets each model folder builds into (silver_<domain>).
+      dataset: silver
       # The bronze datasets' location (tofu output bronze_location): a query can't span locations.
       location: "{{ env_var('BQ_LOCATION', 'us-central1') }}"
       threads: 4

@@ -27,6 +27,11 @@ output "silver_dataset" {
   value       = google_bigquery_dataset.silver.dataset_id
 }
 
+output "silver_datasets" {
+  description = "BigQuery datasets the dbt project builds into, by domain"
+  value       = { for domain, ds in google_bigquery_dataset.silver_domain : domain => ds.dataset_id }
+}
+
 output "dbt_sa_email" {
   description = "Service account dbt impersonates"
   value       = google_service_account.dbt_service_acct.email
