@@ -26,6 +26,7 @@ SEASONS: tuple[str, ...] = (
     f"{_F1}/season-2025-2071",
     f"{_F1}/season-2024-2043",
     f"{_F1}/season-2023-2042",
+    f"{_F1}/season-2022-2005",
 )
 VARIABLE = "fia_documents_walk"
 
