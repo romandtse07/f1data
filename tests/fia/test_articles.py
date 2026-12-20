@@ -9,8 +9,10 @@ from f1data.fia.articles import (
     UnknownLayout,
     classic,
     empty_table,
+    financial,
     lake_name_of,
     layout_of,
+    numbered,
     parse,
     sectioned,
     to_table,
@@ -21,6 +23,8 @@ FIXTURES = Path(__file__).parent / "fixtures"
 # Excerpts of the regulations as published: a few pages each, page numbers are the excerpt's.
 CLASSIC = FIXTURES / "regulations-2025-sporting-iss05-excerpt.pdf"
 SECTIONED = FIXTURES / "regulations-2026-section-b-iss09-excerpt.pdf"
+NUMBERED = FIXTURES / "regulations-2023-technical-iss06-excerpt.pdf"
+FINANCIAL = FIXTURES / "regulations-2024-financial-iss20-excerpt.pdf"
 
 
 @pytest.fixture(scope="module")
@@ -31,6 +35,16 @@ def classic_rows():
 @pytest.fixture(scope="module")
 def sectioned_rows():
     return parse(SECTIONED, document="fia/regulations/year=2026/2026-10-19_fia_2026_section_b_-_iss_09.pdf")
+
+
+@pytest.fixture(scope="module")
+def numbered_rows():
+    return parse(NUMBERED, document="fia/regulations/year=2023/2023-04-25_fia_2023_technical_-_issue_6.pdf")
+
+
+@pytest.fixture(scope="module")
+def financial_rows():
+    return parse(FINANCIAL, document="fia/regulations/year=2024/2024-04-30_fia_financial_-_issue_20.pdf")
 
 
 def by_id(rows, provision, occurrence=1):
@@ -321,3 +335,84 @@ def test_sectioned_minor_version_is_refused():
     first_page = "SECTION F: OPERATIONAL REGULATIONS\nVersion: Version 1.1\nStatus: Released\nDate: 11/12/2024"
     with pytest.raises(ParseError):
         sectioned.cover(first_page)
+
+
+def test_numbered_cover(numbered_rows):
+    r = numbered_rows[0]
+    assert (r["layout"], r["title"], r["section"], r["issue"]) == ("numbered", "2023 FORMULA 1 TECHNICAL REGULATIONS", None, 6)
+    assert r["issue_date"] == date(2023, 4, 25)
+
+
+def test_numbered_levels_and_titles(numbered_rows):
+    first = [(r["provision"], r["level"], r["parent"], r["heading"]) for r in numbered_rows[:3]]
+    assert first == [("1", 1, None, "GENERAL PRINCIPLES"), ("1.1", 2, "1", "Formula One World Championship"), ("1.1.1", 3, "1.1", None)]
+
+
+def test_numbered_number_may_be_indented(numbered_rows):
+    # 12.5.2 is printed well right of 12.5.1.
+    assert [r["provision"] for r in numbered_rows if r["parent"] == "12.5"] == ["12.5.1", "12.5.2", "12.5.3", "12.5.4"]
+    assert by_id(numbered_rows, "12.5.2")["text"].startswith("Helmet Position")
+
+
+def test_numbered_appendix_title_goes_on_in_the_next_line(numbered_rows):
+    a = by_id(numbered_rows, "Appendix 4")
+    assert (a["part"], a["heading"]) == ("appendix", "2022-2025 POWER UNIT, FUEL AND ENGINE OIL HOMOLOGATION")
+
+
+def _numbered_line(*runs, x0=70.9):
+    """A line of (text, size, bold) runs."""
+    from f1data.fia.articles.pdf import Line, Span
+    return Line(1, 70.0, x0, [Span(t, 1, 70.0, x0, "Calibri", size, bold, "#000000", False) for t, size, bold in runs])
+
+
+def test_numbered_number_with_a_space_in_it():
+    # 2026 Power Unit Technical issue 1.
+    line = _numbered_line(("15.1. 8", 9.0, False), (" Composite Materials", 11.0, False))
+    assert _read(numbered, None, line) == ("15.1.8", None, False, " Composite Materials")
+
+
+def test_numbered_title_in_two_sizes():
+    # 2024 Technical issue 8.
+    line = _numbered_line(("5.17 Materi", 11.0, True), ("als and construction", 12.0, True))
+    assert _read(numbered, None, line) == ("5.17", "Materials and construction", False, "")
+
+
+def test_numbered_reference_at_the_start_of_an_indented_line_is_text():
+    line = _numbered_line(("12.5.2 must be met by the", 11.0, False), x0=104.9)
+    assert numbered.heading(line, None, in_appendix=False) is None
+
+
+def test_numbered_number_in_a_table_is_text():
+    # 2026 Technical issue 8, the apertures of 3.16.
+    for runs in ([("3.16.10", 9.0, False)], [("3.16.12", 9.0, False), (" i. Must lie inboard", 9.0, False)]):
+        assert numbered.heading(_numbered_line(*runs, x0=128.0), None, in_appendix=False) is None
+
+
+def test_financial_cover(financial_rows):
+    r = financial_rows[0]
+    assert (r["layout"], r["title"], r["section"], r["issue"]) == ("financial", "FORMULA 1 FINANCIAL REGULATIONS", None, 20)
+    assert r["issue_date"] == date(2024, 4, 30)
+
+
+def test_financial_caption_is_the_next_provisions_heading(financial_rows):
+    headings = [(r["provision"], r["level"], r["heading"]) for r in financial_rows[:4]]
+    assert headings == [("1", 1, "GENERAL PRINCIPLES"), ("1.1", 2, "Scope"), ("1.2", 2, "Objectives"), ("1.3", 2, None)]
+    assert "Objectives" not in by_id(financial_rows, "1.1")["text"].splitlines()
+
+
+def test_financial_appendix_takes_its_title_from_the_next_line(financial_rows):
+    a = by_id(financial_rows, "Appendix 3")
+    assert (a["part"], a["heading"]) == ("appendix", "CAPITAL EXPENDITURE LIMIT")
+
+
+def test_numbered_and_financial_footers_are_left_out(numbered_rows, financial_rows):
+    text = "\n".join(r["text"] or "" for r in numbered_rows + financial_rows)
+    assert "Internationale de l" not in text
+    assert "2023 Formula 1 Technical Regulations" not in text
+    assert "Formula 1 Financial Regulations 2" not in text
+
+
+def test_cover_dates_with_typos():
+    from f1data.fia.articles.layout import published_on
+    assert published_on("PUBLISHED ON 16 August2022") == date(2022, 8, 16)
+    assert published_on("PUBLISHED ON 22 FEBRARY 2023") == date(2023, 2, 22)

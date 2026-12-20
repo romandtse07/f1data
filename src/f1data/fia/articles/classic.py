@@ -29,6 +29,7 @@ PALETTE = {
     "#ff00ff": "changed",
     "#c00000": "later_change",
 }
+TITLE_SIZE = None
 # Numbers in the margin start left of this; body text is indented past it.
 _MARGIN = 80.0
 
@@ -89,6 +90,10 @@ def heading(line: Line, section: str | None, *, in_appendix: bool) -> Heading | 
     if _SUB.match(line.first_word):
         return Heading(line.first_word, 2, "body", None, len(line.first_word))
     return None
+
+
+def captions_next(line: Line) -> bool:
+    return False
 
 
 def cites(text: str) -> list[str]:

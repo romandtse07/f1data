@@ -34,6 +34,7 @@ PALETTE = {
     "#00b050": "comment",
     "#a6a6a6": "text",
 }
+TITLE_SIZE = None
 _MARGIN = 50.0
 
 _SECTION = re.compile(r"^SECTION ([A-F]) ?: (.+)$", re.MULTILINE)
@@ -99,6 +100,10 @@ def heading(line: Line, section: str | None, *, in_appendix: bool) -> Heading | 
     if re.fullmatch(rf"{section}\d{{1,2}}\.\d{{1,2}}\.\d{{1,2}}", line.first_word):
         return Heading(line.first_word, 3, "body", None, len(line.first_word))
     return None
+
+
+def captions_next(line: Line) -> bool:
+    return False
 
 
 def cites(text: str) -> list[str]:

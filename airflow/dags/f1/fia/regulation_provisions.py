@@ -12,10 +12,9 @@ bronze_fia.regulation_provisions reads them in place; f1_bigquery_external_table
 Reads the bucket only: **no request to fia.com**, so it's outside the `fia` pool and its pace.
 
 - A PDF is done when its Parquet file exists, so a new issue never rewrites another's file.
-- A PDF in no known layout (f1data.fia.articles.LAYOUTS: technical and financial sections, older
-  power unit documents...) gets an empty file with metadata `layout=unknown`, so it isn't
-  downloaded again every run. `reparse`: "unknown" reads those again (after adding a layout),
-  "failed" those that failed, "all" every PDF (after a parser change).
+- A PDF in no known layout (see f1data.fia.articles.LAYOUTS) gets an empty file with metadata
+  `layout=unknown`, so it isn't downloaded again every run. `reparse`: "unknown" reads those again
+  (after adding a layout), "failed" those that failed, "all" every PDF (after a parser change).
 - A PDF in a known layout that fails to parse (f1data.fia.articles.ParseError: no cover date, no
   provisions found) gets an empty file with metadata `layout=failed` and the error, then fails its
   task without a retry; the others carry on, what was written is published, and the run ends
