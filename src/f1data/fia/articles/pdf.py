@@ -6,15 +6,21 @@ references and non-binding comments. Strike-through is drawn as a horizontal lin
 the glyphs' middles, not as a font property, so it's matched from the page's lines and thin
 rectangles; table borders sit between rows and don't match.
 """
-from dataclasses import dataclass, field
+import re
+from dataclasses import dataclass, field, replace
+from itertools import groupby
 from pathlib import Path
 
 import pdfplumber
 
 # A gap wider than this share of the font size between two glyphs is a space.
 _SPACE_GAP = 0.15
+# The footer is looked for below this share of the page's height.
+_FOOT = 0.9
 # A strike line crosses a glyph within this band of its height, measured from the top.
 _STRIKE_BAND = (0.3, 0.8)
+# A provision number cut short at a dot, its last digits after a space.
+_SPLIT_NUMBER = re.compile(r"[A-F]?\d{1,3}\.(?:\d{1,3}\.)?(?= \d)")
 _LIGATURES = str.maketrans({"ﬀ": "ff", "ﬁ": "fi", "ﬂ": "fl", "ﬃ": "ffi", "ﬄ": "ffl", "\xa0": " "})
 
 
@@ -46,6 +52,34 @@ class Line:
     def first_word(self) -> str:
         return self.text.split(" ", 1)[0] if self.text else ""
 
+    def in_force(self) -> tuple["Line", list[int]]:
+        """This line without its struck-through text, starting where the whole line does.
+
+        Also, for each character of its text, how many characters of the whole line's text reach it.
+        """
+        kept: list[tuple[str, int, Span]] = []
+        at = -len("".join(s.text for s in self.spans)) + len("".join(s.text for s in self.spans).lstrip())
+        for span in self.spans:
+            for c in span.text:
+                at += 1
+                if span.struck:
+                    # A struck word leaves its space, so its neighbours don't join: "44.1 [50] 40 minutes".
+                    if not c.isspace() or not kept or kept[-1][0].isspace():
+                        continue
+                elif c.isspace():
+                    if not kept or kept[-1][0].isspace():
+                        continue
+                kept.append((c, at, span))
+        # A digit may be replaced after a space: "C5.13.[8] 7" is C5.13.7.
+        text = "".join(c for c, _, _ in kept)
+        gap = _SPLIT_NUMBER.match(text)
+        # Only where a struck digit was: "1. 5 cars" stays as it is.
+        if gap and kept[gap.end()][1] - kept[gap.end() - 1][1] > 1:
+            del kept[gap.end()]
+        spans = [replace(span, text="".join(c for c, _, _ in run), struck=False)
+                 for span, run in ((k, list(g)) for k, g in groupby(kept, key=lambda k: k[2]))]
+        return Line(self.page, self.top, self.x0, spans), [at for _, at, _ in kept]
+
     def starts_bold(self) -> bool:
         first = next((s for s in self.spans if s.text.strip()), None)
         return first is not None and first.bold
@@ -58,10 +92,11 @@ def first_page_text(path: Path | str) -> str:
         return (pdf.pages[0].dedupe_chars().extract_text() or "").translate(_LIGATURES)
 
 
-def read_lines(path: Path | str, *, top: float, bottom: float) -> list[Line]:
+def read_lines(path: Path | str, *, top: float, bottom: float, footer: re.Pattern) -> list[Line]:
     """Every styled line between `top` and `bottom` points from the page's top, in reading order.
 
     Lines outside the band (running headers and footers) and white text (page decoration) are left out.
+    So are lines at the foot of the page that `footer` matches: it can sit as high as the body reaches.
     """
     lines: list[Line] = []
     with pdfplumber.open(path) as pdf:
@@ -71,8 +106,9 @@ def read_lines(path: Path | str, *, top: float, bottom: float) -> list[Line]:
                 if raw["top"] < top or raw["top"] > bottom:
                     continue
                 line = _line(raw["chars"], page.page_number, strikes)
-                if line is not None and line.text:
-                    lines.append(line)
+                if line is None or not line.text or (raw["top"] > _FOOT * page.height and footer.search(line.text)):
+                    continue
+                lines.append(line)
             page.flush_cache()
     return lines
 

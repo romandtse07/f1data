@@ -231,3 +231,93 @@ def test_an_unreadable_cover_is_a_parse_error():
         classic.cover("2024 FORMULA ONE SPORTING REGULATIONS\nPUBLISHED ON 31 Octember 2023\nIssue 2\n")
     with pytest.raises(ParseError):
         sectioned.cover("SECTION B: SPORTING REGULATIONS\nVersion: Issue 1\nDate: 31/02/2026")
+
+
+def _styled(*runs, x0=42.6):
+    """A bold line of (text, struck) runs."""
+    from f1data.fia.articles.pdf import Line, Span
+    return Line(1, 70.0, x0, [Span(t, 1, 70.0, x0, "Calibri-Bold", 11.0, True, "#ff00ff", struck) for t, struck in runs])
+
+
+def _read(layout, section, line):
+    """(provision, title, deleted, the rest of the line) of the heading `line` starts."""
+    from f1data.fia.articles import _heading
+    h, deleted = _heading(layout, line, section, False)
+    return h.provision, h.title, deleted, line.text[h.consumed:]
+
+
+def test_a_renumbered_heading_takes_the_number_in_force():
+    # 2024 Sporting issue 3, 2026 Section C issue 14, 2027 Section A issue 1 and Section C issue 5.
+    assert _read(classic, None, _styled(("5.", False), ("5", True), ("4 Text", False))) == ("5.4", None, False, " Text")
+    assert _read(sectioned, "C", _styled(("C18.5.", False), ("7", True), ("6 Text", False)))[0] == "C18.5.6"
+    assert _read(sectioned, "C", _styled(("C5.13.", False), ("8", True), (" 7 Text", False))) == ("C5.13.7", None, False, " Text")
+    line = _styled(("APPENDIX A", False), ("7", True), ("6: SUPPLY", False))
+    assert _read(sectioned, "A", line) == ("Appendix A6", "SUPPLY", False, "")
+
+
+def test_struck_text_after_a_number_stays_out_of_it():
+    # 2024 Sporting issue 3, 44.1: "50" struck, "40" in its place.
+    line = _styled(("44.1", False), (" 50", True), ("40 minutes", False))
+    assert _read(classic, None, line) == ("44.1", None, False, " 5040 minutes")
+    line = _styled(("C5.4.12", False), (" All of this is struck", True))
+    assert _read(sectioned, "C", line) == ("C5.4.12", None, False, " All of this is struck")
+
+
+def test_a_title_leaves_out_its_struck_words():
+    line = _styled(("B1.10", False), (" On-Track", True), (" Incidents & Penalties", False), (" Sanctions", True))
+    assert _read(sectioned, "B", line) == ("B1.10", "Incidents & Penalties", False, "")
+
+
+def test_a_heading_struck_whole_is_deleted():
+    assert _read(sectioned, "B", _styled(("B1.4 Insurance", True))) == ("B1.4", "Insurance", True, "")
+
+
+def test_sectioned_body_starts_at_an_article():
+    # Section A's contents has a line that wraps before its page number.
+    assert not sectioned.starts_body(_bold_line("APPENDIX A4: ENTRY FORM FOR THE CHAMPIONSHIP AND"), "A")
+    assert sectioned.starts_body(_bold_line("ARTICLE A1: GENERAL PRINCIPLES"), "A")
+
+
+def test_covers_write_the_issue_in_several_ways():
+    title = "2022 FORMULA ONE SPORTING REGULATIONS\n"
+    for first_page in (title + "PUBLISHED ON 15 MARCH 2022\nISSUE 5", title + "PUBLISHED ON 15 MARCH 2022 \u2013 ISSUE 5"):
+        assert layout_of(first_page) is classic
+        assert (classic.cover(first_page).issue, classic.cover(first_page).issue_date) == (5, date(2022, 3, 15))
+    first_page = "SECTION F: OPERATIONAL REGULATIONS\nVersion: Version 1.0\nStatus: Released\nDate: 11/12/2024"
+    assert layout_of(first_page) is sectioned
+    assert sectioned.cover(first_page).issue == 1
+
+
+def test_classic_footer_is_told_by_its_text():
+    # 2023 Sporting issue 8: the body reaches 793 points down, and the footer is at 791 on some pages.
+    for text in ("2023 Formula 1 Sporting Regulations 25/108 06 December 2023", "\u00a92023 F\u00e9d\u00e9ration Internationale de l\u2019Automobile Issue 8"):
+        assert classic.FOOTER.search(text)
+    assert not classic.FOOTER.search("26) GENERAL SAFETY")
+    assert not classic.FOOTER.search("addition to or instead of any other penalties available to them under the Code.")
+
+
+def test_sectioned_footer_is_told_by_its_text():
+    for text in ("2026 Formula 1 Regulations : Operational Regulations 31 July 2025",
+                 "2026 Formula 1 Regulations - Section F [Operational] 01 October 2026",
+                 "2026 Formula 1: Operational Regulations 27 February 2026",
+                 "2026 Form ula 1 Regulations: Financial Regulations"):
+        assert sectioned.FOOTER.search(text)
+    assert not sectioned.FOOTER.search("2026 Formula 1 Regulations shall apply")
+
+
+def test_a_sentence_naming_the_fia_isnt_a_footer():
+    assert not classic.FOOTER.search("\u201cFIA\u201d means the F\u00e9d\u00e9ration Internationale de l\u2019Automobile.")
+    assert classic.FOOTER.search("2 F\u00e9d\u00e9ration Internationale de l\u2019Automobile Issue 3")
+    assert classic.FOOTER.search("2023 Formula 1 Technical Regulations 25/108 06 December 2023")
+
+
+def test_a_number_split_by_a_space_joins_only_where_a_digit_was_struck():
+    line = _styled(("1. 5 cars", False), (" may", True), (" start", False))
+    assert line.in_force()[0].text == "1. 5 cars start"
+
+
+def test_sectioned_minor_version_is_refused():
+    from f1data.fia.articles.layout import ParseError
+    first_page = "SECTION F: OPERATIONAL REGULATIONS\nVersion: Version 1.1\nStatus: Released\nDate: 11/12/2024"
+    with pytest.raises(ParseError):
+        sectioned.cover(first_page)
