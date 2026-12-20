@@ -37,8 +37,8 @@ PALETTE = {
 _MARGIN = 50.0
 
 _SECTION = re.compile(r"^SECTION ([A-F]) ?: (.+)$", re.MULTILINE)
-# Section F's first issue is "Version: Version 1.0".
-_ISSUE = re.compile(r"^Version: (?:Issue|Version) (\d{1,3})(?:\.\d)?$", re.MULTILINE)
+# Section F's first issue is "Version: Version 1.0", issue 1; a "1.1" would need a number of its own.
+_ISSUE = re.compile(r"^Version: (?:Issue|Version) (\d{1,3})(?:\.(\d))?$", re.MULTILINE)
 _DATE = re.compile(r"^Date: (\d\d/\d\d/\d{4})$", re.MULTILINE)
 _WMSC = re.compile(r"^WMSC approval date: (\d\d/\d\d/\d{4})$", re.MULTILINE)
 _CITATION = re.compile(r"\b([A-F]\d{1,2}(?:\.\d{1,2}){1,2})(?:\(?([a-z])\)?)?(?![\w.]*\d)")
@@ -51,6 +51,13 @@ def matches(first_page: str) -> bool:
     return bool(_SECTION.search(first_page) and _ISSUE.search(first_page))
 
 
+def _issue(first_page: str) -> int:
+    m = _ISSUE.search(first_page)
+    if m.group(2) not in (None, "0"):
+        raise ParseError(f"version {m.group(1)}.{m.group(2)}: no issue number for a minor version")
+    return int(m.group(1))
+
+
 def cover(first_page: str) -> Cover:
     # Some covers name the section twice ("SECTION B : SPORTING", "SECTION B: SPORTING REGULATIONS"): the fuller one.
     section = max(_SECTION.finditer(first_page), key=lambda m: len(m.group(2)))
@@ -61,7 +68,7 @@ def cover(first_page: str) -> Cover:
     return Cover(
         title=f"SECTION {section.group(1)}: {section.group(2).strip()}",
         section=section.group(1),
-        issue=int(_ISSUE.search(first_page).group(1)),
+        issue=_issue(first_page),
         issue_date=_date(issue_date.group(1)),
         wmsc_approved=_date(wmsc.group(1)) if wmsc else None,
         convention=between(first_page, "CONVENTION:", "CONTENTS:"),

@@ -303,3 +303,21 @@ def test_sectioned_footer_is_told_by_its_text():
                  "2026 Form ula 1 Regulations: Financial Regulations"):
         assert sectioned.FOOTER.search(text)
     assert not sectioned.FOOTER.search("2026 Formula 1 Regulations shall apply")
+
+
+def test_a_sentence_naming_the_fia_isnt_a_footer():
+    assert not classic.FOOTER.search("\u201cFIA\u201d means the F\u00e9d\u00e9ration Internationale de l\u2019Automobile.")
+    assert classic.FOOTER.search("2 F\u00e9d\u00e9ration Internationale de l\u2019Automobile Issue 3")
+    assert classic.FOOTER.search("2023 Formula 1 Technical Regulations 25/108 06 December 2023")
+
+
+def test_a_number_split_by_a_space_joins_only_where_a_digit_was_struck():
+    line = _styled(("1. 5 cars", False), (" may", True), (" start", False))
+    assert line.in_force()[0].text == "1. 5 cars start"
+
+
+def test_sectioned_minor_version_is_refused():
+    from f1data.fia.articles.layout import ParseError
+    first_page = "SECTION F: OPERATIONAL REGULATIONS\nVersion: Version 1.1\nStatus: Released\nDate: 11/12/2024"
+    with pytest.raises(ParseError):
+        sectioned.cover(first_page)

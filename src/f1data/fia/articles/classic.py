@@ -20,7 +20,10 @@ NAME = "classic"
 # No lower limit: the footer is lower on some pages than on others, and the body of some issues reaches
 # past its higher place, so it's told by its text alone.
 BAND = (35.0, float("inf"))
-FOOTER = re.compile(r"^\d{4} Formula (?:1|One) Sporting Regulations\b|Fédération Internationale de l.Automobile", re.IGNORECASE)
+FOOTER = re.compile(
+    r"^\d{4} Formula (?:1|One) (?:Sporting|Technical|Financial) Regulations\b"
+    # "©2023 Fédération Internationale de l’Automobile Issue 8", not a sentence that names the FIA.
+    r"|(?:©\s*|^)\d{1,4}\s*Fédération Internationale de l.Automobile", re.IGNORECASE)
 PALETTE = {
     "#000000": "text",
     "#ff00ff": "changed",

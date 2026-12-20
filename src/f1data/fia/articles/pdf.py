@@ -73,7 +73,8 @@ class Line:
         # A digit may be replaced after a space: "C5.13.[8] 7" is C5.13.7.
         text = "".join(c for c, _, _ in kept)
         gap = _SPLIT_NUMBER.match(text)
-        if gap:
+        # Only where a struck digit was: "1. 5 cars" stays as it is.
+        if gap and kept[gap.end()][1] - kept[gap.end() - 1][1] > 1:
             del kept[gap.end()]
         spans = [replace(span, text="".join(c for c, _, _ in run), struck=False)
                  for span, run in ((k, list(g)) for k, g in groupby(kept, key=lambda k: k[2]))]
