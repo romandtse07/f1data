@@ -142,7 +142,7 @@ def parse(path: Path | str, *, document: str) -> list[dict]:
     rows = []
     for ordinal, p in enumerate(provisions, 1):
         seen[p.heading.provision] = seen.get(p.heading.provision, 0) + 1
-        rows.append({**doc, **_row(layout, p, ordinal, seen[p.heading.provision])})
+        rows.append({**doc, **_row(layout, cov, p, ordinal, seen[p.heading.provision])})
     return rows
 
 
@@ -237,7 +237,7 @@ def _heading(layout, line: Line, section: str | None, in_appendix: bool) -> tupl
     return replace(h, consumed=len(line.text) if h.title else reach[h.consumed - 1]), False
 
 
-def _row(layout, p: _Provision, ordinal: int, occurrence: int) -> dict:
+def _row(layout, cov: Cover, p: _Provision, ordinal: int, occurrence: int) -> dict:
     fields: dict[str, list[str]] = {"text": [], "deleted_text": [], "governance": [], "reference_notes": [], "comments": []}
     spans, changed = [], False
     for line, skip in p.lines:
@@ -284,7 +284,7 @@ def _row(layout, p: _Provision, ordinal: int, occurrence: int) -> dict:
         **text,
         "deleted": p.deleted,
         "changed": changed,
-        "cites": list(dict.fromkeys(layout.cites(text["text"] or ""))),
+        "cites": list(dict.fromkeys(layout.cites(text["text"] or "", cov.title))),
         "page_first": min(pages),
         "page_last": max(pages),
         "spans": spans,

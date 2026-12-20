@@ -80,8 +80,10 @@ def heading(line: Line, section: str | None, *, in_appendix: bool) -> Heading | 
 
 
 def captions_next(line: Line) -> bool:
-    return _MARGIN <= line.x0 < _INDENT and all(s.bold for s in line.spans if s.text.strip())
+    # A bold sentence is text, not a caption.
+    return _MARGIN <= line.x0 < _INDENT and all(s.bold for s in line.spans if s.text.strip()) \
+        and not line.text.rstrip().endswith((".", ":", ";"))
 
 
-def cites(text: str) -> list[str]:
-    return cites_in(text, _NUMBERS)
+def cites(text: str, title: str | None = None) -> list[str]:
+    return cites_in(text, _NUMBERS, title)

@@ -319,24 +319,6 @@ def test_sectioned_footer_is_told_by_its_text():
     assert not sectioned.FOOTER.search("2026 Formula 1 Regulations shall apply")
 
 
-def test_a_sentence_naming_the_fia_isnt_a_footer():
-    assert not classic.FOOTER.search("\u201cFIA\u201d means the F\u00e9d\u00e9ration Internationale de l\u2019Automobile.")
-    assert classic.FOOTER.search("2 F\u00e9d\u00e9ration Internationale de l\u2019Automobile Issue 3")
-    assert classic.FOOTER.search("2023 Formula 1 Technical Regulations 25/108 06 December 2023")
-
-
-def test_a_number_split_by_a_space_joins_only_where_a_digit_was_struck():
-    line = _styled(("1. 5 cars", False), (" may", True), (" start", False))
-    assert line.in_force()[0].text == "1. 5 cars start"
-
-
-def test_sectioned_minor_version_is_refused():
-    from f1data.fia.articles.layout import ParseError
-    first_page = "SECTION F: OPERATIONAL REGULATIONS\nVersion: Version 1.1\nStatus: Released\nDate: 11/12/2024"
-    with pytest.raises(ParseError):
-        sectioned.cover(first_page)
-
-
 def test_numbered_cover(numbered_rows):
     r = numbered_rows[0]
     assert (r["layout"], r["title"], r["section"], r["issue"]) == ("numbered", "2023 FORMULA 1 TECHNICAL REGULATIONS", None, 6)
@@ -416,3 +398,46 @@ def test_cover_dates_with_typos():
     from f1data.fia.articles.layout import published_on
     assert published_on("PUBLISHED ON 16 August2022") == date(2022, 8, 16)
     assert published_on("PUBLISHED ON 22 FEBRARY 2023") == date(2023, 2, 22)
+
+
+def test_numbered_space_in_a_number_needs_its_small_size():
+    line = _numbered_line(("3.1. 2 cars must", 11.0, False))
+    assert _read(numbered, None, line)[0] == "3.1"
+
+
+def test_a_document_cites_itself_by_name():
+    text = "comply with Article 3 of the Technical Regulations and Article 2.2 of the Sporting Regulations"
+    assert numbered.cites(text, "2023 FORMULA 1 TECHNICAL REGULATIONS") == ["3"]
+    assert numbered.cites(text, "2026 FORMULA 1 POWER UNIT TECHNICAL REGULATIONS") == []
+    assert financial.cites("Article 6.24 of the Financial Regulations", "FORMULA 1 FINANCIAL REGULATIONS") == ["6.24"]
+
+
+def test_financial_cover_isnt_classic():
+    first_page = "2021 FORMULA ONE FINANCIAL REGULATIONS\nPUBLISHED ON 30 APRIL 2021\nISSUE 9"
+    assert layout_of(first_page) is financial
+
+
+def test_financial_bold_sentence_isnt_a_caption():
+    from f1data.fia.articles.pdf import Line, Span
+    line = Line(1, 70.0, 110.0, [Span("The Cost Cap shall not apply.", 1, 70.0, 110.0, "Arial-Bold", 11.0, True, "#000000", False)])
+    assert not financial.captions_next(line)
+    line = Line(1, 70.0, 110.0, [Span("Objectives", 1, 70.0, 110.0, "Arial-Bold", 11.0, True, "#000000", False)])
+    assert financial.captions_next(line)
+
+
+def test_a_sentence_naming_the_fia_isnt_a_footer():
+    assert not classic.FOOTER.search("\u201cFIA\u201d means the F\u00e9d\u00e9ration Internationale de l\u2019Automobile.")
+    assert classic.FOOTER.search("2 F\u00e9d\u00e9ration Internationale de l\u2019Automobile Issue 3")
+    assert classic.FOOTER.search("2023 Formula 1 Technical Regulations 25/108 06 December 2023")
+
+
+def test_a_number_split_by_a_space_joins_only_where_a_digit_was_struck():
+    line = _styled(("1. 5 cars", False), (" may", True), (" start", False))
+    assert line.in_force()[0].text == "1. 5 cars start"
+
+
+def test_sectioned_minor_version_is_refused():
+    from f1data.fia.articles.layout import ParseError
+    first_page = "SECTION F: OPERATIONAL REGULATIONS\nVersion: Version 1.1\nStatus: Released\nDate: 11/12/2024"
+    with pytest.raises(ParseError):
+        sectioned.cover(first_page)

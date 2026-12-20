@@ -44,7 +44,7 @@ class Layout(Protocol):
     def heading(self, line: Line, section: str | None, *, in_appendix: bool) -> Heading | None: ...
     def starts_body(self, line: Line, section: str | None) -> bool: ...
     def captions_next(self, line: Line) -> bool: ...  # it's the heading of the provision under it
-    def cites(self, text: str) -> list[str]: ...
+    def cites(self, text: str, title: str | None = None) -> list[str]: ...  # title: the document's, from its cover
 
 
 _TOC_PAGE = re.compile(r"\s\d{1,3}$")
@@ -78,7 +78,8 @@ def published_on(first_page: str) -> date:
 _SEP = r"(?:,\s*(?:or\s+|and\s+)?|,?\s+(?:and|or|to)\s+)(?=\d)"
 _ELSEWHERE = re.compile(
     r"\s*of\s+(?:the\s+)?(?:FIA\s+)?(?:F1\s+|Formula (?:1|One)\s+)?"
-    r"(?:Code|International Sporting Code|ISC|Technical|Sporting|Financial|Appendix|FIA|Statutes|Judicial)")
+    r"(?P<document>Code|International Sporting Code|ISC|Technical|Sporting|Financial|Appendix|FIA|Statutes|Judicial)")
+_OWN = re.compile(r"\b(Technical|Sporting|Financial) REGULATIONS\b", re.IGNORECASE)
 
 
 def number_patterns(*, levels: int) -> tuple[re.Pattern, re.Pattern]:
@@ -89,12 +90,19 @@ def number_patterns(*, levels: int) -> tuple[re.Pattern, re.Pattern]:
             re.compile(rf"({number})(?:\s?\(?([a-z])\))?(?:\s?\(?[ivx]+\))?"))
 
 
-def cites_in(text: str, patterns: tuple[re.Pattern, re.Pattern]) -> list[str]:
-    """Numbers cited after "Article(s)", as "4.1q", leaving out lists that end "of the <another document>"."""
+def cites_in(text: str, patterns: tuple[re.Pattern, re.Pattern], title: str | None = None) -> list[str]:
+    """Numbers cited after "Article(s)", as "4.1q", leaving out lists that end "of the <another document>".
+
+    A document whose cover `title` is "... TECHNICAL REGULATIONS" cites itself as "the Technical Regulations";
+    a Power Unit one doesn't: there it's the other document.
+    """
+    own = _OWN.search(title or "")
+    own = own.group(1).lower() if own and "POWER UNIT" not in title.upper() else None
     citation, one_number = patterns
     found = []
     for m in citation.finditer(text):
-        if _ELSEWHERE.match(text, m.end()):
+        elsewhere = _ELSEWHERE.match(text, m.end())
+        if elsewhere and elsewhere.group("document").lower() != own:
             continue
         for i, one in enumerate(one_number.finditer(m.group(2))):
             # Later in a list a whole number may count something: "Article 48 and 3 grid places".

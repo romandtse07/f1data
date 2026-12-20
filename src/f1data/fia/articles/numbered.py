@@ -19,7 +19,7 @@ NAME = "numbered"
 BAND = (0.0, float("inf"))
 FOOTER = re.compile(
     r"^\d{4} Formula 1 (?:Power Unit )?(?:Technical|Sporting) Regulations\b.*\d{4}$"
-    r"|Fédération Internationale de l.Automobile", re.IGNORECASE)
+    r"|(?:©\s*|^)\d{1,4}\s*Fédération Internationale de l.Automobile", re.IGNORECASE)
 PALETTE = {
     "#000000": "text",
     "#bfbfbf": "text",
@@ -81,7 +81,8 @@ def heading(line: Line, section: str | None, *, in_appendix: bool) -> Heading | 
     if in_appendix or line.x0 >= (_INDENT if _small_number(line) else _MARGIN):
         return None
     m = _SUB_SUB.match(text)
-    if m:
+    # "15.1. 8" only as a number in its own small size: "3.1. 2 cars" is 3.1 and its text.
+    if m and (" " not in m.group(0) or _small_number(line)):
         return Heading(m.group(1) + m.group(2), 3, "body", None, m.end())
     m = _SUB.match(line.first_word)
     if m:
@@ -107,5 +108,5 @@ def captions_next(line: Line) -> bool:
     return False
 
 
-def cites(text: str) -> list[str]:
-    return cites_in(text, _NUMBERS)
+def cites(text: str, title: str | None = None) -> list[str]:
+    return cites_in(text, _NUMBERS, title)
