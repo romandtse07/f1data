@@ -17,7 +17,10 @@ from f1data.fia.articles.layout import Cover, Heading, ParseError, between, coun
 from f1data.fia.articles.pdf import Line
 
 NAME = "classic"
-BAND = (35.0, 785.0)
+# No lower limit: the footer is lower on some pages than on others, and the body of some issues reaches
+# past its higher place, so it's told by its text alone.
+BAND = (35.0, float("inf"))
+FOOTER = re.compile(r"^\d{4} Formula (?:1|One) Sporting Regulations\b|Fédération Internationale de l.Automobile", re.IGNORECASE)
 PALETTE = {
     "#000000": "text",
     "#ff00ff": "changed",
@@ -28,8 +31,9 @@ _MARGIN = 80.0
 
 _TITLE = re.compile(r"^(\d{4} FORMULA ONE [A-Z ]+REGULATIONS)$", re.MULTILINE)
 # The month is in capitals or not: "30 APRIL 2025", "25 October 2023".
-_PUBLISHED = re.compile(r"^PUBLISHED ON (\d{1,2} [A-Za-z]+ \d{4})$", re.MULTILINE)
-_ISSUE = re.compile(r"^Issue (\d{1,3})$", re.MULTILINE)
+_PUBLISHED = re.compile(r"^PUBLISHED ON (\d{1,2} [A-Za-z]+ \d{4})\b", re.MULTILINE)
+# On a line of its own or after the date, "Issue 9" or "ISSUE 5" (2022 and 2023 covers do either).
+_ISSUE = re.compile(r"^(?:PUBLISHED ON .*\s)?ISSUE (\d{1,3})$", re.MULTILINE | re.IGNORECASE)
 _ARTICLE = re.compile(r"^(\d{1,3})\)\s*([A-Z].*)$")
 _SUB = re.compile(r"^(\d{1,3}\.\d{1,3})$")
 _APPENDIX = re.compile(r"^APPENDIX (\d{1,2})\b\s*(.*)$")

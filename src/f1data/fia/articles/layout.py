@@ -35,6 +35,7 @@ class Heading:
 class Layout(Protocol):
     NAME: str
     BAND: tuple[float, float]           # body lines lie between these, in points from the top
+    FOOTER: re.Pattern                  # a footer line, which may sit inside BAND
     PALETTE: dict[str, str]             # "#rrggbb" -> role
 
     def matches(self, first_page: str) -> bool: ...

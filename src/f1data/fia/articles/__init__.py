@@ -23,7 +23,7 @@ once. A PDF in no known layout gets an empty one (empty_table), so it isn't fetc
 import hashlib
 import logging
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
 
@@ -99,6 +99,7 @@ class UnknownLayout(ValueError):
 @dataclass
 class _Provision:
     heading: Heading
+    deleted: bool  # its number is struck through
     lines: list[tuple[Line, int]] = field(default_factory=list)  # each line, and how many leading characters to skip
 
 
@@ -125,7 +126,7 @@ def parse(path: Path | str, *, document: str) -> list[dict]:
     first_page = first_page_text(path)
     layout = layout_of(first_page)
     cov = layout.cover(first_page)
-    lines = read_lines(path, top=layout.BAND[0], bottom=layout.BAND[1])
+    lines = read_lines(path, top=layout.BAND[0], bottom=layout.BAND[1], footer=layout.FOOTER)
 
     provisions = _assemble(layout, cov, lines)
     if not provisions:
@@ -169,25 +170,43 @@ def _assemble(layout, cov: Cover, lines: list[Line]) -> list[_Provision]:
             started = layout.starts_body(line, cov.section)
             if not started:
                 continue
-        h = layout.heading(line, cov.section, in_appendix=in_appendix)
+        h, deleted = _heading(layout, line, cov.section, in_appendix)
         if h is not None:
             in_appendix = in_appendix or h.part == "appendix"
-            provisions.append(_Provision(h, [(line, h.consumed)]))
+            provisions.append(_Provision(h, deleted, [(line, h.consumed)]))
         elif provisions:
             current = provisions[-1]
             # An appendix heading without a title takes the bold line under it.
             if current.heading.title is None and current.heading.part == "appendix" and len(current.lines) == 1 \
                     and line.starts_bold():
-                current.heading = Heading(current.heading.provision, 1, "appendix", line.text, current.heading.consumed)
+                current.heading = replace(current.heading, title=line.in_force()[0].text or line.text)
                 current.lines.append((line, len(line.text)))
             else:
                 current.lines.append((line, 0))
     return provisions
 
 
+def _heading(layout, line: Line, section: str | None, in_appendix: bool) -> tuple[Heading | None, bool]:
+    """The heading `line` starts, if any, and whether it's deleted.
+
+    A renumbered or retitled heading has both versions on its line, the old one struck: "5.5" struck to
+    "5.4" reads "5.54". It's the one in force that counts; only a heading with none is read as deleted.
+    """
+    if not any(s.struck and s.text.strip() for s in line.spans):
+        return layout.heading(line, section, in_appendix=in_appendix), False
+    in_force, reach = line.in_force()
+    h = layout.heading(in_force, section, in_appendix=in_appendix)
+    if h is None:
+        h = layout.heading(line, section, in_appendix=in_appendix)
+        first = next(s for s in line.spans if s.text.strip())
+        return h, h is not None and first.struck
+    # A title takes the rest of the line; without one, what follows the number is text, struck or not.
+    return replace(h, consumed=len(line.text) if h.title else reach[h.consumed - 1]), False
+
+
 def _row(layout, p: _Provision, ordinal: int, occurrence: int) -> dict:
     fields: dict[str, list[str]] = {"text": [], "deleted_text": [], "governance": [], "reference_notes": [], "comments": []}
-    spans, changed, heading_struck = [], False, None
+    spans, changed = [], False
     for line, skip in p.lines:
         pieces: dict[str, list[str]] = {k: [] for k in fields}
         seen = 0
@@ -200,8 +219,6 @@ def _row(layout, p: _Provision, ordinal: int, occurrence: int) -> dict:
             if seen == 0:
                 text = text.lstrip()
             body = text[max(skip - seen, 0):]
-            if heading_struck is None and seen < skip and text.strip():
-                heading_struck = span.struck
             seen += len(text)
             if not body:
                 continue
@@ -232,7 +249,7 @@ def _row(layout, p: _Provision, ordinal: int, occurrence: int) -> dict:
         "part": h.part,
         "heading": h.title,
         **text,
-        "deleted": bool(heading_struck),
+        "deleted": p.deleted,
         "changed": changed,
         "cites": list(dict.fromkeys(layout.cites(text["text"] or ""))),
         "page_first": min(pages),

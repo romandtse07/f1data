@@ -22,7 +22,9 @@ from f1data.fia.articles.layout import Cover, Heading, ParseError, between, coun
 from f1data.fia.articles.pdf import Line
 
 NAME = "sectioned"
-BAND = (60.0, 780.0)
+BAND = (55.0, 780.0)
+# Section F's footer is inside the band in some issues. Some write "Form ula".
+FOOTER = re.compile(r"^\d{4} Form ?ula 1(?: Regulations)? ?[:-] ?\w")
 PALETTE = {
     "#000000": "text",
     "#002d5f": "heading",
@@ -35,7 +37,8 @@ PALETTE = {
 _MARGIN = 50.0
 
 _SECTION = re.compile(r"^SECTION ([A-F]) ?: (.+)$", re.MULTILINE)
-_ISSUE = re.compile(r"^Version: Issue (\d{1,3})$", re.MULTILINE)
+# Section F's first issue is "Version: Version 1.0".
+_ISSUE = re.compile(r"^Version: (?:Issue|Version) (\d{1,3})(?:\.\d)?$", re.MULTILINE)
 _DATE = re.compile(r"^Date: (\d\d/\d\d/\d{4})$", re.MULTILINE)
 _WMSC = re.compile(r"^WMSC approval date: (\d\d/\d\d/\d{4})$", re.MULTILINE)
 _CITATION = re.compile(r"\b([A-F]\d{1,2}(?:\.\d{1,2}){1,2})(?:\(?([a-z])\)?)?(?![\w.]*\d)")
@@ -66,8 +69,9 @@ def cover(first_page: str) -> Cover:
 
 
 def starts_body(line: Line, section: str | None) -> bool:
+    # An article, never an appendix: a contents line that wraps ("APPENDIX A4: ENTRY FORM ... AND") has no page number.
     h = heading(line, section, in_appendix=False)
-    return h is not None and h.level == 1 and not ends_with_page_number(line.text)
+    return h is not None and h.level == 1 and h.part == "body" and not ends_with_page_number(line.text)
 
 
 def heading(line: Line, section: str | None, *, in_appendix: bool) -> Heading | None:
