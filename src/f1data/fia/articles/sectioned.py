@@ -34,6 +34,7 @@ PALETTE = {
     "#00b050": "comment",
     "#a6a6a6": "text",
 }
+TITLE_SIZE = None
 _MARGIN = 50.0
 
 _SECTION = re.compile(r"^SECTION ([A-F]) ?: (.+)$", re.MULTILINE)
@@ -101,7 +102,11 @@ def heading(line: Line, section: str | None, *, in_appendix: bool) -> Heading | 
     return None
 
 
-def cites(text: str) -> list[str]:
+def captions_next(line: Line) -> bool:
+    return False
+
+
+def cites(text: str, title: str | None = None) -> list[str]:
     found = [(m.start(), m.group(1) + (m.group(2) or "")) for m in _CITATION.finditer(text)]
     # A whole article only after "Article(s)": "Article B1", "Articles B1 and B2"; a bare "B1" may be anything.
     # Later in a list, only after "Articles" and not before a word: "Article A1 and F1 teams" cites A1.

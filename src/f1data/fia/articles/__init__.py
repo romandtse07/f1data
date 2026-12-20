@@ -1,7 +1,8 @@
 """FIA regulation PDFs as provisions: one row per numbered article, with the style that carries meaning kept.
 
 A regulation's layout is told from its first page; each layout has its own module
-(classic: up to 2025, one PDF; sectioned: 2026 on, one PDF per section). A PDF in neither
+(classic: Sporting up to 2025; numbered: Technical up to 2025; financial: Financial up to 2025;
+sectioned: 2026 on, one PDF per section). A PDF in none
 raises UnknownLayout rather than being read by the nearest one.
 
 One row per provision: an article ("54", "B1"), a numbered sub-article ("54.3", "B1.1",
@@ -30,7 +31,7 @@ from pathlib import Path
 import pyarrow as pa
 
 from f1data.fia import PROVISIONS_ENDPOINT, SOURCE
-from f1data.fia.articles import classic, sectioned
+from f1data.fia.articles import classic, financial, numbered, sectioned
 from f1data.fia.articles.layout import Cover, Heading, ParseError
 from f1data.fia.articles.pdf import Line, Span, first_page_text, read_lines
 from f1data.lake import lake_name
@@ -38,7 +39,7 @@ from f1data.lake import lake_name
 log = logging.getLogger(__name__)
 
 ENDPOINT = PROVISIONS_ENDPOINT
-LAYOUTS = (classic, sectioned)
+LAYOUTS = (classic, sectioned, numbered, financial)
 # Text in these roles isn't regulation text in force.
 _NOT_TEXT = {"governance", "comment"}
 # A colour within this RGB distance of a palette colour takes its role.
@@ -141,7 +142,7 @@ def parse(path: Path | str, *, document: str) -> list[dict]:
     rows = []
     for ordinal, p in enumerate(provisions, 1):
         seen[p.heading.provision] = seen.get(p.heading.provision, 0) + 1
-        rows.append({**doc, **_row(layout, p, ordinal, seen[p.heading.provision])})
+        rows.append({**doc, **_row(layout, cov, p, ordinal, seen[p.heading.provision])})
     return rows
 
 
@@ -165,6 +166,7 @@ def lake_name_of(document: str) -> str:
 def _assemble(layout, cov: Cover, lines: list[Line]) -> list[_Provision]:
     provisions: list[_Provision] = []
     started = in_appendix = False
+    captions: list[Line] = []  # waiting for the provision they head
     for line in lines:
         if not started:
             started = layout.starts_body(line, cov.section)
@@ -173,17 +175,48 @@ def _assemble(layout, cov: Cover, lines: list[Line]) -> list[_Provision]:
         h, deleted = _heading(layout, line, cov.section, in_appendix)
         if h is not None:
             in_appendix = in_appendix or h.part == "appendix"
-            provisions.append(_Provision(h, deleted, [(line, h.consumed)]))
+            if captions and h.level > 1 and h.title is None:
+                h = replace(h, title=" ".join(c.text for c in captions))
+                provisions.append(_Provision(h, deleted, [(c, len(c.text)) for c in captions]))
+                provisions[-1].lines.append((line, h.consumed))
+            else:
+                if captions:
+                    provisions[-1].lines.extend((c, 0) for c in captions)
+                provisions.append(_Provision(h, deleted, [(line, h.consumed)]))
+            captions = []
+        elif not in_appendix and layout.captions_next(line):
+            captions.append(line)
         elif provisions:
             current = provisions[-1]
+            # Bold lines with text under them aren't captions.
+            current.lines.extend((c, 0) for c in captions)
+            captions = []
             # An appendix heading without a title takes the bold line under it.
             if current.heading.title is None and current.heading.part == "appendix" and len(current.lines) == 1 \
                     and line.starts_bold():
                 current.heading = replace(current.heading, title=line.in_force()[0].text or line.text)
                 current.lines.append((line, len(line.text)))
+            elif _continues_title(layout, current, line):
+                title = line.in_force()[0].text
+                current.heading = replace(current.heading, title=f"{current.heading.title} {title}".strip())
+                current.lines.append((line, len(line.text)))
             else:
                 current.lines.append((line, 0))
+    if provisions:
+        provisions[-1].lines.extend((c, 0) for c in captions)
     return provisions
+
+
+def _continues_title(layout, current: _Provision, line: Line) -> bool:
+    """Whether `line` is more of the title of the heading just above it."""
+    return (
+        layout.TITLE_SIZE is not None
+        and current.heading.title is not None
+        and all(skip >= len(above.text) for above, skip in current.lines)
+        and line.starts_bold()
+        and line.size >= layout.TITLE_SIZE
+        and abs(line.size - current.lines[0][0].size) < 0.5
+    )
 
 
 def _heading(layout, line: Line, section: str | None, in_appendix: bool) -> tuple[Heading | None, bool]:
@@ -204,7 +237,7 @@ def _heading(layout, line: Line, section: str | None, in_appendix: bool) -> tupl
     return replace(h, consumed=len(line.text) if h.title else reach[h.consumed - 1]), False
 
 
-def _row(layout, p: _Provision, ordinal: int, occurrence: int) -> dict:
+def _row(layout, cov: Cover, p: _Provision, ordinal: int, occurrence: int) -> dict:
     fields: dict[str, list[str]] = {"text": [], "deleted_text": [], "governance": [], "reference_notes": [], "comments": []}
     spans, changed = [], False
     for line, skip in p.lines:
@@ -251,7 +284,7 @@ def _row(layout, p: _Provision, ordinal: int, occurrence: int) -> dict:
         **text,
         "deleted": p.deleted,
         "changed": changed,
-        "cites": list(dict.fromkeys(layout.cites(text["text"] or ""))),
+        "cites": list(dict.fromkeys(layout.cites(text["text"] or "", cov.title))),
         "page_first": min(pages),
         "page_last": max(pages),
         "spans": spans,

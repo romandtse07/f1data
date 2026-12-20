@@ -16,7 +16,7 @@ import pdfplumber
 # A gap wider than this share of the font size between two glyphs is a space.
 _SPACE_GAP = 0.15
 # The footer is looked for below this share of the page's height.
-_FOOT = 0.9
+_FOOT = 0.88
 # A strike line crosses a glyph within this band of its height, measured from the top.
 _STRIKE_BAND = (0.3, 0.8)
 # A provision number cut short at a dot, its last digits after a space.
@@ -51,6 +51,11 @@ class Line:
     @property
     def first_word(self) -> str:
         return self.text.split(" ", 1)[0] if self.text else ""
+
+    @property
+    def size(self) -> float:
+        """The font size it starts in."""
+        return next((s.size for s in self.spans if s.text.strip()), 0.0)
 
     def in_force(self) -> tuple["Line", list[int]]:
         """This line without its struck-through text, starting where the whole line does.

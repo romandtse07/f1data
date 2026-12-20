@@ -29,10 +29,12 @@ PALETTE = {
     "#ff00ff": "changed",
     "#c00000": "later_change",
 }
+TITLE_SIZE = None
 # Numbers in the margin start left of this; body text is indented past it.
 _MARGIN = 80.0
 
-_TITLE = re.compile(r"^(\d{4} FORMULA ONE [A-Z ]+REGULATIONS)$", re.MULTILINE)
+# Not the Financial Regulations, which have a layout of their own.
+_TITLE = re.compile(r"^(\d{4} FORMULA ONE (?![A-Z ]*FINANCIAL)[A-Z ]+REGULATIONS)$", re.MULTILINE)
 # The month is in capitals or not: "30 APRIL 2025", "25 October 2023".
 _PUBLISHED = re.compile(r"^PUBLISHED ON (\d{1,2} [A-Za-z]+ \d{4})\b", re.MULTILINE)
 # On a line of its own or after the date, "Issue 9" or "ISSUE 5" (2022 and 2023 covers do either).
@@ -91,7 +93,11 @@ def heading(line: Line, section: str | None, *, in_appendix: bool) -> Heading | 
     return None
 
 
-def cites(text: str) -> list[str]:
+def captions_next(line: Line) -> bool:
+    return False
+
+
+def cites(text: str, title: str | None = None) -> list[str]:
     # "of the Code" after a list covers the whole list: "Articles 3.2 and 12.1 of the Code" cites neither here.
     found = []
     for m in _CITATION.finditer(text):
