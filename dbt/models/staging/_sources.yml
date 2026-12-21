@@ -42,3 +42,12 @@ sources:
           One row per numbered provision of each regulation PDF (f1data.fia.articles):
           text in force, struck text, governance, references and comments kept apart,
           with every styled run of text in spans.
+
+  - name: jolpica
+    schema: bronze_jolpica
+    description: Jolpica's Ergast-compatible race history, one file per season (f1data.jolpica.history).
+    tables:
+      - name: races
+        description: One row per round on the calendar, run or not; typed keys, the rest in payload (JSON).
+      - name: results
+        description: One row per race entry; typed keys, the rest in payload (JSON), every value a string.

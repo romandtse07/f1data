@@ -110,3 +110,21 @@ the lake, classified from its title in Python (`f1data.fia.document_index`, the
   that meeting; `is_addressed` marks the car a summons, infringement or decision is about.
 - `fia_document_codes` (a seed, `seeds/documents/`): the codes in category, kind and offence.
   It repeats the vocabularies in `f1data.fia.document_index`, and a unit test keeps the two the same.
+
+Race history (`silver_history`), from Jolpica (`bronze_jolpica`, back to 1950): "Crofty" lines,
+the obscure "first since" stats a commentator reads out.
+
+- `races`: every championship race run, numbered in order (`race_seq`); the Indianapolis 500
+  left out.
+- `driver_race`: one row per driver and race started, with running counts over the career:
+  wins, podiums, streaks, the last win, wins at the circuit, age.
+- `stat_facts`: every notable thing at every race, one row per metric and subject (a driver, a
+  nationality or a constructor): won from P14, a fifth straight podium, a first Finnish win in
+  80 races.
+- `crofty_metrics` (a seed, `seeds/history/`): each metric's comparison, whether it's read
+  against anyone's last time or the subject's own, and its sentence. A new metric is a row here
+  and a branch in `stat_facts`.
+- `crofty_lines`: every fact as a sentence, against the last time it happened, with
+  `years_since`. `analyses/history/crofty_says.sql` picks one for a race, weighted by it.
+- `nationality_countries` (a seed): a driver nationality and its country, for home wins; a
+  test fails on a nationality it lacks.

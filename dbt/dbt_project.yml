@@ -23,6 +23,9 @@ models:
     documents:
       +schema: documents
       +materialized: table
+    history:
+      +schema: history
+      +materialized: table
 
 seeds:
   f1data:
@@ -30,6 +33,8 @@ seeds:
       +schema: race_control
     documents:
       +schema: documents
+    history:
+      +schema: history
 
 vars:
   # The track_segments METHOD whose crossings and segments the models read.
