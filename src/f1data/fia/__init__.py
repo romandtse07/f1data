@@ -6,6 +6,7 @@ Each kind of document gets its own folder under the source:
 
 Tables read from them sit beside, as Parquet with an external table in bronze_fia:
 - fia/regulation_provisions/year=YYYY/<file>.parquet: f1data.fia.articles
+- fia/document_index/year=YYYY/part-0.parquet: f1data.fia.document_index (the documents, classified)
 
 Every request to fia.com goes through f1data.fia.client.
 """
@@ -14,3 +15,5 @@ Every request to fia.com goes through f1data.fia.client.
 SOURCE = "fia"
 # f1data.fia.articles' table. Named here so code that only lists tables needn't import the PDF reader.
 PROVISIONS_ENDPOINT = "regulation_provisions"
+# f1data.fia.document_index's table.
+DOCUMENT_INDEX_ENDPOINT = "document_index"

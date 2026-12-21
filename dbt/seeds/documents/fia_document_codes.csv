@@ -1,0 +1,60 @@
+field,code,description
+category,stewards,"The stewards: summonses, infringement reports, decisions, hearings."
+category,lap_deletions,Lap times deleted in a session.
+category,results,"Classifications, starting grids, championship points."
+category,technical,"The technical delegate: scrutineering, parc ferme, components, checks, tyres."
+category,race_director,"The race director: event notes, procedures, timetable, declarations."
+category,admin,"Entry list, visas, driver changes, power unit and car presentation information."
+category,other,None of the above.
+kind,summons,Called before the stewards over an incident or a breach.
+kind,infringement,"A report of a breach to the stewards (""Offence"" in older titles)."
+kind,decision,"The stewards' decision: a penalty, no further action, or on a right of review."
+kind,hearing,"A hearing postponed or adjourned, or who attends one."
+kind,stewards_note,Any other communication from the stewards.
+kind,deleted_laps,"Lap times deleted in a session (track limits, yellow flags)."
+kind,classification,"A session's classification, provisional or final."
+kind,starting_grid,"The starting grid of a race or sprint, provisional or final."
+kind,championship_points,The championship standings after a race or sprint.
+kind,scrutineering,The technical delegate's scrutineering report for one or more sessions.
+kind,parc_ferme,Parts changed or work done under parc ferme.
+kind,components,"Power unit elements, gearboxes and other limited components used."
+kind,post_race_checks,Checks on cars after the race.
+kind,technical_report,A technical delegate's report on one car or one check.
+kind,tyres,"Tyre allocation, returns and use."
+kind,event_notes,"The race director's event notes, maps and previews."
+kind,race_director_note,A one-off note from the race director.
+kind,safety_car_times,SC2-SC1 times and the like.
+kind,procedure,"Pre- and post-session procedures, curfew, restricted periods."
+kind,drivers_meeting,The drivers' meeting.
+kind,timetable,The timetable and changes to it.
+kind,hazard_declaration,"Heat, rain or lightning declarations."
+kind,entry_list,The entry list.
+kind,competition_visa,The competition visa.
+kind,driver_change,A driver replaced or added.
+kind,power_unit_information,The power unit suppliers' information.
+kind,car_presentation,Car presentation and display.
+kind,other,None of the above.
+offence,leaving_track_advantage,Leaving the track and gaining an advantage.
+offence,track_limits,"Leaving the track, track limits."
+offence,impeding,Impeding another car.
+offence,unsafe_release,Unsafe release from the pit stop.
+offence,pit_lane_speeding,Speeding in the pit lane.
+offence,pit_lane,"Pit entry, pit exit or another pit lane breach."
+offence,start,"Start procedure, practice starts, grid."
+offence,yellow_flags,Yellow flags not respected.
+offence,red_flag,Red flag not respected.
+offence,penalty_not_served,"A penalty not served, or not served correctly."
+offence,blue_flags,Blue flags not respected.
+offence,safety_car,"Safety car or VSC rules, SC2-SC1 times."
+offence,race_director_instructions,Race director's instructions not followed.
+offence,collision,"A collision, contact or incident between cars."
+offence,driving,"Erratic, slow or dangerous driving, or an unsafe car."
+offence,parc_ferme,Work or changes under parc ferme.
+offence,components,"Power unit elements, gearboxes and other limited components."
+offence,technical,"A technical breach: DRS, fuel, weight, skids, tyre pressures and the like."
+offence,tyres,Tyre returns and tyre use.
+offence,right_of_review,A petition for a right of review.
+offence,protest,A protest by a competitor.
+offence,qualifying_107,"No qualifying time, or none within 107% of the fastest."
+offence,conduct,"Media duties, meetings, ceremonies, behaviour and dress."
+offence,other,None of the above.

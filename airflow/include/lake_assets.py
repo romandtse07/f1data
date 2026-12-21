@@ -26,6 +26,10 @@ MULTIVIEWER_LAKE_TRACK_CROSSINGS = Asset(name="multiviewer_lake_track_crossings"
 FIA_REGULATIONS = Asset(name="fia_regulations")
 # One provisions file per regulation PDF (f1data.fia.articles).
 FIA_LAKE_REGULATION_PROVISIONS = Asset(name="fia_lake_regulation_provisions")
+# FIA season document PDFs, as published (files, not a lake table): the index lists them.
+FIA_DOCUMENTS = Asset(name="fia_documents")
+# The season documents classified from their titles, one file per season (f1data.fia.document_index).
+FIA_LAKE_DOCUMENT_INDEX = Asset(name="fia_lake_document_index")
 # Jolpica (not OpenF1) season history: races, results, qualifying, sprint, final standings.
 JOLPICA_LAKE_HISTORY = Asset(name="jolpica_lake_history")
 

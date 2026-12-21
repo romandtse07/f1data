@@ -66,3 +66,14 @@ Race control (`silver_race_control`), from OpenF1's race control messages, read 
   there first.
 - `affected_laps`: the laps a decision touched: a serving stop's in-lap and out-lap (slower for
   it), and laps whose time was deleted (still in the laps data, but not counted).
+
+FIA documents (`silver_documents`), from `bronze_fia.document_index`: every season document in
+the lake, classified from its title in Python (`f1data.fia.document_index`, the
+`fia_document_index` DAG), not here.
+
+- `fia_documents`: one row per document, with its category, kind and (for the stewards')
+  offence, the cars named, and its OpenF1 meeting and session where it can be placed.
+- `fia_document_cars`: one row per car a document names, with the driver OpenF1 has in it at
+  that meeting; `is_addressed` marks the car a summons, infringement or decision is about.
+- `fia_document_codes` (a seed, `seeds/documents/`): the codes in category, kind and offence.
+  It repeats the vocabularies in `f1data.fia.document_index`, and a unit test keeps the two the same.

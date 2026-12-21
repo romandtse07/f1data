@@ -34,6 +34,12 @@ models:
       - name: session_key
         data_tests: [unique, not_null]
 
+  - name: stg_openf1__meetings
+    description: OpenF1 meetings, payload parsed. A season can hold two meetings of one name.
+    columns:
+      - name: meeting_key
+        data_tests: [unique, not_null]
+
   - name: stg_openf1__drivers
     description: OpenF1 drivers per session, payload parsed.
     data_tests:

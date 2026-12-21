@@ -1,0 +1,60 @@
+models:
+  - name: fia_documents
+    description: >
+      Codes in category, kind and offence are described in the fia_document_codes seed.
+      Every FIA season document in the lake, classified from its title (f1data.fia.document_index),
+      with its OpenF1 meeting and, where the title names one session, that session. 2022 has no
+      OpenF1 meetings, so no meeting_key. What a decision decided is in the PDF, not here.
+    columns:
+      - name: document
+        description: The PDF's lake object.
+        data_tests: [unique, not_null]
+      - name: meeting_key
+        description: >
+          The OpenF1 meeting of the same season whose name is the event's (accents, case and
+          "- Right of Review" aside), or its first words; of two, the one starting nearest the
+          publish time.
+      - name: session_key
+        description: The meeting's session the title names, if it names exactly one.
+      - name: doc_number
+        description: The FIA's document number ("Doc 62"); null in about half the titles.
+      - name: category
+        data_tests:
+          - not_null
+          - in_fia_document_codes:
+              arguments:
+                field: category
+      - name: kind
+        data_tests:
+          - not_null
+          - in_fia_document_codes:
+              arguments:
+                field: kind
+      - name: offence
+        description: Stewards' summonses, infringements and decisions only.
+        data_tests:
+          - in_fia_document_codes:
+              arguments:
+                field: offence
+      - name: car
+        description: The car a stewards' document is addressed to ("Summons - Car 63 - ...").
+      - name: cars
+        description: Every car the title names, in order.
+
+  - name: fia_document_cars
+    description: One row per car an FIA document's title names, with the driver OpenF1 has in it at the meeting.
+    data_tests:
+      - unique:
+          column_name: "format('%s/%d', document, car_number)"
+    columns:
+      - name: document
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('fia_documents')
+                field: document
+      - name: is_addressed
+        description: The document's car; false for the other parties.
+      - name: name_acronym
+        description: Null where OpenF1 has no such car at the meeting (2022, or a wrong number).
