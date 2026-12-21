@@ -23,7 +23,12 @@ COTA (9608, 9617). Centerline: `bronze_multiviewer.track_centerline`, method `cu
   `ON_TRACK_M` (no line passes at all) or onto the wrong leg. `fit_alignment` finds the shift
   and rotation (point-to-line ICP); after it Suzuka sits 0.25-0.34 m off, Shanghai 1.2-1.8 m
   (its outline's shape differs, not only its frame). track_alignment.py picks and records the
-  correction per session.
+  correction per session. Only positions at racing speed (`racing_samples`) count: in
+  qualifying most positions are in the pit lane, which a fit on all of them slides the
+  track onto (Bahrain 9468: median 15 m off before filtering, 0.10 m after).
+- **Held positions.** Hungary 2026 race (11342): 76% of positions repeat the one before;
+  it updates every ~2 s and jumps ~170 m, so runs break on the teleport and gap limits and
+  few passes are timed. Not an alignment problem.
 - So `offset` tells track from pit lane and nothing more. Driving style has to come from
   along-track signals: braking point, minimum speed and where, throttle pickup, gear,
   time per segment.

@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
@@ -10,15 +12,17 @@ from f1data.multiviewer.track_alignment import (
     CARRIED,
     FITTED,
     NONE,
+    STRETCH_ALIGNED_M,
     layout_id,
     session_alignment,
     starting_correction,
 )
 from f1data.multiviewer.track_crossings import session_crossings
 from f1data.multiviewer.track_position import (
-    alignment_gap,
+    alignment_gaps,
     apply_alignment,
     fit_alignment,
+    racing_samples,
 )
 from f1data.multiviewer.track_segments import centerline_table, segments_table
 
@@ -38,7 +42,7 @@ def session(track):
 
 
 def columns(line):
-    return (line[c].to_numpy() for c in ("x_m", "y_m", "heading_rad"))
+    return (line[c].to_numpy() for c in ("x_m", "y_m", "s_m", "heading_rad"))
 
 
 def in_feed_frame(location, alignment):
@@ -55,6 +59,23 @@ def xy(location):
     return location["x"].to_numpy() / 10, location["y"].to_numpy() / 10
 
 
+def with_xy(location, x, y):
+    """The location table with these positions, metres."""
+    return (location.set_column(location.schema.get_field_index("x"), "x", pa.array(np.round(x * 10).astype(np.int32)))
+            .set_column(location.schema.get_field_index("y"), "y", pa.array(np.round(y * 10).astype(np.int32))))
+
+
+def racing(location):
+    x, y = xy(location)
+    t = pc.cast(location["date"], pa.int64()).to_numpy() / 1e6
+    driver = location["driver_number"].to_numpy()
+    keep = np.zeros(len(t), bool)
+    for d in np.unique(driver):
+        one = driver == d
+        keep[one] = racing_samples(t[one], x[one], y[one])
+    return x[keep], y[keep]
+
+
 def prior_row(session_key, alignment, origin=FITTED, layout="", circuit_key=63):
     dx, dy, rot = alignment
     return {"session_key": session_key, "circuit_key": circuit_key, "layout_id": layout, "origin": origin,
@@ -68,12 +89,26 @@ def test_apply_alignment_rotates_then_shifts():
 
 def test_fit_recovers_a_shift_and_rotation(track, session):
     line = track[0]
-    x, y = xy(in_feed_frame(session[0], OFF))
-    assert alignment_gap(x, y, *columns(line)) > 10
-    (dx, dy, rot), gap = fit_alignment(x, y, *columns(line))
+    x, y = racing(in_feed_frame(session[0], OFF))
+    assert alignment_gaps(x, y, *columns(line))[0] > 10
+    (dx, dy, rot), (gap, worst) = fit_alignment(x, y, *columns(line))
     assert (dx, dy) == pytest.approx(OFF[:2], abs=0.2)
     assert rot == pytest.approx(OFF[2], abs=np.radians(0.05))
-    assert gap < 0.1
+    assert gap < 0.1 and worst < 0.2
+
+
+def test_racing_samples_leave_out_slow_held_and_missing_positions():
+    t = np.arange(12) * 0.25
+    x = 100 + np.r_[np.arange(4) * 12.5, [37.5] * 4, 37.5 + np.arange(1, 5) * 5.0]  # 50 m/s, held, then 20 m/s
+    y = np.zeros(12)
+    assert racing_samples(t, x, y).tolist() == [False, True, True, False] + [False] * 8
+    y[2] = np.nan
+    assert not racing_samples(t, x, y)[1:4].any()
+
+
+def test_too_few_positions_are_neither_measured_nor_fitted(track):
+    alignment, gaps = fit_alignment(np.zeros(10), np.zeros(10), *columns(track[0]))
+    assert alignment == (0.0, 0.0, 0.0) and np.isnan(gaps).all()
 
 
 def test_layout_id_follows_the_geometry(track):
@@ -89,6 +124,36 @@ def test_a_session_in_frame_needs_no_correction(track, session):
     assert row.schema == ALIGNMENT_SCHEMA
     assert alignment == (0.0, 0.0, 0.0)
     assert r["origin"] == NONE and r["fitted_session_key"] is None and r["aligned"]
+    assert r["gap_m"] < 0.1 and r["stretch_gap_m"] < 0.2 and r["samples"] > 200
+
+
+def test_a_session_spent_in_the_pit_lane_isnt_moved_onto_it(track, session):
+    # A pit lane 15 m off the bottom straight, driven at 20 m/s up and down for longer than the laps take.
+    location = session[0]
+    t = np.arange(0, 600, 0.25)
+    pit_x, pit_y = 50 + np.abs((20 * t) % 600 - 300), np.full(len(t), -15.0)
+    start = location["date"][0].as_py()
+    pit = pa.table({
+        "date": pa.array([start + timedelta(seconds=float(s)) for s in t], location.schema.field("date").type),
+        "driver_number": pa.array(np.full(len(t), 99), pa.int16()),
+        "x": pa.array(np.round(pit_x * 10).astype(np.int32)), "y": pa.array(np.round(pit_y * 10).astype(np.int32)),
+    })
+    both = pa.concat_tables([location, pit])
+    x, y = xy(both)
+    assert np.median(np.abs(y[(x > 50) & (x < 350)])) > 10  # most positions are in the pit lane
+    alignment, row = session_alignment(both, *track, [], session_key=9000, meeting_key=1229)
+    assert alignment == (0.0, 0.0, 0.0) and row.to_pylist()[0]["aligned"]
+
+
+def test_a_stretch_that_doesnt_match_the_layout_is_flagged(track, session):
+    # The feed's path runs 8 m off the outline along part of the bottom straight; the rest matches.
+    x, y = xy(session[0])
+    local = (x > 100) & (x < 300) & (y < 30)
+    alignment, row = session_alignment(with_xy(session[0], x, np.where(local, y - 8, y)), *track, [],
+                                       session_key=9000, meeting_key=1229)
+    r = row.to_pylist()[0]
+    assert r["gap_m"] <= ALIGNED_M and r["stretch_gap_m"] > STRETCH_ALIGNED_M
+    assert not r["aligned"] and r["origin"] == NONE
 
 
 def test_a_discrepancy_is_fitted_on_the_session_that_shows_it(track, session):
