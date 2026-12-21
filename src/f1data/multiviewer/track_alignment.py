@@ -83,6 +83,15 @@ ALIGNMENT_SCHEMA = pa.schema([
 IDENTITY = (0.0, 0.0, 0.0)
 
 
+def alignment_key(alignment) -> str:
+    """A correction as text, to the millimetre and microradian: crossings computed with equal keys are the same.
+
+    Crossings computed before alignment existed were computed with IDENTITY.
+    """
+    dx, dy, rot = (0.0 if abs(v) < 5e-7 else v for v in alignment)  # no "-0.000"
+    return f"{dx:.3f},{dy:.3f},{rot:.6f}"
+
+
 def layout_id(centerline: pa.Table) -> str:
     """A fingerprint of a centerline's geometry (its points to the centimetre, in order), with its method."""
     line = centerline.sort_by("point")

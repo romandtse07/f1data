@@ -11,8 +11,10 @@ from f1data.multiviewer.track_alignment import (
     ALIGNMENT_SCHEMA,
     CARRIED,
     FITTED,
+    IDENTITY,
     NONE,
     STRETCH_ALIGNED_M,
+    alignment_key,
     layout_id,
     layout_ids,
     session_alignment,
@@ -236,3 +238,9 @@ def test_layout_ids_per_meeting(track):
     ids = layout_ids(pa.concat_tables([moved, line.take(np.arange(line.num_rows)[::-1])]))
     assert ids == {1229: layout_id(line), 1300: layout_id(moved)}
     assert layout_ids(line.slice(0, 0)) == {}
+
+
+def test_alignment_key_is_stable_text():
+    assert alignment_key(IDENTITY) == alignment_key((-1e-9, 0.0, -1e-9)) == "0.000,0.000,0.000000"
+    assert alignment_key((-9.0, 29.8, 0.0002)) == "-9.000,29.800,0.000200"
+    assert alignment_key((-9.0, 29.8, 0.0002)) != alignment_key((-9.0, 29.801, 0.0002))

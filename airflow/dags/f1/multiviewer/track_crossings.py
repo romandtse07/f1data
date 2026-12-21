@@ -16,8 +16,10 @@ A session is due when it has a location file, its meeting has a centerline and s
 current `METHOD` (bronze_multiviewer.track_segments), and it has no crossings file computed with
 that method yet (the file's `method` metadata) or no alignment file for its meeting's current
 layout (the file's `layout_id` metadata): so a layout MultiViewer redraws, or sessions computed
-before alignment existed, are computed again by themselves. At most `max_sessions` per run,
-newest first. To compute again:
+before alignment existed, are checked again by themselves. A session due only for its alignment
+keeps its crossings when the correction it gets is the one they were computed with (the crossings
+file's `alignment` metadata; none before alignment existed): only its alignment file is written.
+At most `max_sessions` per run, newest first. Forced sessions always compute both:
 - `session_keys`: these sessions, even if done (they don't count toward `max_sessions`)
 - `meeting_keys`: every session of these meetings, likewise
 - `recompute_all`: every session in scope, e.g. after the segments changed for a re-pulled layout
@@ -48,6 +50,8 @@ from f1data.lake import lake_name, lake_table, partition_values
 from f1data.multiviewer.track_alignment import (
     ALIGNMENT_ENDPOINT,
     ALIGNMENT_SCHEMA,
+    IDENTITY,
+    alignment_key,
     layout_id,
     layout_ids,
     session_alignment,
@@ -76,13 +80,13 @@ def _prior_alignments(circuit_key: int, layout: str) -> list[dict]:
     return rows.to_pylist()
 
 
-def _sessions_with(endpoint: str, key: str, ok) -> set[int]:
-    """Sessions whose MultiViewer file for this endpoint has metadata `key` that ok(session_key, value) accepts."""
-    found = set()
+def _session_metadata(endpoint: str) -> dict[int, dict[str, str]]:
+    """session_key: custom metadata of every per-session file a MultiViewer endpoint has in the lake."""
+    found = {}
     for name, metadata in lake_files_metadata(lake_table(multiviewer.SOURCE, endpoint)).items():
         keys = partition_values(name)
-        if "session_key" in keys and ok(keys["session_key"], metadata.get(key)):
-            found.add(keys["session_key"])
+        if "session_key" in keys:
+            found[keys["session_key"]] = metadata
     return found
 
 
@@ -118,9 +122,14 @@ def select_sessions(params=None):
 
     columns = ["meeting_key", "point", "x_m", "y_m", "method"]
     layout_of = layout_ids(bronze_table(multiviewer.SOURCE, CENTERLINE_ENDPOINT, columns, method=METHOD))
-    computed = _sessions_with(CROSSINGS_ENDPOINT, "method", lambda k, v: v == METHOD)
-    aligned = _sessions_with(ALIGNMENT_ENDPOINT, "layout_id", lambda k, v: v == layout_of.get(meeting_of.get(k)))
-    done = computed & aligned
+    # The correction each session's crossings were computed with, where they're current.
+    computed_with = {
+        k: m.get("alignment", alignment_key(IDENTITY))
+        for k, m in _session_metadata(CROSSINGS_ENDPOINT).items() if m.get("method") == METHOD
+    }
+    aligned = {k for k, m in _session_metadata(ALIGNMENT_ENDPOINT).items()
+               if m.get("layout_id") == layout_of.get(meeting_of.get(k))}
+    done = set(computed_with) & aligned
     due = sorted(in_scope if params["recompute_all"] else in_scope - done, reverse=True)
     due = [k for k in due if k not in forced][:params["max_sessions"]]
     todo = sorted(forced) + due
@@ -128,7 +137,8 @@ def select_sessions(params=None):
           f"{len(todo)} to compute"
           + (" (recompute_all)" if params["recompute_all"] else ""))
     return [
-        {"session_key": k, "meeting_key": meeting_of[k], "year": location[k], "has_car_data": k in car_data}
+        {"session_key": k, "meeting_key": meeting_of[k], "year": location[k], "has_car_data": k in car_data,
+         "forced": k in forced or params["recompute_all"], "computed_with": computed_with.get(k)}
         for k in todo
     ]
 
@@ -143,9 +153,6 @@ def compute_crossings(session):
     key, meeting, year = session["session_key"], session["meeting_key"], session["year"]
     get_current_context()["label"] = f"{year} session {key}"
     location = read_lake_file(lake_name(OPENF1, "location", year, session_key=key), _LOCATION_COLUMNS)
-    car_data = None
-    if session["has_car_data"]:
-        car_data = read_lake_file(lake_name(OPENF1, "car_data", year, session_key=key), _CAR_COLUMNS)
     line = bronze_table(multiviewer.SOURCE, CENTERLINE_ENDPOINT, _CENTERLINE_COLUMNS, meeting_key=meeting, method=METHOD)
     segments = bronze_table(multiviewer.SOURCE, SEGMENTS_ENDPOINT, _SEGMENTS_COLUMNS, meeting_key=meeting, method=METHOD)
     layout = layout_id(line)
@@ -154,15 +161,23 @@ def compute_crossings(session):
     row = aligned.to_pylist()[0]
     print(f"session {key}: alignment {row['origin']} (from session {row['fitted_session_key']}), "
           f"median gap {row['raw_gap_m']} m -> {row['gap_m']} m" + ("" if row["aligned"] else ", NOT aligned"))
+    alignment_name = lake_name(multiviewer.SOURCE, ALIGNMENT_ENDPOINT, year, session_key=key)
+    alignment_metadata = {"layout_id": layout}
+    if not session["forced"] and session["computed_with"] == alignment_key(alignment):
+        print(f"session {key}: crossings already computed with this correction, kept")
+        return [write_and_upload(aligned, alignment_name, metadata=alignment_metadata)]
+
+    car_data = None
+    if session["has_car_data"]:
+        car_data = read_lake_file(lake_name(OPENF1, "car_data", year, session_key=key), _CAR_COLUMNS)
     table = session_crossings(location, car_data, line, segments, session_key=key, meeting_key=meeting,
                               alignment=alignment)
     print(f"session {key}: {table.num_rows} passes")
     # Written even when empty, so the session counts as done; the metadata says with which method.
     name = lake_name(multiviewer.SOURCE, CROSSINGS_ENDPOINT, year, session_key=key)
-    alignment_name = lake_name(multiviewer.SOURCE, ALIGNMENT_ENDPOINT, year, session_key=key)
     # Crossings first: the alignment file's layout_id is what marks the session done for this layout.
-    return [write_and_upload(table, name, metadata={"method": METHOD}),
-            write_and_upload(aligned, alignment_name, metadata={"layout_id": layout})]
+    return [write_and_upload(table, name, metadata={"method": METHOD, "alignment": alignment_key(alignment)}),
+            write_and_upload(aligned, alignment_name, metadata=alignment_metadata)]
 
 
 # all_done: publish what did upload even if some sessions failed.
