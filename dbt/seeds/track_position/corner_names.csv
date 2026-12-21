@@ -34,7 +34,10 @@ circuit_key,corner_number,corner_letter,first_layout_year,last_layout_year,name,
 6,2,,2022,,Tamburello,ordered,https://en.wikipedia.org/wiki/Imola_Circuit,
 6,3,,2022,,Tamburello,ordered,https://en.wikipedia.org/wiki/Imola_Circuit,
 6,4,,2022,,Tamburello,ordered,https://en.wikipedia.org/wiki/Imola_Circuit,
+6,5,,2022,,Variante Villeneuve,ordered,https://www.openstreetmap.org/way/1021771397,https://en.wikipedia.org/wiki/Imola_Circuit
+6,6,,2022,,Variante Villeneuve,ordered,https://www.openstreetmap.org/way/1025616640,https://en.wikipedia.org/wiki/Imola_Circuit
 6,7,,2022,,Tosa,ordered,https://en.wikipedia.org/wiki/Imola_Circuit,
+6,9,,2022,,Piratella,ordered,https://www.openstreetmap.org/way/7920430,https://en.wikipedia.org/wiki/Imola_Circuit
 6,14,,2022,,Variante Alta,ordered,https://en.wikipedia.org/wiki/Imola_Circuit,
 6,15,,2022,,Variante Alta,ordered,https://en.wikipedia.org/wiki/Imola_Circuit,
 6,17,,2022,,Rivazza,ordered,https://en.wikipedia.org/wiki/Imola_Circuit,
@@ -126,23 +129,23 @@ circuit_key,corner_number,corner_letter,first_layout_year,last_layout_year,name,
 39,9,,2021,,Variante Ascari,numbered,https://www.formula1.com/en/latest/article/explained-how-every-corner-at-monza-got-its-name.53lIthEwI2Ko9BC8YRnuZK,https://it.wikipedia.org/wiki/Autodromo_nazionale_di_Monza
 39,10,,2021,,Variante Ascari,numbered,https://www.formula1.com/en/latest/article/explained-how-every-corner-at-monza-got-its-name.53lIthEwI2Ko9BC8YRnuZK,https://it.wikipedia.org/wiki/Autodromo_nazionale_di_Monza
 39,11,,2021,,Curva Alboreto,numbered,https://www.formula1.com/en/latest/article/explained-how-every-corner-at-monza-got-its-name.53lIthEwI2Ko9BC8YRnuZK,https://it.wikipedia.org/wiki/Autodromo_nazionale_di_Monza
-46,1,,2025,,First Curve,numbered,https://ja.wikipedia.org/wiki/%E9%88%B4%E9%B9%BF%E3%82%B5%E3%83%BC%E3%82%AD%E3%83%83%E3%83%88,
-46,2,,2025,,First Curve,numbered,https://ja.wikipedia.org/wiki/%E9%88%B4%E9%B9%BF%E3%82%B5%E3%83%BC%E3%82%AD%E3%83%83%E3%83%88,
-46,3,,2025,,Esses,ordered,https://en.wikipedia.org/wiki/Suzuka_International_Racing_Course,https://ja.wikipedia.org/wiki/%E9%88%B4%E9%B9%BF%E3%82%B5%E3%83%BC%E3%82%AD%E3%83%83%E3%83%88
-46,4,,2025,,Esses,ordered,https://en.wikipedia.org/wiki/Suzuka_International_Racing_Course,https://ja.wikipedia.org/wiki/%E9%88%B4%E9%B9%BF%E3%82%B5%E3%83%BC%E3%82%AD%E3%83%83%E3%83%88
-46,5,,2025,,Esses,ordered,https://en.wikipedia.org/wiki/Suzuka_International_Racing_Course,https://ja.wikipedia.org/wiki/%E9%88%B4%E9%B9%BF%E3%82%B5%E3%83%BC%E3%82%AD%E3%83%83%E3%83%88
-46,6,,2025,,Esses,ordered,https://en.wikipedia.org/wiki/Suzuka_International_Racing_Course,https://ja.wikipedia.org/wiki/%E9%88%B4%E9%B9%BF%E3%82%B5%E3%83%BC%E3%82%AD%E3%83%83%E3%83%88
-46,7,,2025,,Dunlop,numbered,https://en.wikipedia.org/wiki/Suzuka_International_Racing_Course,https://ja.wikipedia.org/wiki/%E9%88%B4%E9%B9%BF%E3%82%B5%E3%83%BC%E3%82%AD%E3%83%83%E3%83%88
-46,8,,2025,,Degner,ordered,https://en.wikipedia.org/wiki/Suzuka_International_Racing_Course,https://ja.wikipedia.org/wiki/%E9%88%B4%E9%B9%BF%E3%82%B5%E3%83%BC%E3%82%AD%E3%83%83%E3%83%88
-46,9,,2025,,Degner,ordered,https://en.wikipedia.org/wiki/Suzuka_International_Racing_Course,https://ja.wikipedia.org/wiki/%E9%88%B4%E9%B9%BF%E3%82%B5%E3%83%BC%E3%82%AD%E3%83%83%E3%83%88
+46,1,,2025,,First Curve,numbered,https://www.openstreetmap.org/way/183391643,https://ja.wikipedia.org/wiki/%E9%88%B4%E9%B9%BF%E3%82%B5%E3%83%BC%E3%82%AD%E3%83%83%E3%83%88
+46,2,,2025,,First Curve,numbered,https://www.openstreetmap.org/way/183391644,https://ja.wikipedia.org/wiki/%E9%88%B4%E9%B9%BF%E3%82%B5%E3%83%BC%E3%82%AD%E3%83%83%E3%83%88
+46,3,,2025,,Esses,numbered,https://www.openstreetmap.org/way/183391636,https://ja.wikipedia.org/wiki/%E9%88%B4%E9%B9%BF%E3%82%B5%E3%83%BC%E3%82%AD%E3%83%83%E3%83%88
+46,4,,2025,,Esses,numbered,https://www.openstreetmap.org/way/183391628,https://ja.wikipedia.org/wiki/%E9%88%B4%E9%B9%BF%E3%82%B5%E3%83%BC%E3%82%AD%E3%83%83%E3%83%88
+46,5,,2025,,Esses,numbered,https://www.openstreetmap.org/way/183391629,https://ja.wikipedia.org/wiki/%E9%88%B4%E9%B9%BF%E3%82%B5%E3%83%BC%E3%82%AD%E3%83%83%E3%83%88
+46,6,,2025,,Esses,numbered,https://www.openstreetmap.org/way/183391631,https://ja.wikipedia.org/wiki/%E9%88%B4%E9%B9%BF%E3%82%B5%E3%83%BC%E3%82%AD%E3%83%83%E3%83%88
+46,7,,2025,,Dunlop,numbered,https://www.openstreetmap.org/way/183391630,https://ja.wikipedia.org/wiki/%E9%88%B4%E9%B9%BF%E3%82%B5%E3%83%BC%E3%82%AD%E3%83%83%E3%83%88
+46,8,,2025,,Degner,numbered,https://www.openstreetmap.org/way/183391641,https://ja.wikipedia.org/wiki/%E9%88%B4%E9%B9%BF%E3%82%B5%E3%83%BC%E3%82%AD%E3%83%83%E3%83%88
+46,9,,2025,,Degner,numbered,https://www.openstreetmap.org/way/183391664,https://ja.wikipedia.org/wiki/%E9%88%B4%E9%B9%BF%E3%82%B5%E3%83%BC%E3%82%AD%E3%83%83%E3%83%88
 46,10,,2025,,110R,ordered,https://ja.wikipedia.org/wiki/%E9%88%B4%E9%B9%BF%E3%82%B5%E3%83%BC%E3%82%AD%E3%83%83%E3%83%88,
-46,11,,2025,,Hairpin,ordered,https://en.wikipedia.org/wiki/Suzuka_International_Racing_Course,https://ja.wikipedia.org/wiki/%E9%88%B4%E9%B9%BF%E3%82%B5%E3%83%BC%E3%82%AD%E3%83%83%E3%83%88
+46,11,,2025,,Hairpin,numbered,https://www.openstreetmap.org/way/183391646,https://ja.wikipedia.org/wiki/%E9%88%B4%E9%B9%BF%E3%82%B5%E3%83%BC%E3%82%AD%E3%83%83%E3%83%88
 46,12,,2025,,200R,ordered,https://en.wikipedia.org/wiki/Suzuka_International_Racing_Course,https://ja.wikipedia.org/wiki/%E9%88%B4%E9%B9%BF%E3%82%B5%E3%83%BC%E3%82%AD%E3%83%83%E3%83%88
-46,13,,2025,,Spoon,ordered,https://en.wikipedia.org/wiki/Suzuka_International_Racing_Course,https://ja.wikipedia.org/wiki/%E9%88%B4%E9%B9%BF%E3%82%B5%E3%83%BC%E3%82%AD%E3%83%83%E3%83%88
-46,14,,2025,,Spoon,ordered,https://en.wikipedia.org/wiki/Suzuka_International_Racing_Course,https://ja.wikipedia.org/wiki/%E9%88%B4%E9%B9%BF%E3%82%B5%E3%83%BC%E3%82%AD%E3%83%83%E3%83%88
-46,15,,2025,,130R,numbered,https://en.wikipedia.org/wiki/Suzuka_International_Racing_Course,https://ja.wikipedia.org/wiki/%E9%88%B4%E9%B9%BF%E3%82%B5%E3%83%BC%E3%82%AD%E3%83%83%E3%83%88
-46,16,,2025,,Casio Triangle,ordered,https://en.wikipedia.org/wiki/Suzuka_International_Racing_Course,https://ja.wikipedia.org/wiki/%E9%88%B4%E9%B9%BF%E3%82%B5%E3%83%BC%E3%82%AD%E3%83%83%E3%83%88
-46,17,,2025,,Casio Triangle,ordered,https://en.wikipedia.org/wiki/Suzuka_International_Racing_Course,https://ja.wikipedia.org/wiki/%E9%88%B4%E9%B9%BF%E3%82%B5%E3%83%BC%E3%82%AD%E3%83%83%E3%83%88
+46,13,,2025,,Spoon,numbered,https://www.openstreetmap.org/way/183391647,https://ja.wikipedia.org/wiki/%E9%88%B4%E9%B9%BF%E3%82%B5%E3%83%BC%E3%82%AD%E3%83%83%E3%83%88
+46,14,,2025,,Spoon,numbered,https://www.openstreetmap.org/way/183391648,https://ja.wikipedia.org/wiki/%E9%88%B4%E9%B9%BF%E3%82%B5%E3%83%BC%E3%82%AD%E3%83%83%E3%83%88
+46,15,,2025,,130R,numbered,https://www.openstreetmap.org/way/183391652,https://ja.wikipedia.org/wiki/%E9%88%B4%E9%B9%BF%E3%82%B5%E3%83%BC%E3%82%AD%E3%83%83%E3%83%88
+46,16,,2025,,Casio Triangle,numbered,https://www.openstreetmap.org/way/411289989,https://ja.wikipedia.org/wiki/%E9%88%B4%E9%B9%BF%E3%82%B5%E3%83%BC%E3%82%AD%E3%83%83%E3%83%88
+46,17,,2025,,Casio Triangle,numbered,https://www.openstreetmap.org/way/183391639,https://ja.wikipedia.org/wiki/%E9%88%B4%E9%B9%BF%E3%82%B5%E3%83%BC%E3%82%AD%E3%83%83%E3%83%88
 46,18,,2025,,Final Corner,ordered,https://ja.wikipedia.org/wiki/%E9%88%B4%E9%B9%BF%E3%82%B5%E3%83%BC%E3%82%AD%E3%83%83%E3%83%88,
 55,1,,2021,,Tarzanbocht,numbered,https://www.mercedesamgf1.com/news/explained-how-the-zandvoort-corners-got-their-names,https://en.wikipedia.org/wiki/Circuit_Zandvoort
 55,2,,2021,,Gerlachbocht,numbered,https://www.mercedesamgf1.com/news/explained-how-the-zandvoort-corners-got-their-names,https://en.wikipedia.org/wiki/Circuit_Zandvoort
