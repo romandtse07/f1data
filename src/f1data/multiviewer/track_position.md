@@ -17,6 +17,18 @@ COTA (9608, 9617). Centerline: `bronze_multiviewer.track_centerline`, method `cu
 - **The pit lane is a separate snapped path.** Bahrain's runs at a constant -15.2 m offset.
   Cars teleport onto it (driver 10: 570 m in 0.22 s at pit entry), and positions in it
   can jump backwards ~40 m, so s can cross the same point twice.
+- **The feed's frame isn't always the outline's.** Measured 2026-12-20: Suzuka 2023-24
+  positions sit ~31 m (shift) off its 2025 outline, Shanghai 2024-25 ~5 m off its 2019 one;
+  drivers still agree with each other to 0.1-0.4 m. Off by that much, samples fall outside
+  `ON_TRACK_M` (no line passes at all) or onto the wrong leg. `fit_alignment` finds the shift
+  and rotation (point-to-line ICP); after it Suzuka sits 0.25-0.34 m off, Shanghai 1.2-1.8 m
+  (its outline's shape differs, not only its frame). track_alignment.py picks and records the
+  correction per session. Only positions at racing speed (`racing_samples`) count: in
+  qualifying most positions are in the pit lane, which a fit on all of them slides the
+  track onto (Bahrain 9468: median 15 m off before filtering, 0.10 m after).
+- **Held positions.** Hungary 2026 race (11342): 76% of positions repeat the one before;
+  it updates every ~2 s and jumps ~170 m, so runs break on the teleport and gap limits and
+  few passes are timed. Not an alignment problem.
 - So `offset` tells track from pit lane and nothing more. Driving style has to come from
   along-track signals: braking point, minimum speed and where, throttle pickup, gear,
   time per segment.

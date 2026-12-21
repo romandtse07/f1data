@@ -18,6 +18,7 @@ from typing import get_args
 from f1data import fia, jolpica, multiviewer
 from f1data.jolpica.history import ENDPOINTS as JOLPICA_ENDPOINTS
 from f1data.lake import lake_table, split_lake_table
+from f1data.multiviewer.track_alignment import ALIGNMENT_ENDPOINT
 from f1data.multiviewer.track_crossings import CROSSINGS_ENDPOINT
 from f1data.multiviewer.track_layout import LAYOUT_ENDPOINT
 from f1data.openf1 import SOURCE as OPENF1
@@ -27,7 +28,7 @@ from f1data.openf1.extract import FCT_ENDPOINTS
 # Every source and the endpoints it holds in the lake.
 LAKE_SOURCES: dict[str, tuple[str, ...]] = {
     OPENF1: (*get_args(DimEndpoint), *FCT_ENDPOINTS),
-    multiviewer.SOURCE: (LAYOUT_ENDPOINT, CROSSINGS_ENDPOINT),
+    multiviewer.SOURCE: (LAYOUT_ENDPOINT, CROSSINGS_ENDPOINT, ALIGNMENT_ENDPOINT),
     jolpica.SOURCE: tuple(JOLPICA_ENDPOINTS),
     fia.SOURCE: (fia.PROVISIONS_ENDPOINT, fia.DOCUMENT_INDEX_ENDPOINT),
 }

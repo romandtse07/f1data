@@ -6,11 +6,23 @@ placed on the meeting's MultiViewer centerline (f1data.multiviewer.track_crossin
 file per session: multiviewer/track_crossings/year=YYYY/session_key=N/part-0.parquet
 (bronze_multiviewer.track_crossings in BigQuery). dbt assigns laps and segment times from it.
 
+Positions are first moved into the centerline's frame where OpenF1's differs (f1data.multiviewer.track_alignment):
+each session starts from the correction last fitted for its circuit and layout (bronze_multiviewer.track_alignment),
+checks it against its own positions, and fits a new one if it no longer holds. What it applied goes to
+multiviewer/track_alignment/year=YYYY/session_key=N/part-0.parquet, next to the crossings file, so a discrepancy is
+patched in the first session that shows it and later sessions start from the patch.
+
 A session is due when it has a location file, its meeting has a centerline and segments of the
 current `METHOD` (bronze_multiviewer.track_segments), and it has no crossings file computed with
-that method yet (the file's `method` metadata). At most `max_sessions` per run, newest first. To
-compute again:
+that method yet (the file's `method` metadata) or no alignment file for its meeting's current
+layout (the file's `layout_id` metadata): so a layout MultiViewer redraws, or sessions computed
+before alignment existed, are checked again by themselves. A session due only for its alignment
+keeps its crossings when they were computed on the same layout with the correction it gets (the
+crossings file's `layout_id` and `alignment` metadata; uncorrected before alignment existed): only
+its alignment file is written.
+At most `max_sessions` per run, newest first. Forced sessions always compute both:
 - `session_keys`: these sessions, even if done (they don't count toward `max_sessions`)
+- `meeting_keys`: every session of these meetings, likewise
 - `recompute_all`: every session in scope, e.g. after the segments changed for a re-pulled layout
 
 Runs after any f1_fact_extract run that wrote files and any multiviewer_track_segments run, and
@@ -19,6 +31,7 @@ external table gets made.
 """
 
 from airflow.sdk import Param, dag, get_current_context, task
+from google.api_core.exceptions import NotFound
 from include.gcloud_bronze import bronze_rows, bronze_table
 from include.gcloud_lake import (
     lake_files,
@@ -35,6 +48,14 @@ from include.lake_assets import (
 
 from f1data import multiviewer
 from f1data.lake import lake_name, lake_table, partition_values
+from f1data.multiviewer.track_alignment import (
+    ALIGNMENT_ENDPOINT,
+    IDENTITY,
+    alignment_key,
+    layout_id,
+    layout_ids,
+    session_alignment,
+)
 from f1data.multiviewer.track_crossings import CROSSINGS_ENDPOINT, session_crossings
 from f1data.multiviewer.track_segments import (
     CENTERLINE_ENDPOINT,
@@ -49,6 +70,35 @@ _CENTERLINE_COLUMNS = ["point", "x_m", "y_m", "s_m", "heading_rad", "lap_length_
 _SEGMENTS_COLUMNS = ["segment", "start_m", "circuit_key", "layout_year", "method"]
 
 
+# What track_alignment.starting_correction reads: few columns, so ones added later don't need the table rebuilt.
+_PRIOR_COLUMNS = ["session_key", "circuit_key", "layout_id", "origin", "aligned", "dx_m", "dy_m", "rotation_rad"]
+
+
+def _computed_with(layout: str | None, alignment: str) -> str:
+    """What a session's crossings were computed with: its layout_id and alignment_key."""
+    return f"{layout} {alignment}"
+
+
+def _prior_alignments(circuit_key: int, layout: str) -> list[dict]:
+    """Rows of bronze_multiviewer.track_alignment for this circuit and layout; none before the table exists."""
+    try:
+        rows = bronze_table(multiviewer.SOURCE, ALIGNMENT_ENDPOINT, _PRIOR_COLUMNS,
+                            circuit_key=circuit_key, layout_id=layout)
+    except NotFound:
+        return []
+    return rows.to_pylist()
+
+
+def _session_metadata(endpoint: str) -> dict[int, dict[str, str]]:
+    """session_key: custom metadata of every per-session file a MultiViewer endpoint has in the lake."""
+    found = {}
+    for name, metadata in lake_files_metadata(lake_table(multiviewer.SOURCE, endpoint)).items():
+        keys = partition_values(name)
+        if "session_key" in keys:
+            found[keys["session_key"]] = metadata
+    return found
+
+
 def _session_files(endpoint: str) -> dict[int, int]:
     """session_key: year of every per-session file an OpenF1 fact endpoint has in the lake."""
     found = {}
@@ -61,7 +111,6 @@ def _session_files(endpoint: str) -> dict[int, int]:
 
 @task
 def select_sessions(params=None):
-    forced = {int(k) for k in params["session_keys"] or []}
     location = _session_files("location")
     car_data = _session_files("car_data")
     meeting_of = {r["session_key"]: r["meeting_key"] for r in bronze_rows(OPENF1, "sessions", ["session_key", "meeting_key"])}
@@ -70,21 +119,44 @@ def select_sessions(params=None):
         if r["method"] == METHOD
     }
     in_scope = {k for k in location if meeting_of.get(k) in with_lines}
+    forced = {int(k) for k in params["session_keys"] or []}
     unknown = forced - in_scope
     if unknown:
         raise ValueError(f"session_keys without location data or a {METHOD} centerline: {sorted(unknown)}")
+    meetings = {int(m) for m in params["meeting_keys"] or []}
+    unknown = meetings - {meeting_of[k] for k in in_scope}
+    if unknown:
+        raise ValueError(f"meeting_keys with no session with location data and a {METHOD} centerline: {sorted(unknown)}")
+    forced |= {k for k in in_scope if meeting_of[k] in meetings}
 
-    done = set()
-    for name, metadata in lake_files_metadata(lake_table(multiviewer.SOURCE, CROSSINGS_ENDPOINT)).items():
-        if metadata.get("method") == METHOD and "session_key" in partition_values(name):
-            done.add(partition_values(name)["session_key"])
+    columns = ["meeting_key", "point", "x_m", "y_m", "method"]
+    layout_of = layout_ids(bronze_table(multiviewer.SOURCE, CENTERLINE_ENDPOINT, columns, method=METHOD))
+    crossings = _session_metadata(CROSSINGS_ENDPOINT)
+    alignments = _session_metadata(ALIGNMENT_ENDPOINT)
+    # The layout and correction each session's crossings (of METHOD) were computed with. Crossings from
+    # before alignment existed (no alignment file either) are uncorrected on today's layout; any others
+    # that don't say are unknown (None), so they're computed again when due.
+    computed_with = {}
+    for k, m in crossings.items():
+        if m.get("method") != METHOD:
+            continue
+        if "alignment" in m:
+            computed_with[k] = _computed_with(m.get("layout_id"), m["alignment"])
+        elif k not in alignments:
+            computed_with[k] = _computed_with(layout_of.get(meeting_of.get(k)), alignment_key(IDENTITY))
+        else:
+            computed_with[k] = None
+    aligned = {k for k, m in alignments.items() if m.get("layout_id") == layout_of.get(meeting_of.get(k))}
+    done = set(computed_with) & aligned
     due = sorted(in_scope if params["recompute_all"] else in_scope - done, reverse=True)
     due = [k for k in due if k not in forced][:params["max_sessions"]]
     todo = sorted(forced) + due
-    print(f"{len(in_scope)} sessions in scope, {len(done & in_scope)} done with {METHOD}, {len(todo)} to compute"
+    print(f"{len(in_scope)} sessions in scope, {len(done & in_scope)} done with {METHOD} and their layout's alignment, "
+          f"{len(todo)} to compute"
           + (" (recompute_all)" if params["recompute_all"] else ""))
     return [
-        {"session_key": k, "meeting_key": meeting_of[k], "year": location[k], "has_car_data": k in car_data}
+        {"session_key": k, "meeting_key": meeting_of[k], "year": location[k], "has_car_data": k in car_data,
+         "forced": k in forced or params["recompute_all"], "computed_with": computed_with.get(k)}
         for k in todo
     ]
 
@@ -99,16 +171,32 @@ def compute_crossings(session):
     key, meeting, year = session["session_key"], session["meeting_key"], session["year"]
     get_current_context()["label"] = f"{year} session {key}"
     location = read_lake_file(lake_name(OPENF1, "location", year, session_key=key), _LOCATION_COLUMNS)
+    line = bronze_table(multiviewer.SOURCE, CENTERLINE_ENDPOINT, _CENTERLINE_COLUMNS, meeting_key=meeting, method=METHOD)
+    segments = bronze_table(multiviewer.SOURCE, SEGMENTS_ENDPOINT, _SEGMENTS_COLUMNS, meeting_key=meeting, method=METHOD)
+    layout = layout_id(line)
+    prior = _prior_alignments(segments["circuit_key"][0].as_py(), layout)
+    alignment, aligned = session_alignment(location, line, segments, prior, session_key=key, meeting_key=meeting)
+    row = aligned.to_pylist()[0]
+    print(f"session {key}: alignment {row['origin']} (from session {row['fitted_session_key']}), "
+          f"median gap {row['raw_gap_m']} m -> {row['gap_m']} m" + ("" if row["aligned"] else ", NOT aligned"))
+    alignment_name = lake_name(multiviewer.SOURCE, ALIGNMENT_ENDPOINT, year, session_key=key)
+    alignment_metadata = {"layout_id": layout}
+    computed_with = _computed_with(layout, alignment_key(alignment))
+    if not session["forced"] and session["computed_with"] == computed_with:
+        print(f"session {key}: crossings already computed on this layout with this correction, kept")
+        return [write_and_upload(aligned, alignment_name, metadata=alignment_metadata)]
+
     car_data = None
     if session["has_car_data"]:
         car_data = read_lake_file(lake_name(OPENF1, "car_data", year, session_key=key), _CAR_COLUMNS)
-    line = bronze_table(multiviewer.SOURCE, CENTERLINE_ENDPOINT, _CENTERLINE_COLUMNS, meeting_key=meeting, method=METHOD)
-    segments = bronze_table(multiviewer.SOURCE, SEGMENTS_ENDPOINT, _SEGMENTS_COLUMNS, meeting_key=meeting, method=METHOD)
-    table = session_crossings(location, car_data, line, segments, session_key=key, meeting_key=meeting)
+    table = session_crossings(location, car_data, line, segments, session_key=key, meeting_key=meeting,
+                              alignment=alignment)
     print(f"session {key}: {table.num_rows} passes")
     # Written even when empty, so the session counts as done; the metadata says with which method.
     name = lake_name(multiviewer.SOURCE, CROSSINGS_ENDPOINT, year, session_key=key)
-    return [write_and_upload(table, name, metadata={"method": METHOD})]
+    # Crossings first: the alignment file's layout_id is what marks the session done for this layout.
+    return [write_and_upload(table, name, metadata={"method": METHOD, "layout_id": layout, "alignment": alignment_key(alignment)}),
+            write_and_upload(aligned, alignment_name, metadata=alignment_metadata)]
 
 
 # all_done: publish what did upload even if some sessions failed.
@@ -132,6 +220,8 @@ def all_sessions_computed(uploads):
     params={
         "session_keys": Param(None, type=["array", "null"],
                               description="Compute these sessions even if done (on top of max_sessions)"),
+        "meeting_keys": Param(None, type=["array", "null"],
+                              description="Compute every session of these meetings even if done (on top of max_sessions)"),
         "max_sessions": Param(50, type="integer", minimum=0,
                               description="Most due sessions to compute this run, newest first"),
         "recompute_all": Param(False, type="boolean", description="Treat every session in scope as due"),

@@ -10,12 +10,18 @@ one method) go in; one row per pass comes out:
 The boundaries are the segments' starts, so `segment` names the corner or straight a pass
 enters. Placing and timing are track_position's (match_to_centerline, crossing_times); see
 track_position.md for the methods. Laps are assigned downstream (dbt), from OpenF1 laps.
+Positions are first moved into the centerline's frame by `alignment` (track_alignment
+chooses it), where the feed's frame differs.
 """
 import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 
-from f1data.multiviewer.track_position import crossing_times, match_to_centerline
+from f1data.multiviewer.track_position import (
+    apply_alignment,
+    crossing_times,
+    match_to_centerline,
+)
 
 CROSSINGS_ENDPOINT = "track_crossings"
 
@@ -85,12 +91,14 @@ def session_crossings(
         *,
         session_key: int,
         meeting_key: int,
+        alignment: tuple[float, float, float] = (0.0, 0.0, 0.0),
     ) -> pa.Table:
     """One row per boundary pass of every driver in the session (CROSSINGS_SCHEMA), in driver and time order.
 
     location: date, driver_number, x, y (OpenF1, decimetres); car_data: date, driver_number,
     speed (km/h), or None if the session has none; centerline and segments: the meeting's rows of their bronze tables, one method.
-    A driver with no car_data still gets passes, without speed_fit.
+    A driver with no car_data still gets passes, without speed_fit. alignment: (dx_m, dy_m,
+    rotation_rad) applied to the positions first (track_position.apply_alignment).
     """
     method = _one(centerline, "method", "centerline")
     if _one(segments, "method", "segments") != method:
@@ -118,6 +126,10 @@ def session_crossings(
     origin_us = int(_micros(loc["date"]).min()) if loc.num_rows else 0
     rows = {name: [] for name in ("driver_number", "segment", "at_m", "linear", "speed_fit", "position_fit")}
     for driver, t, x, y, tc, v in _driver_samples(loc, car, origin_us):
+        # No position stays x = y = 0 to the matcher, whatever the alignment.
+        missing = (x == 0) & (y == 0)
+        x, y = apply_alignment(x, y, alignment)
+        x, y = np.where(missing, 0.0, x), np.where(missing, 0.0, y)
         s, offset = match_to_centerline(t, x, y, cx, cy, cs, ch, lap_length)
         passes = crossing_times(t, s, offset, tc, v, lap_length, at_m)
         b = passes["boundary"]

@@ -24,6 +24,12 @@ A sample with no position (NaN, or OpenF1's x = y = 0), further than MAX_OFFSET_
 the line, or after a gap over MAX_GAP_S, isn't tracked from: the next one acquires again.
 Unmatched samples get NaN for both.
 
+Where the feed's frame differs from the centerline's, move the positions first:
+
+    racing = racing_samples(t, x, y)                      # per car; the fit takes every car's
+    alignment, (median, worst, on_track) = fit_alignment(x[racing], y[racing], cx, cy, cs, ch)
+    x, y = apply_alignment(x, y, alignment)
+
 Then when the car passes given distances (segment ends, sector lines):
 
     passes = crossing_times(t, s, offset, tc, speed, lap_length, at_m)
@@ -69,6 +75,25 @@ MIN_FIT_SAMPLES = 8
 BACKWARD_M = 30.0
 # Passes of one boundary closer than this are the same pass, seen from two runs.
 SAME_PASS_S = 10.0
+
+# Alignment: the feed's positions are snapped to a path of their own, which can sit in a
+# different frame from the centerline (a shift and a slight rotation).
+# A position counts for alignment when the car moves at least this fast on both sides of it:
+# above any pit-lane limit, so the pit lane (a parallel path ~15 m off) and the garage don't.
+RACING_MPS = 30.0
+# Steps longer than this in time don't give a speed to trust.
+RACING_STEP_S = 1.0
+# Positions an alignment is measured and fitted on: an even subsample, and the fewest it needs.
+ALIGN_SAMPLES = 4000
+ALIGN_MIN_SAMPLES = 200
+# The worst gap is the worst median over stretches of the lap this long with this many positions or more.
+STRETCH_M = 200.0
+STRETCH_MIN_SAMPLES = 20
+# The fit keeps this fraction of positions nearest the line at each step, so stray ones don't pull it.
+ALIGN_KEEP = 0.7
+ALIGN_ITERATIONS = 40
+# Iterating stops once a step moves the positions less than this.
+ALIGN_CONVERGED_M = 0.001
 
 
 def _wrap(d, period):
@@ -183,6 +208,122 @@ def match_to_centerline(t, x, y, cx, cy, cs, ch, lap_length):
             speed = float(np.clip(_wrap(s - last[1], lap_length) / (t[k] - last[2]), 0.0, V_MAX_MPS))
         last = (i, s, t[k])
     return s_out, offset_out
+
+
+def apply_alignment(x, y, alignment):
+    """Positions moved into the centerline's frame: rotated about the origin by rotation_rad, then shifted.
+
+    alignment: (dx_m, dy_m, rotation_rad); (0, 0, 0) leaves them as they are.
+    """
+    dx, dy, rot = alignment
+    x, y = np.asarray(x, float), np.asarray(y, float)
+    c, s = np.cos(rot), np.sin(rot)
+    return c * x - s * y + dx, s * x + c * y + dy
+
+
+def racing_samples(t, x, y):
+    """Which of one car's samples (time order, metres) are at racing speed: the steps either side both are.
+
+    Only these say where the track is: the pit lane, the garage, a stopped car and a
+    position held unchanged between updates are all left out.
+    """
+    t, x, y = (np.asarray(a, float) for a in (t, x, y))
+    if len(t) < 3:
+        return np.zeros(len(t), bool)
+    valid = np.isfinite(x) & np.isfinite(y) & ~((x == 0) & (y == 0))
+    dt = np.diff(t)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        v = np.hypot(np.diff(x), np.diff(y)) / dt
+    fast = (dt > 0) & (dt <= RACING_STEP_S) & (v >= RACING_MPS) & (v <= V_MAX_MPS) & valid[1:] & valid[:-1]
+    return np.r_[False, fast] & np.r_[fast, False]
+
+
+def _align_points(x, y):
+    """An even subsample (at most ALIGN_SAMPLES) of the positions, finite ones only."""
+    x, y = np.asarray(x, float), np.asarray(y, float)
+    ok = np.isfinite(x) & np.isfinite(y)
+    x, y = x[ok], y[ok]
+    step = max(1, int(np.ceil(len(x) / ALIGN_SAMPLES)))
+    return x[::step], y[::step]
+
+
+def _nearest(px, py, cx, cy):
+    """Index of the nearest centerline point to each position (brute force, in chunks)."""
+    out = np.empty(len(px), dtype=int)
+    for lo in range(0, len(px), 256):
+        d2 = (px[lo:lo + 256, None] - cx) ** 2 + (py[lo:lo + 256, None] - cy) ** 2
+        out[lo:lo + 256] = np.argmin(d2, axis=1)
+    return out
+
+
+def _normal_offsets(px, py, cx, cy, ch):
+    """Each position's signed distance from the centerline, across it at its nearest point; and the normals."""
+    i = _nearest(px, py, cx, cy)
+    nx, ny = -np.sin(ch[i]), np.cos(ch[i])
+    return (px - cx[i]) * nx + (py - cy[i]) * ny, nx, ny
+
+
+def alignment_gaps(x, y, cx, cy, cs, ch, alignment=(0.0, 0.0, 0.0)):
+    """How far the positions sit from the centerline once aligned: (median m, worst stretch m, share on track).
+
+    x, y: racing positions (racing_samples) of a session's cars, metres. The worst stretch
+    is the largest median over STRETCH_M stretches of the lap, so a part of the track that
+    doesn't match shows even when the rest does. In frame, a snapped feed sits ~0.1 m off
+    (worst stretch under 1 m). The share on track is of positions within ON_TRACK_M, the ones
+    crossing_times can use. All NaN with fewer than ALIGN_MIN_SAMPLES positions.
+    """
+    cx, cy, cs, ch = (np.asarray(a, float) for a in (cx, cy, cs, ch))
+    px, py = _align_points(x, y)
+    if len(px) < ALIGN_MIN_SAMPLES:
+        return float("nan"), float("nan"), float("nan")
+    px, py = apply_alignment(px, py, alignment)
+    i = _nearest(px, py, cx, cy)
+    off = np.abs((px - cx[i]) * -np.sin(ch[i]) + (py - cy[i]) * np.cos(ch[i]))
+    stretch = (cs[i] // STRETCH_M).astype(int)
+    medians = [np.median(off[stretch == k]) for k in np.unique(stretch) if np.sum(stretch == k) >= STRETCH_MIN_SAMPLES]
+    worst = float(max(medians)) if medians else float("nan")
+    return float(np.median(off)), worst, float(np.mean(off <= ON_TRACK_M))
+
+
+def _fit_from(px, py, cx, cy, ch, alignment):
+    """Point-to-line ICP from a starting alignment: the (dx, dy, rotation) minimising offsets across the line."""
+    dx, dy, rot = alignment
+    for _ in range(ALIGN_ITERATIONS):
+        qx, qy = apply_alignment(px, py, (dx, dy, rot))
+        off, nx, ny = _normal_offsets(qx, qy, cx, cy, ch)
+        keep = np.abs(off) <= np.quantile(np.abs(off), ALIGN_KEEP)
+        # A small extra rotation th and shift (tx, ty) about the origin, linearised: off + th n.(-qy, qx) + n.t = 0.
+        a = np.c_[nx * -qy + ny * qx, nx, ny][keep]
+        try:
+            (th, tx, ty), *_ = np.linalg.lstsq(a, -off[keep], rcond=None)
+        except np.linalg.LinAlgError:
+            break
+        c, s = np.cos(th), np.sin(th)
+        dx, dy, rot = c * dx - s * dy + tx, s * dx + c * dy + ty, rot + th
+        mx, my = apply_alignment(qx, qy, (tx, ty, th))
+        if np.max(np.hypot(mx - qx, my - qy)) < ALIGN_CONVERGED_M:
+            break
+    return float(dx), float(dy), float(rot)
+
+
+def fit_alignment(x, y, cx, cy, cs, ch):
+    """The shift and rotation that put these positions on the centerline: ((dx_m, dy_m, rotation_rad), gaps).
+
+    x, y: racing positions (racing_samples), metres. Started from no correction and from
+    matching the centroids, the better of the two kept; gaps is alignment_gaps with it.
+    ((0, 0, 0), (NaN, NaN)) with fewer than ALIGN_MIN_SAMPLES positions.
+    """
+    cx, cy, cs, ch = (np.asarray(a, float) for a in (cx, cy, cs, ch))
+    px, py = _align_points(x, y)
+    if len(px) < ALIGN_MIN_SAMPLES:
+        return (0.0, 0.0, 0.0), (float("nan"),) * 3
+    best = None
+    for start in ((0.0, 0.0, 0.0), (cx.mean() - px.mean(), cy.mean() - py.mean(), 0.0)):
+        found = _fit_from(px, py, cx, cy, ch, start)
+        gaps = alignment_gaps(px, py, cx, cy, cs, ch, found)
+        if best is None or gaps[0] < best[1][0]:
+            best = (found, gaps)
+    return best
 
 
 def _runs(t, s, lap_length):
