@@ -4,6 +4,8 @@
 -- against the subject's own last time (stat_facts.ref_*). years_since is the gap the line
 -- speaks of, from the first championship race when it's a first: the bigger, the more Crofty.
 -- is_own_record marks a record line whose last time was the subject's own: true, but dull.
+-- weight is for a random pick: years_since capped at the crofty_weight_cap_years var, 0 for an
+-- own record.
 -- scenario lines (scenario_facts, for next_race) read "if X wins..." and are matched against
 -- real facts only.
 {%- set columns = 'fact_id, race_seq, season, round, metric, scope, subject_type, subject_id, subject_name, driver_name, value, ref_race_seq, ref_driver' %}
@@ -108,6 +110,10 @@ select
   -- A record last matched by the subject itself ("the youngest winner since <themselves>").
   since = 'record' and prev_subject_id = subject_id as is_own_record,
   date_diff(race_date, coalesce(since_date, first_race_date), day) / 365.25 as years_since,
+  if(
+    since = 'record' and prev_subject_id = subject_id, 0,
+    least(date_diff(race_date, coalesce(since_date, first_race_date), day) / 365.25, {{ var('crofty_weight_cap_years') }})
+  ) as weight,
   {%- set fields = {
     'driver': 'driver_name', 'subject': 'subject_name', 'value': 'value_text',
     'nth': ordinal('cast(value as int64)'), 'circuit': 'circuit_name',

@@ -64,8 +64,10 @@ models:
       Every stat_facts row as a sentence, against the last time it happened: since anyone did
       it (since = record) or since the subject last did (since = own). years_since is that gap;
       is_first when it never had; is_own_record when the last time was the subject's own. Pick
-      one per race weighted by years_since (analyses/history), skipping is_own_record. Rows with
+      one per race by weight (analyses/history has examples). Rows with
       a scenario are next_race's "if" lines (scenario_facts), matched against real facts only.
+      weight is for a random pick: years_since capped at the crofty_weight_cap_years var, 0 for
+      an own record.
     columns:
       - name: fact_id
         data_tests: [unique, not_null]

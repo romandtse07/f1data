@@ -126,7 +126,8 @@ the obscure "first since" stats a commentator reads out.
   against anyone's last time or the subject's own, and its sentence. A new metric is a row here
   and a branch in `stat_facts`.
 - `crofty_lines`: every fact as a sentence, against the last time it happened, with
-  `years_since`. `analyses/history/crofty_says.sql` picks one for a race, weighted by it.
+  `years_since`, and `weight` for a random pick (capped by the `crofty_weight_cap_years` var, so
+  first-evers don't swamp it). `analyses/history/crofty_says.sql` is an example pick.
 - "If" lines before a race: `next_race` (the next calendar round, or a past one named by the
   `crofty_if_race` var to replay it), `driver_race_scenarios` (each driver's next row if they
   win, make the podium, score, retire or just start) and `scenario_facts`, read out in
