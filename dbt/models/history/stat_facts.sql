@@ -86,8 +86,10 @@ con_race as (
     any_value(re.constructor_name) as constructor_name,
     logical_or(re.position_text = '1') as won,
     logical_or(re.position_text = '1') and logical_or(re.position_text = '2') as one_two,
-    -- Every car the team started retired, and it started at least two.
-    count(*) >= 2 and logical_and(re.position_text = 'R') as double_dnf,
+    -- Every car the team started retired, and it started at least two (a shared car, listed
+    -- once per driver, counts once).
+    count(distinct coalesce(cast(re.car_number as string), re.driver_id)) >= 2
+      and logical_and(re.position_text = 'R') as double_dnf,
     array_agg(if(re.position_text = '1', re.driver_name, null) ignore nulls limit 1)[safe_offset(0)] as winner
   from {{ ref('stg_jolpica__results') }} as re
   join {{ ref('races') }} as ra using (season, round)

@@ -1,6 +1,6 @@
 -- The race crofty_lines looks ahead to (its scenario lines): the first round on the calendar
--- not yet run, or the round the crofty_if_race var names ("2024/13") to replay a past race as if
--- before it. race_seq is its place after the races run before it. Empty when the calendar has
+-- not yet run and dated after the last race run, or the round the crofty_if_race var names
+-- ("2024/13") to replay a past race as if before it. race_seq is its place after the races run before it. Empty when the calendar has
 -- no round left (the next season isn't on it until the history DAG pulls it).
 with calendar as (
   select c.*, r.race_seq
@@ -16,6 +16,7 @@ target as (
   where format('%d/%d', season, round) = '{{ var("crofty_if_race") }}'
   {%- else %}
   where race_seq is null
+    and race_date > (select max(race_date) from {{ ref('races') }})
   qualify row_number() over (order by race_date, round) = 1
   {%- endif %}
 )
