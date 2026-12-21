@@ -7,6 +7,19 @@ with crossings as (
   from {{ ref('track_crossings') }}
 ),
 
+-- A boundary crossed again within a lap (a spin, a re-crossing) keeps its last entry: the run
+-- through the segment starts there. Chosen before its end is looked for, so a missing end
+-- leaves the segment out rather than falling back to an earlier run.
+entries as (
+  select *
+  from crossings
+  where lap_number is not null
+  qualify row_number() over (
+    partition by session_key, driver_number, lap_number, method, segment
+    order by linear desc
+  ) = 1
+),
+
 -- A segment ends where the next one starts; the last one at the next lap's segment 1 (s = 0).
 segments as (
   select
@@ -41,7 +54,7 @@ runs as (
     timestamp_diff(e.linear, s.linear, microsecond) / 1e6 as linear_s,
     timestamp_diff(e.speed_fit, s.speed_fit, microsecond) / 1e6 as speed_fit_s,
     timestamp_diff(e.position_fit, s.position_fit, microsecond) / 1e6 as position_fit_s
-  from crossings as s
+  from entries as s
   inner join segments as g
     on g.meeting_key = s.meeting_key
     and g.method = s.method
@@ -53,18 +66,10 @@ runs as (
     and e.segment = g.end_segment
     and e.linear > s.linear
     and (s.next_same is null or e.linear <= s.next_same)
-  where s.lap_number is not null
   qualify row_number() over (
     partition by s.session_key, s.driver_number, s.method, g.segment, s.linear
     order by e.linear
   ) = 1
 )
 
--- A boundary crossed again within a lap (a spin, a re-crossing) keeps its last entry:
--- the run through the segment starts there.
-select *
-from runs
-qualify row_number() over (
-  partition by session_key, driver_number, lap_number, method, segment
-  order by entered_at desc
-) = 1
+select * from runs
