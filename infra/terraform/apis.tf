@@ -7,6 +7,8 @@ resource "google_project_service" "apis" {
     "compute.googleapis.com",
     "iap.googleapis.com",
     "secretmanager.googleapis.com",
+    # Gemini, for reading the FIA documents.
+    "aiplatform.googleapis.com",
   ])
 
   project            = var.project_id
