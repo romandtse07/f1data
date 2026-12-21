@@ -38,7 +38,8 @@ models:
   - name: segment_times
     description: >
       Seconds through each corner and straight per session, driver and lap, by each
-      crossing method: comparable across laps and drivers to the accuracy in track_position.md.
+      crossing method: comparable across laps and drivers to the accuracy in track_position.md
+      and dbt/README.md (averages over clean laps; single corners only to about a tenth).
       Only segments with both ends timed on that lap.
     data_tests:
       - unique:

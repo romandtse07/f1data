@@ -53,6 +53,30 @@ The crossings themselves are computed in Airflow (the multiviewer_track_crossing
   the next pass of the segment's end after its start, by time. A segment entered again within
   a lap keeps its last entry.
 
+### How far to trust segment_times
+
+`analyses/track_position/` measures it: `dbt compile "--select" "path:analyses"`, then run the
+SQL in `target/compiled/f1data/analyses/` (read-only). The only official time to check against
+is OpenF1's `lap_duration`, so everything is checked on whole laps (segments summed). Each
+crossing is timed on its own, so error doesn't build up over a lap: a lap's error is two
+crossings', like one segment's. Findings (2026-12-21, speed_fit, ~178k laps):
+
+- **Use speed_fit, or position_fit; not linear.** Single lap median error 15 ms, p95 110 ms
+  (`lap_error`). The accuracy notes in `src/f1data/multiviewer/track_position.md` find about
+  the same per crossing through corners as at the line.
+- **Drop laps off by more than 0.1 s** (summed segments vs `lap_duration`, about 1 lap in 20)
+  before averaging. Their error is partly shared with nearby cars (`nearby_cars`) but not
+  enough to cancel in a delta, and it is what biases whole-session means (`averaging`).
+- **Averages are fine.** Mean of 10 clean laps: p95 12 ms. Session mean of a driver with no
+  lap off: p95 4 ms. Per team and season, clean laps against the session's mean are within
+  1 ms of zero for every team (`team_bias`): crossings favour no team.
+- **Single laps and single corners decide only gaps of about a tenth.** Two-driver segment
+  deltas carry ~20-55 ms of noise; adjacent qualifiers' best laps differ by a median ~30 ms
+  per segment (`corner_deltas`). Ranked by crossings, qualifying pairs under 0.05 s apart
+  swap a quarter of the time, 0.05-0.1 s about 2%, beyond that under 1% (`qualifying_order`).
+- Not checked here: segment-level bias (no official time per corner) and wet sessions
+  (worse, per `track_position.md`).
+
 Race control (`silver_race_control`), from OpenF1's race control messages, read from their text:
 
 - `steward_messages`: every message about an incident, a penalty or a lap's time, classified
