@@ -4,14 +4,15 @@
 {% set method = 'speed_fit' %}
 with best as (
   select
-    l.session_key,
-    l.driver_number,
-    l.lap_number,
-    row_number() over (partition by l.session_key order by l.lap_duration) as position
-  from {{ ref('stg_openf1__laps') }} as l
-  inner join {{ ref('stg_openf1__sessions') }} as s using (session_key)
-  where s.session_type = 'Qualifying' and l.lap_duration is not null
-  qualify row_number() over (partition by l.session_key, l.driver_number order by l.lap_duration) = 1
+    *,
+    row_number() over (partition by session_key order by lap_duration) as position
+  from (
+    select l.session_key, l.driver_number, l.lap_number, l.lap_duration
+    from {{ ref('stg_openf1__laps') }} as l
+    inner join {{ ref('stg_openf1__sessions') }} as s using (session_key)
+    where s.session_type = 'Qualifying' and l.lap_duration is not null
+    qualify row_number() over (partition by l.session_key, l.driver_number order by l.lap_duration) = 1
+  )
 ),
 
 segments as (

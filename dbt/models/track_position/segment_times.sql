@@ -162,7 +162,7 @@ select
   r.linear_s,
   r.speed_fit_s,
   r.position_fit_s,
-  (r.end_m - r.start_m) / r.speed_fit_s * 3.6 as mean_kmh,
+  safe_divide(r.end_m - r.start_m, r.speed_fit_s) * 3.6 as mean_kmh,
   s.min_kmh,
   s.max_kmh,
   s.samples,

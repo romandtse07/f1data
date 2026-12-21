@@ -44,8 +44,8 @@ poles as (
     session_key,
     logical_and(same_lap is not null) as all_timed,
     array_agg(driver_number order by lap_duration limit 1)[offset(0)] as official,
-    array_agg(driver_number order by same_lap limit 1)[offset(0)] as by_same_lap,
-    array_agg(driver_number order by best_lap limit 1)[offset(0)] as by_best_lap
+    array_agg(driver_number order by coalesce(same_lap, cast("+inf" as float64)) limit 1)[offset(0)] as by_same_lap,
+    array_agg(driver_number order by coalesce(best_lap, cast("+inf" as float64)) limit 1)[offset(0)] as by_best_lap
   from drivers
   group by 1
 )

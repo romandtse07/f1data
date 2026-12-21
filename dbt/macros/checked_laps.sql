@@ -2,8 +2,8 @@
   For the accuracy analyses (analyses/track_position/): every lap whose segments all have a
   `method` time (speed_fit, position_fit or linear), summed and set against its lap_duration,
   the only official time to check against. A lap is complete where segment_times has a
-  lap_err_s (every segment there); laps off by max_off_s or more (missing passes, not
-  timing) are left out.
+  lap_err_s (every segment there, all timed by speed_fit), so every method is checked on the
+  same laps; laps off by max_off_s or more (missing passes, not timing) are left out.
   Columns: session_key, meeting_key, driver_number, lap_number, started_at (its s = 0 pass),
   lap_duration, crossing_s, err_s (crossing_s - lap_duration).
 #}
