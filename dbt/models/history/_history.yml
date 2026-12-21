@@ -41,7 +41,8 @@ models:
     description: >
       Every stat_facts row as a sentence, against the last time it happened: since anyone did
       it (since = record) or since the subject last did (since = own). years_since is that gap;
-      is_first when it never had. Pick one per race weighted by years_since (analyses/history).
+      is_first when it never had; is_own_record when the last time was the subject's own. Pick
+      one per race weighted by years_since (analyses/history), skipping is_own_record.
     columns:
       - name: fact_id
         data_tests: [unique, not_null]

@@ -3,6 +3,7 @@
 -- scope whose value passes its compare ("nobody has done this since"); since = own reads it
 -- against the subject's own last time (stat_facts.ref_*). years_since is the gap the line
 -- speaks of, from the first championship race when it's a first: the bigger, the more Crofty.
+-- is_own_record marks a record line whose last time was the subject's own: true, but dull.
 with metrics as (
   select * from {{ ref('crofty_metrics') }}
 ),
@@ -19,7 +20,7 @@ matched as (
   select
     f.fact_id,
     array_agg(
-      if(p.fact_id is null, null, struct(p.race_seq, p.subject_name, p.driver_name))
+      if(p.fact_id is null, null, struct(p.race_seq, p.subject_id, p.subject_name, p.driver_name))
       ignore nulls order by p.race_seq desc limit 1
     )[safe_offset(0)] as prev,
     count(p.fact_id) as prior_count,
@@ -48,6 +49,7 @@ joined as (
     mt.prior_count,
     mt.prior_others,
     mt.prev.race_seq as prev_race_seq,
+    mt.prev.subject_id as prev_subject_id,
     mt.prev.subject_name as prev_subject,
     mt.prev.driver_name as prev_driver,
     pr.season as prev_season,
@@ -87,6 +89,8 @@ select
   value,
   prior_count,
   since_date is null as is_first,
+  -- A record last matched by the subject itself ("the youngest winner since <themselves>").
+  since = 'record' and prev_subject_id = subject_id as is_own_record,
   date_diff(race_date, coalesce(since_date, first_race_date), day) / 365.25 as years_since,
   {%- set fields = {
     'driver': 'driver_name', 'subject': 'subject_name', 'value': 'value_text',

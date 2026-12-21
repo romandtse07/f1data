@@ -45,8 +45,9 @@ driver_facts as (
   where f.value is not null
 ),
 
--- Nationalities: a drought is counted in races; a first win counts the nationality's races so
--- far (nat_race_number). Home races are those in its own country it had a driver in.
+-- Nationalities: a drought is counted in championship races; a first win's value is the
+-- nationality's races so far (nat_race_number). Home races are those in its own country it had
+-- a driver in.
 nat_race as (
   select
     dr.race_seq,
@@ -71,7 +72,6 @@ nat_numbered as (
 nat_prev as (
   select
     *,
-    last_value(if(won, nat_race_number, null) ignore nulls) over before as prev_win_number,
     last_value(if(won, race_seq, null) ignore nulls) over before as prev_win_race_seq,
     last_value(if(won, winner, null) ignore nulls) over before as prev_winner,
     last_value(if(won and at_home, home_race_number, null) ignore nulls) over before as prev_home_win_number,
@@ -97,7 +97,7 @@ nat_facts as (
   cross join unnest([
     struct(
       'nationality_win_drought' as metric,
-      if(won and (prev_win_number is null or nat_race_number - prev_win_number > 1),
+      if(won and (prev_win_race_seq is null or race_seq - prev_win_race_seq > 1),
         coalesce(race_seq - prev_win_race_seq, nat_race_number), null) as value,
       winner as driver_name, prev_win_race_seq as ref_race_seq, prev_winner as ref_driver
     ),
@@ -112,15 +112,18 @@ nat_facts as (
   where f.value is not null
 ),
 
+-- Constructors from every entry: driver_race keeps one car per driver in a shared drive.
 con_race as (
   select
-    race_seq,
-    constructor_id,
-    any_value(constructor_name) as constructor_name,
-    logical_or(is_win) as won,
-    logical_or(position_text = '1') and logical_or(position_text = '2') as one_two,
-    array_agg(if(is_win, driver_name, null) ignore nulls limit 1)[safe_offset(0)] as winner
-  from dr
+    ra.race_seq,
+    re.constructor_id,
+    any_value(re.constructor_name) as constructor_name,
+    logical_or(re.position_text = '1') as won,
+    logical_or(re.position_text = '1') and logical_or(re.position_text = '2') as one_two,
+    array_agg(if(re.position_text = '1', re.driver_name, null) ignore nulls limit 1)[safe_offset(0)] as winner
+  from {{ ref('stg_jolpica__results') }} as re
+  join {{ ref('races') }} as ra using (season, round)
+  where re.position_text != 'W'
   group by 1, 2
 ),
 

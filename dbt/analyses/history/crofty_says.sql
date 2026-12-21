@@ -4,8 +4,9 @@
 -- then run target/compiled/f1data/analyses/history/crofty_says.sql.
 select season, round, race_name, line, years_since
 from {{ ref('crofty_lines') }}
+where not is_own_record
 {% if var('season', none) is not none %}
-where season = {{ var('season') }} and round = {{ var('round') }}
+  and season = {{ var('season') }} and round = {{ var('round') }}
 {% else %}
 qualify race_seq = max(race_seq) over ()
 {% endif %}
