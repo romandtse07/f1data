@@ -14,6 +14,7 @@ from f1data.multiviewer.track_alignment import (
     NONE,
     STRETCH_ALIGNED_M,
     layout_id,
+    layout_ids,
     session_alignment,
     starting_correction,
 )
@@ -91,10 +92,10 @@ def test_fit_recovers_a_shift_and_rotation(track, session):
     line = track[0]
     x, y = racing(in_feed_frame(session[0], OFF))
     assert alignment_gaps(x, y, *columns(line))[0] > 10
-    (dx, dy, rot), (gap, worst) = fit_alignment(x, y, *columns(line))
+    (dx, dy, rot), (gap, worst, on_track) = fit_alignment(x, y, *columns(line))
     assert (dx, dy) == pytest.approx(OFF[:2], abs=0.2)
     assert rot == pytest.approx(OFF[2], abs=np.radians(0.05))
-    assert gap < 0.1 and worst < 0.2
+    assert gap < 0.1 and worst < 0.2 and on_track == 1.0
 
 
 def test_racing_samples_leave_out_slow_held_and_missing_positions():
@@ -149,7 +150,7 @@ def test_a_stretch_that_doesnt_match_the_layout_is_flagged(track, session):
     # The feed's path runs 8 m off the outline along part of the bottom straight; the rest matches.
     x, y = xy(session[0])
     local = (x > 100) & (x < 300) & (y < 30)
-    alignment, row = session_alignment(with_xy(session[0], x, np.where(local, y - 8, y)), *track, [],
+    _, row = session_alignment(with_xy(session[0], x, np.where(local, y - 8, y)), *track, [],
                                        session_key=9000, meeting_key=1229)
     r = row.to_pylist()[0]
     assert r["gap_m"] <= ALIGNED_M and r["stretch_gap_m"] > STRETCH_ALIGNED_M
@@ -188,6 +189,24 @@ def test_a_fit_for_another_layout_is_never_used(track, session):
     assert row.to_pylist()[0]["origin"] == FITTED  # fitted afresh, not carried
 
 
+def test_a_fit_that_left_its_session_misaligned_is_used_only_without_another():
+    good, poor = prior_row(10, (1, 0, 0)) | {"aligned": True}, prior_row(20, (2, 0, 0)) | {"aligned": False}
+    assert starting_correction([good, poor], 30)["session_key"] == 10
+    assert starting_correction([poor], 30)["session_key"] == 20
+
+
+def test_a_carried_fit_with_a_mismatched_stretch_is_refitted(track, session):
+    # Carried correction: right overall, but the feed's path also runs 8 m off along part of the bottom straight.
+    x, y = xy(session[0])
+    local = (x > 100) & (x < 300) & (y < 30)
+    location = in_feed_frame(with_xy(session[0], x, np.where(local, y - 8, y)), OFF)
+    prior = [prior_row(8000, OFF, layout=layout_id(track[0]))]
+    _, row = session_alignment(location, *track, prior, session_key=9000, meeting_key=1229)
+    r = row.to_pylist()[0]
+    assert r["stretch_gap_m"] > STRETCH_ALIGNED_M and not r["aligned"]
+    assert r["origin"] == CARRIED  # a refit was tried; it couldn't fix the shape, so the carried one stays
+
+
 def test_starting_correction_is_the_nearest_earlier_fit():
     rows = [prior_row(k, (k, 0, 0), origin=o) for k, o in ((10, FITTED), (20, FITTED), (25, CARRIED), (40, FITTED))]
     assert starting_correction(rows, 30)["session_key"] == 20
@@ -207,3 +226,13 @@ def test_crossings_are_lost_off_frame_and_found_aligned(track, session):
     err = pc.subtract(aligned["speed_fit"], truth["speed_fit"]).cast(pa.int64()).to_numpy(zero_copy_only=False)
     assert np.array_equal(np.isnan(err), pc.is_null(truth["speed_fit"]).to_numpy(zero_copy_only=False))
     assert np.nanmax(np.abs(err)) < 5_000  # µs
+
+
+def test_layout_ids_per_meeting(track):
+    line = track[0]
+    other = line.set_column(line.schema.get_field_index("meeting_key"), "meeting_key",
+                            pa.array(np.full(line.num_rows, 1300), line.schema.field("meeting_key").type))
+    moved = other.set_column(other.schema.get_field_index("x_m"), "x_m", pc.add(other["x_m"], 0.5))
+    ids = layout_ids(pa.concat_tables([moved, line.take(np.arange(line.num_rows)[::-1])]))
+    assert ids == {1229: layout_id(line), 1300: layout_id(moved)}
+    assert layout_ids(line.slice(0, 0)) == {}

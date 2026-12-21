@@ -14,9 +14,12 @@ patched in the first session that shows it and later sessions start from the pat
 
 A session is due when it has a location file, its meeting has a centerline and segments of the
 current `METHOD` (bronze_multiviewer.track_segments), and it has no crossings file computed with
-that method yet (the file's `method` metadata). At most `max_sessions` per run, newest first. To
-compute again:
+that method yet (the file's `method` metadata) or no alignment file for its meeting's current
+layout (the file's `layout_id` metadata): so a layout MultiViewer redraws, or sessions computed
+before alignment existed, are computed again by themselves. At most `max_sessions` per run,
+newest first. To compute again:
 - `session_keys`: these sessions, even if done (they don't count toward `max_sessions`)
+- `meeting_keys`: every session of these meetings, likewise
 - `recompute_all`: every session in scope, e.g. after the segments changed for a re-pulled layout
 
 Runs after any f1_fact_extract run that wrote files and any multiviewer_track_segments run, and
@@ -46,6 +49,7 @@ from f1data.multiviewer.track_alignment import (
     ALIGNMENT_ENDPOINT,
     ALIGNMENT_SCHEMA,
     layout_id,
+    layout_ids,
     session_alignment,
 )
 from f1data.multiviewer.track_crossings import CROSSINGS_ENDPOINT, session_crossings
@@ -72,6 +76,16 @@ def _prior_alignments(circuit_key: int, layout: str) -> list[dict]:
     return rows.to_pylist()
 
 
+def _sessions_with(endpoint: str, key: str, ok) -> set[int]:
+    """Sessions whose MultiViewer file for this endpoint has metadata `key` that ok(session_key, value) accepts."""
+    found = set()
+    for name, metadata in lake_files_metadata(lake_table(multiviewer.SOURCE, endpoint)).items():
+        keys = partition_values(name)
+        if "session_key" in keys and ok(keys["session_key"], metadata.get(key)):
+            found.add(keys["session_key"])
+    return found
+
+
 def _session_files(endpoint: str) -> dict[int, int]:
     """session_key: year of every per-session file an OpenF1 fact endpoint has in the lake."""
     found = {}
@@ -84,7 +98,6 @@ def _session_files(endpoint: str) -> dict[int, int]:
 
 @task
 def select_sessions(params=None):
-    forced = {int(k) for k in params["session_keys"] or []}
     location = _session_files("location")
     car_data = _session_files("car_data")
     meeting_of = {r["session_key"]: r["meeting_key"] for r in bronze_rows(OPENF1, "sessions", ["session_key", "meeting_key"])}
@@ -93,18 +106,26 @@ def select_sessions(params=None):
         if r["method"] == METHOD
     }
     in_scope = {k for k in location if meeting_of.get(k) in with_lines}
+    forced = {int(k) for k in params["session_keys"] or []}
     unknown = forced - in_scope
     if unknown:
         raise ValueError(f"session_keys without location data or a {METHOD} centerline: {sorted(unknown)}")
+    meetings = {int(m) for m in params["meeting_keys"] or []}
+    unknown = meetings - {meeting_of[k] for k in in_scope}
+    if unknown:
+        raise ValueError(f"meeting_keys with no session with location data and a {METHOD} centerline: {sorted(unknown)}")
+    forced |= {k for k in in_scope if meeting_of[k] in meetings}
 
-    done = set()
-    for name, metadata in lake_files_metadata(lake_table(multiviewer.SOURCE, CROSSINGS_ENDPOINT)).items():
-        if metadata.get("method") == METHOD and "session_key" in partition_values(name):
-            done.add(partition_values(name)["session_key"])
+    columns = ["meeting_key", "point", "x_m", "y_m", "method"]
+    layout_of = layout_ids(bronze_table(multiviewer.SOURCE, CENTERLINE_ENDPOINT, columns, method=METHOD))
+    computed = _sessions_with(CROSSINGS_ENDPOINT, "method", lambda k, v: v == METHOD)
+    aligned = _sessions_with(ALIGNMENT_ENDPOINT, "layout_id", lambda k, v: v == layout_of.get(meeting_of.get(k)))
+    done = computed & aligned
     due = sorted(in_scope if params["recompute_all"] else in_scope - done, reverse=True)
     due = [k for k in due if k not in forced][:params["max_sessions"]]
     todo = sorted(forced) + due
-    print(f"{len(in_scope)} sessions in scope, {len(done & in_scope)} done with {METHOD}, {len(todo)} to compute"
+    print(f"{len(in_scope)} sessions in scope, {len(done & in_scope)} done with {METHOD} and their layout's alignment, "
+          f"{len(todo)} to compute"
           + (" (recompute_all)" if params["recompute_all"] else ""))
     return [
         {"session_key": k, "meeting_key": meeting_of[k], "year": location[k], "has_car_data": k in car_data}
@@ -127,7 +148,8 @@ def compute_crossings(session):
         car_data = read_lake_file(lake_name(OPENF1, "car_data", year, session_key=key), _CAR_COLUMNS)
     line = bronze_table(multiviewer.SOURCE, CENTERLINE_ENDPOINT, _CENTERLINE_COLUMNS, meeting_key=meeting, method=METHOD)
     segments = bronze_table(multiviewer.SOURCE, SEGMENTS_ENDPOINT, _SEGMENTS_COLUMNS, meeting_key=meeting, method=METHOD)
-    prior = _prior_alignments(segments["circuit_key"][0].as_py(), layout_id(line))
+    layout = layout_id(line)
+    prior = _prior_alignments(segments["circuit_key"][0].as_py(), layout)
     alignment, aligned = session_alignment(location, line, segments, prior, session_key=key, meeting_key=meeting)
     row = aligned.to_pylist()[0]
     print(f"session {key}: alignment {row['origin']} (from session {row['fitted_session_key']}), "
@@ -138,7 +160,9 @@ def compute_crossings(session):
     # Written even when empty, so the session counts as done; the metadata says with which method.
     name = lake_name(multiviewer.SOURCE, CROSSINGS_ENDPOINT, year, session_key=key)
     alignment_name = lake_name(multiviewer.SOURCE, ALIGNMENT_ENDPOINT, year, session_key=key)
-    return [write_and_upload(aligned, alignment_name), write_and_upload(table, name, metadata={"method": METHOD})]
+    # Crossings first: the alignment file's layout_id is what marks the session done for this layout.
+    return [write_and_upload(table, name, metadata={"method": METHOD}),
+            write_and_upload(aligned, alignment_name, metadata={"layout_id": layout})]
 
 
 # all_done: publish what did upload even if some sessions failed.
@@ -162,6 +186,8 @@ def all_sessions_computed(uploads):
     params={
         "session_keys": Param(None, type=["array", "null"],
                               description="Compute these sessions even if done (on top of max_sessions)"),
+        "meeting_keys": Param(None, type=["array", "null"],
+                              description="Compute every session of these meetings even if done (on top of max_sessions)"),
         "max_sessions": Param(50, type="integer", minimum=0,
                               description="Most due sessions to compute this run, newest first"),
         "recompute_all": Param(False, type="boolean", description="Treat every session in scope as due"),

@@ -15,11 +15,13 @@ tied to the layout it was fitted against: layout_id fingerprints the centerline'
 so a layout MultiViewer redraws (whatever its layout_year says) or a new METHOD never
 inherits an old one. The decision, per session:
 1. Start from the fitted correction of the nearest session before this one (else after
-   it), or none if there isn't one.
-2. If the positions sit within ALIGNED_M of the line with it (median), keep it.
-3. Otherwise fit afresh (track_position.fit_alignment) and take the fit if it is
-   ALIGN_IMPROVE_M nearer; so a discrepancy is patched in the session it is noticed in, and
-   later sessions start from that patch.
+   it), preferring ones that left their session aligned; none if there isn't one.
+2. If the positions are aligned with it (below), keep it.
+3. Otherwise fit afresh (track_position.fit_alignment) and take the fit if it is aligned,
+   or ALIGN_IMPROVE_M nearer (median) with no fewer positions on track; so a discrepancy is patched
+   in the session it is noticed in, and later sessions start from that patch.
+Sessions computed at the same time don't see each other's fits: each fits its own until
+one of them is in the table.
 Only positions at racing speed count (track_position.racing_samples): the pit lane, a parallel
 path, would otherwise pass for the track in a session spent mostly in it (qualifying).
 `aligned` is false when even the chosen correction leaves the positions further than ALIGNED_M
@@ -27,6 +29,7 @@ off overall, or STRETCH_ALIGNED_M off over some stretch of the lap: a layout who
 differs from the track driven, which a shift and rotation can't fix (Shanghai, 2026-12-20).
 """
 import hashlib
+from itertools import pairwise
 
 import numpy as np
 import pyarrow as pa
@@ -67,10 +70,12 @@ ALIGNMENT_SCHEMA = pa.schema([
     ("dy_m", pa.float64()),
     ("rotation_rad", pa.float64()),
     # Distance of racing positions from the line (track_position.alignment_gaps): median uncorrected,
-    # median corrected, and the worst stretch's median corrected; null with too few positions.
+    # median corrected, the worst stretch's median corrected, and the share within ON_TRACK_M corrected;
+    # null with too few positions.
     ("raw_gap_m", pa.float64()),
     ("gap_m", pa.float64()),
     ("stretch_gap_m", pa.float64()),
+    ("on_track_share", pa.float64()),
     ("samples", pa.int32()),
     ("aligned", pa.bool_()),
 ])
@@ -87,9 +92,23 @@ def layout_id(centerline: pa.Table) -> str:
     return digest.hexdigest()[:16]
 
 
+def layout_ids(centerline: pa.Table) -> dict[int, str]:
+    """meeting_key: layout_id for every meeting in rows of bronze_multiviewer.track_centerline (one method)."""
+    line = centerline.sort_by([("meeting_key", "ascending"), ("point", "ascending")])
+    meetings = line["meeting_key"].to_numpy(zero_copy_only=False)
+    if not len(meetings):
+        return {}
+    starts = np.r_[0, np.flatnonzero(meetings[1:] != meetings[:-1]) + 1, len(meetings)]
+    return {int(meetings[a]): layout_id(line.slice(a, b - a)) for a, b in pairwise(starts)}
+
+
 def starting_correction(prior: list[dict], session_key: int) -> dict | None:
-    """The fitted row to start from: the nearest session before session_key, else the nearest after; None if none."""
+    """The fitted row to start from: the nearest session before session_key, else the nearest after; None if none.
+
+    Rows whose session ended up aligned come first; a fit that didn't is used only without one.
+    """
     fitted = [r for r in prior if r["origin"] == FITTED]
+    fitted = [r for r in fitted if r.get("aligned")] or fitted
     before = [r for r in fitted if r["session_key"] <= session_key]
     if before:
         return max(before, key=lambda r: r["session_key"])
@@ -102,7 +121,7 @@ def choose_alignment(x, y, cx, cy, cs, ch, prior: list[dict], session_key: int) 
     x, y: the session's racing positions (track_position.racing_samples), metres.
     prior: earlier rows of this table for the same circuit and layout_id (any order).
     """
-    raw_gap, _ = alignment_gaps(x, y, cx, cy, cs, ch)
+    raw_gap, _, _ = alignment_gaps(x, y, cx, cy, cs, ch)
     start = starting_correction(prior, session_key)
     if start is None:
         origin, source, alignment = NONE, None, IDENTITY
@@ -110,18 +129,25 @@ def choose_alignment(x, y, cx, cy, cs, ch, prior: list[dict], session_key: int) 
         origin, source = CARRIED, start["session_key"]
         alignment = (start["dx_m"], start["dy_m"], start["rotation_rad"])
     gaps = alignment_gaps(x, y, cx, cy, cs, ch, alignment)
-    if gaps[0] > ALIGNED_M:  # NaN (too few positions) is neither checked nor fitted
+    if not np.isnan(gaps[0]) and not _aligned(gaps):  # too few positions: neither checked nor fitted
         fitted, fitted_gaps = fit_alignment(x, y, cx, cy, cs, ch)
-        if fitted_gaps[0] < gaps[0] - ALIGN_IMPROVE_M:
+        # Not the worst stretch: uncorrected, a shifted layout is evenly off and its worst stretch can look better.
+        nearer = fitted_gaps[0] < gaps[0] - ALIGN_IMPROVE_M and fitted_gaps[2] >= gaps[2]
+        if _aligned(fitted_gaps) or nearer:
             origin, source, alignment, gaps = FITTED, session_key, fitted, fitted_gaps
     if origin == CARRIED and source == session_key:  # this session's own earlier fit, kept
         origin = FITTED
     return {
         "origin": origin, "fitted_session_key": source,
         "dx_m": alignment[0], "dy_m": alignment[1], "rotation_rad": alignment[2],
-        "raw_gap_m": raw_gap, "gap_m": gaps[0], "stretch_gap_m": gaps[1],
-        "aligned": bool(gaps[0] <= ALIGNED_M and gaps[1] <= STRETCH_ALIGNED_M),
+        "raw_gap_m": raw_gap, "gap_m": gaps[0], "stretch_gap_m": gaps[1], "on_track_share": gaps[2],
+        "aligned": _aligned(gaps),
     }
+
+
+def _aligned(gaps) -> bool:
+    """Median within ALIGNED_M and no stretch beyond STRETCH_ALIGNED_M (a NaN stretch, too few positions per stretch, passes)."""
+    return bool(gaps[0] <= ALIGNED_M and not gaps[1] > STRETCH_ALIGNED_M)
 
 
 def session_alignment(
@@ -150,7 +176,7 @@ def session_alignment(
         "layout_year": pc.unique(segments["layout_year"]).to_pylist()[0],
         "method": pc.unique(line["method"]).to_pylist()[0], "layout_id": layout, "samples": len(x), **chosen,
     }
-    for gap in ("raw_gap_m", "gap_m", "stretch_gap_m"):
+    for gap in ("raw_gap_m", "gap_m", "stretch_gap_m", "on_track_share"):
         if np.isnan(row[gap]):
             row[gap] = None
     alignment = (chosen["dx_m"], chosen["dy_m"], chosen["rotation_rad"])

@@ -27,7 +27,7 @@ Unmatched samples get NaN for both.
 Where the feed's frame differs from the centerline's, move the positions first:
 
     racing = racing_samples(t, x, y)                      # per car; the fit takes every car's
-    alignment, (median, worst) = fit_alignment(x[racing], y[racing], cx, cy, cs, ch)
+    alignment, (median, worst, on_track) = fit_alignment(x[racing], y[racing], cx, cy, cs, ch)
     x, y = apply_alignment(x, y, alignment)
 
 Then when the car passes given distances (segment ends, sector lines):
@@ -264,23 +264,25 @@ def _normal_offsets(px, py, cx, cy, ch):
 
 
 def alignment_gaps(x, y, cx, cy, cs, ch, alignment=(0.0, 0.0, 0.0)):
-    """How far the positions sit from the centerline once aligned: (median, worst stretch), metres.
+    """How far the positions sit from the centerline once aligned: (median m, worst stretch m, share on track).
 
     x, y: racing positions (racing_samples) of a session's cars, metres. The worst stretch
     is the largest median over STRETCH_M stretches of the lap, so a part of the track that
     doesn't match shows even when the rest does. In frame, a snapped feed sits ~0.1 m off
-    (worst stretch under 1 m). (NaN, NaN) with fewer than ALIGN_MIN_SAMPLES positions.
+    (worst stretch under 1 m). The share on track is of positions within ON_TRACK_M, the ones
+    crossing_times can use. All NaN with fewer than ALIGN_MIN_SAMPLES positions.
     """
     cx, cy, cs, ch = (np.asarray(a, float) for a in (cx, cy, cs, ch))
     px, py = _align_points(x, y)
     if len(px) < ALIGN_MIN_SAMPLES:
-        return float("nan"), float("nan")
+        return float("nan"), float("nan"), float("nan")
     px, py = apply_alignment(px, py, alignment)
     i = _nearest(px, py, cx, cy)
     off = np.abs((px - cx[i]) * -np.sin(ch[i]) + (py - cy[i]) * np.cos(ch[i]))
     stretch = (cs[i] // STRETCH_M).astype(int)
     medians = [np.median(off[stretch == k]) for k in np.unique(stretch) if np.sum(stretch == k) >= STRETCH_MIN_SAMPLES]
-    return float(np.median(off)), float(max(medians)) if medians else float("nan")
+    worst = float(max(medians)) if medians else float("nan")
+    return float(np.median(off)), worst, float(np.mean(off <= ON_TRACK_M))
 
 
 def _fit_from(px, py, cx, cy, ch, alignment):
@@ -314,7 +316,7 @@ def fit_alignment(x, y, cx, cy, cs, ch):
     cx, cy, cs, ch = (np.asarray(a, float) for a in (cx, cy, cs, ch))
     px, py = _align_points(x, y)
     if len(px) < ALIGN_MIN_SAMPLES:
-        return (0.0, 0.0, 0.0), (float("nan"), float("nan"))
+        return (0.0, 0.0, 0.0), (float("nan"),) * 3
     best = None
     for start in ((0.0, 0.0, 0.0), (cx.mean() - px.mean(), cy.mean() - py.mean(), 0.0)):
         found = _fit_from(px, py, cx, cy, ch, start)
