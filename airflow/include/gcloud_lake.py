@@ -41,6 +41,12 @@ def bucket_names(prefix: str) -> list[str]:
     return [b.name for b in storage.list_blobs(Variable.get("raw_bucket"), prefix=prefix)]
 
 
+def bucket_metadata(prefix: str) -> dict[str, dict[str, str]]:
+    """Like bucket_names, with each object's custom metadata (empty if none)."""
+    storage = GCSHook().get_conn()
+    return {b.name: b.metadata or {} for b in storage.list_blobs(Variable.get("raw_bucket"), prefix=prefix)}
+
+
 def lake_files(table: str) -> list[str]:
     """Names (lake_name paths, no gs:// prefix) of every part file a lake table ("openf1/laps") has in the bucket.
 

@@ -20,11 +20,16 @@ models:
     race_control:
       +schema: race_control
       +materialized: table
+    documents:
+      +schema: documents
+      +materialized: table
 
 seeds:
   f1data:
     race_control:
       +schema: race_control
+    documents:
+      +schema: documents
 
 vars:
   # The track_segments METHOD whose crossings and segments the models read.

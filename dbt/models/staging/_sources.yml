@@ -13,6 +13,8 @@ sources:
         description: One row per session; typed keys, the rest in payload (JSON).
       - name: drivers
         description: One row per driver and session; typed keys, the rest in payload (JSON).
+      - name: meetings
+        description: One row per meeting; typed keys, the rest in payload (JSON).
 
   - name: multiviewer
     schema: bronze_multiviewer
@@ -27,8 +29,12 @@ sources:
 
   - name: fia
     schema: bronze_fia
-    description: Tables read from the FIA PDFs in the lake (fia/regulations/...).
+    description: Tables read from the FIA PDFs in the lake (fia/regulations/..., fia/documents/...).
     tables:
+      - name: document_index
+        description: >
+          One row per season document PDF (stewards' decisions, classifications, notes...), from the
+          metadata fia_documents_download keeps on it, classified from its title (f1data.fia.document_index).
       - name: regulation_provisions
         description: >
           One row per numbered provision of each regulation PDF (f1data.fia.articles):

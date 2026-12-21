@@ -49,7 +49,7 @@ reads the next event of a walk through the seasons in include/fia_walk.SEASONS, 
 the event has nothing left missing (include/fia_walk.py says how). Manual runs work as above,
 wherever they run, and don't move the walk.
 
-PDFs only, so there's no lake asset or BigQuery table.
+Each file uploaded publishes the fia_documents asset, which runs fia_document_index.
 """
 
 import os
@@ -61,6 +61,7 @@ from airflow.sdk.exceptions import AirflowSkipException
 from include import fia_walk
 from include.fia_refusals import fia_requests
 from include.gcloud_lake import bucket_names, upload
+from include.lake_assets import FIA_DOCUMENTS
 from include.retries import retry_only_transient
 
 from f1data.fia.client import MIME_TYPE
@@ -128,7 +129,7 @@ def select_new(params=None):
 
 
 # One file per task, one task at a time.
-@task(map_index_template="{{ label }}", max_active_tis_per_dag=1)
+@task(map_index_template="{{ label }}", max_active_tis_per_dag=1, outlets=[FIA_DOCUMENTS])
 def fetch_file(doc):
     d = Document.from_dict(doc)
     ti = get_current_context()["ti"]
