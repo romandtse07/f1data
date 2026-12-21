@@ -6,7 +6,7 @@
 {% set session_type = 'Qualifying' %}
 with push as (
   select s.*, d.team_name, extract(year from s.entered_at) as season
-  from {{ ref('segment_speeds') }} as s
+  from {{ ref('segment_times') }} as s
   inner join {{ ref('stg_openf1__drivers') }} as d using (session_key, driver_number)
   inner join {{ ref('stg_openf1__sessions') }} as ss using (session_key)
   inner join (

@@ -4,7 +4,7 @@
 with push as (
   select
     s.*
-  from {{ ref('segment_speeds') }} as s
+  from {{ ref('segment_times') }} as s
   inner join (
     select session_key, min(lap_duration) as fastest
     from {{ ref('stg_openf1__laps') }}
