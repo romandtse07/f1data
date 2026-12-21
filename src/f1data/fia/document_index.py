@@ -120,6 +120,7 @@ SCHEMA = pa.schema([
 ])
 
 _STEWARDS = {"summons", "infringement", "decision"}
+_YEAR_FOLDER = re.compile(r"year=(\d{4})/")
 _DOC_NUMBER = re.compile(r"^\W*doc(?:ument)?\s*\.?\s*(\d+)[a-z]?\b\W*", re.I)
 _SEPARATOR = re.compile(r"\s+-\s*|\s*-\s+|\s*;\s*")
 _VERSION = re.compile(r"\bv(\d+)\b", re.I)
@@ -194,7 +195,8 @@ _SESSION_RULES: list[tuple[str, re.Pattern]] = [(session, re.compile(pattern, re
     ("Practice 3", r"\b(?:f?p3|(?:free )?practice 3)\b"),
     ("Sprint", r"\bsprint\b"),
     ("Qualifying", r"\bqualifying\b|\bq\b"),
-    ("Race", r"\brace\b|\bgrand prix\b|starting grid|restart grid|championship points"),
+    # Not "Grand Prix": a title names its event whatever it's about ("2026 Dutch Grand Prix - Power Unit Information").
+    ("Race", r"\brace\b|starting grid|restart grid|championship points"),
 ]]
 
 
@@ -228,14 +230,21 @@ def classify(title: str) -> dict:
     }
 
 
-def index_rows(objects: Iterable[tuple[str, Mapping[str, str]]]) -> dict[int, list[dict]]:
+def index_rows(
+        objects: Iterable[tuple[str, Mapping[str, str]]], seasons: Iterable[int] | None = None,
+    ) -> dict[int, list[dict]]:
     """SCHEMA rows by season, from (lake object name, its metadata) for the documents under lake_prefix().
 
-    Objects that aren't PDFs are left out. A PDF without the DAG's metadata is an error.
+    Objects that aren't PDFs, and with `seasons` those under another season's year= folder, are left out.
+    A PDF left in without the DAG's metadata is an error.
     """
+    seasons = set(seasons or ())
     by_season: dict[int, list[dict]] = {}
     for name, meta in objects:
         if not name.startswith(lake_prefix()) or not name.lower().endswith(".pdf"):
+            continue
+        folder = _YEAR_FOLDER.match(name[len(lake_prefix()):])
+        if seasons and not (folder and int(folder.group(1)) in seasons):
             continue
         missing = [k for k in ("title", "season", "event", "published", "source_url") if not meta.get(k)]
         if missing:

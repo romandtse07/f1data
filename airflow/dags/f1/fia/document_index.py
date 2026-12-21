@@ -36,12 +36,11 @@ from f1data.lake import lake_table
 @task(inlets=[FIA_DOCUMENTS])
 def write_index(params=None):
     years = {int(y) for y in params["years"] or []}
-    by_season = index_rows(bucket_metadata(lake_prefix()).items())
+    # A PDF without its metadata fails the run, but only if its season is one asked for.
+    by_season = index_rows(bucket_metadata(lake_prefix()).items(), years)
     written = lake_files_metadata(lake_table(fia.SOURCE, fia.DOCUMENT_INDEX_ENDPOINT))
     uploads = []
     for season, rows in sorted(by_season.items()):
-        if years and season not in years:
-            continue
         name = index_lake_name(season)
         fingerprint = _fingerprint(rows)
         if written.get(name, {}).get("fingerprint") == fingerprint:

@@ -70,6 +70,7 @@ FIXTURES = Path(__file__).parent / "fixtures"
     ("Postponement of Hearings for Car 11 and Car 43", "hearing", None, [11, 43], None, None),
     ("Information - Aston Martin Protest", "stewards_note", None, [], None, None),
     ("Incident on Race Track during P1", "other", None, [], None, "Practice 1"),
+    ("DOC 3 - 2026 Dutch Grand Prix - Power Unit Information", "power_unit_information", None, [], None, None),
 ])
 def test_classify(title, kind, car, cars, offence, session):
     got = classify(title)
@@ -139,3 +140,11 @@ def test_index_rows_by_season_oldest_first():
 def test_index_rows_refuses_a_pdf_without_metadata():
     with pytest.raises(ValueError, match="fia_documents_download"):
         index_rows([("fia/documents/year=2026/event=x/a.pdf", {"title": "Entry List"})])
+
+
+def test_index_rows_only_the_seasons_asked_for():
+    objects = [
+        ("fia/documents/year=2022/event=x/bad.pdf", {"title": "Entry List"}),
+        ("fia/documents/year=2026/event=abu_dhabi_grand_prix/a.pdf", _meta("Doc 1 - Competition Visa")),
+    ]
+    assert list(index_rows(objects, [2026])) == [2026]
