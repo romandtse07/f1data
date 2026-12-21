@@ -43,10 +43,11 @@ The crossings themselves are computed in Airflow (the multiviewer_track_crossing
 
 - `track_crossings`: every boundary pass per session, driver and lap, for the
   `centerline_method` var. A lap runs from its own s = 0 pass (the one at its date_start, or
-  where the lap before ended when OpenF1's date_start is off; failing both, its date_start) to
+  where the lap before ended when OpenF1's date_start is off and that lap's own pass was at its
+  date_start; failing both, its date_start) to
   the next lap's, and never past the car's next time round (a pass whose segment isn't past the
   one before, by the line or the pit lane). No car comes round quicker than `min_lap_us`: a drop
-  of `jitter_segments` or fewer within it is a spin, a drop within it of the last one a
+  of `jitter_segments` or fewer within it is a spin, a drop within it of the last wrap a
   re-crossing. An s = 0 pass belongs only to the lap it starts.
 - `segment_times`: seconds through each corner and straight per lap, by each timing method:
   the next pass of the segment's end after its start, by time. A segment entered again within

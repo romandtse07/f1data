@@ -10,7 +10,7 @@
 {% set jitter_segments = 2 %}
 {% set min_lap_us = 45000000 %}
 
-with crossings as (
+with recursive crossings as (
   select session_key, meeting_key, driver_number, method, segment, at_m, linear, speed_fit, position_fit
   from {{ source('multiviewer', 'track_crossings') }}
   where method = '{{ var('centerline_method') }}'
@@ -52,7 +52,7 @@ lap_lines_by_date as (
 
 -- A lap whose date_start is off (OpenF1 sometimes has it minutes late) starts where the lap
 -- before ended: that lap's own s = 0 pass plus its lap_duration, if an unclaimed s = 0 pass
--- is within line_match_us of it.
+-- is within line_match_us of it. Only after a lap matched by date: two off in a row are rare.
 lap_lines_by_previous as (
   select session_key, driver_number, lap_number, line_pass
   from (
@@ -122,16 +122,48 @@ drops as (
     )
 ),
 
--- A wrap: a drop at least min_lap_us after the one before.
-wraps as (
+-- A wrap: a drop at least min_lap_us after the last wrap. Drops each within min_lap_us of the
+-- one before make a run; the first of a run is a wrap, and each wrap points to the first drop of
+-- its run at least min_lap_us after it, the next wrap.
+drop_runs as (
   select
-    session_key,
-    driver_number,
-    linear,
-    coalesce(timestamp_diff(linear, lag(linear) over w, microsecond) >= {{ min_lap_us }}, true) as is_wrap,
-    prev_pass
-  from drops
-  window w as (partition by session_key, driver_number order by linear)
+    *,
+    countif(starts_run) over (partition by session_key, driver_number order by linear) as run
+  from (
+    select
+      session_key,
+      driver_number,
+      linear,
+      prev_pass,
+      coalesce(timestamp_diff(linear, lag(linear) over w, microsecond) >= {{ min_lap_us }}, true) as starts_run
+    from drops
+    window w as (partition by session_key, driver_number order by linear)
+  )
+),
+
+drop_next as (
+  select a.session_key, a.driver_number, a.run, a.starts_run, a.linear, a.prev_pass, min(b.linear) as next_wrap
+  from drop_runs as a
+  left join drop_runs as b
+    on b.session_key = a.session_key
+    and b.driver_number = a.driver_number
+    and b.run = a.run
+    and b.linear >= timestamp_add(a.linear, interval {{ min_lap_us }} microsecond)
+  group by a.session_key, a.driver_number, a.run, a.starts_run, a.linear, a.prev_pass
+),
+
+wraps as (
+  select session_key, driver_number, run, linear, prev_pass, next_wrap
+  from drop_next
+  where starts_run
+  union all
+  select n.session_key, n.driver_number, n.run, n.linear, n.prev_pass, n.next_wrap
+  from wraps as w
+  inner join drop_next as n
+    on n.session_key = w.session_key
+    and n.driver_number = w.driver_number
+    and n.run = w.run
+    and n.linear = w.next_wrap
 ),
 
 -- Each driver's s = 0 passes and last pass, to end a last lap that has no lap_duration,
@@ -152,7 +184,6 @@ driver_wraps as (
     driver_number,
     array_agg(struct(linear, prev_pass) order by linear) as wrap_passes
   from wraps
-  where is_wrap
   group by session_key, driver_number
 ),
 
