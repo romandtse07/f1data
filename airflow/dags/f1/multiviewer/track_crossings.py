@@ -6,6 +6,12 @@ placed on the meeting's MultiViewer centerline (f1data.multiviewer.track_crossin
 file per session: multiviewer/track_crossings/year=YYYY/session_key=N/part-0.parquet
 (bronze_multiviewer.track_crossings in BigQuery). dbt assigns laps and segment times from it.
 
+Positions are first moved into the centerline's frame where OpenF1's differs (f1data.multiviewer.track_alignment):
+each session starts from the correction last fitted for its circuit and layout (bronze_multiviewer.track_alignment),
+checks it against its own positions, and fits a new one if it no longer holds. What it applied goes to
+multiviewer/track_alignment/year=YYYY/session_key=N/part-0.parquet, next to the crossings file, so a discrepancy is
+patched in the first session that shows it and later sessions start from the patch.
+
 A session is due when it has a location file, its meeting has a centerline and segments of the
 current `METHOD` (bronze_multiviewer.track_segments), and it has no crossings file computed with
 that method yet (the file's `method` metadata). At most `max_sessions` per run, newest first. To
@@ -19,6 +25,7 @@ external table gets made.
 """
 
 from airflow.sdk import Param, dag, get_current_context, task
+from google.api_core.exceptions import NotFound
 from include.gcloud_bronze import bronze_rows, bronze_table
 from include.gcloud_lake import (
     lake_files,
@@ -35,6 +42,12 @@ from include.lake_assets import (
 
 from f1data import multiviewer
 from f1data.lake import lake_name, lake_table, partition_values
+from f1data.multiviewer.track_alignment import (
+    ALIGNMENT_ENDPOINT,
+    ALIGNMENT_SCHEMA,
+    layout_id,
+    session_alignment,
+)
 from f1data.multiviewer.track_crossings import CROSSINGS_ENDPOINT, session_crossings
 from f1data.multiviewer.track_segments import (
     CENTERLINE_ENDPOINT,
@@ -47,6 +60,16 @@ _LOCATION_COLUMNS = ["date", "driver_number", "x", "y"]
 _CAR_COLUMNS = ["date", "driver_number", "speed"]
 _CENTERLINE_COLUMNS = ["point", "x_m", "y_m", "s_m", "heading_rad", "lap_length_m", "method"]
 _SEGMENTS_COLUMNS = ["segment", "start_m", "circuit_key", "layout_year", "method"]
+
+
+def _prior_alignments(circuit_key: int, layout: str) -> list[dict]:
+    """Rows of bronze_multiviewer.track_alignment for this circuit and layout; none before the table exists."""
+    try:
+        rows = bronze_table(multiviewer.SOURCE, ALIGNMENT_ENDPOINT, ALIGNMENT_SCHEMA.names,
+                            circuit_key=circuit_key, layout_id=layout)
+    except NotFound:
+        return []
+    return rows.to_pylist()
 
 
 def _session_files(endpoint: str) -> dict[int, int]:
@@ -104,11 +127,18 @@ def compute_crossings(session):
         car_data = read_lake_file(lake_name(OPENF1, "car_data", year, session_key=key), _CAR_COLUMNS)
     line = bronze_table(multiviewer.SOURCE, CENTERLINE_ENDPOINT, _CENTERLINE_COLUMNS, meeting_key=meeting, method=METHOD)
     segments = bronze_table(multiviewer.SOURCE, SEGMENTS_ENDPOINT, _SEGMENTS_COLUMNS, meeting_key=meeting, method=METHOD)
-    table = session_crossings(location, car_data, line, segments, session_key=key, meeting_key=meeting)
+    prior = _prior_alignments(segments["circuit_key"][0].as_py(), layout_id(line))
+    alignment, aligned = session_alignment(location, line, segments, prior, session_key=key, meeting_key=meeting)
+    row = aligned.to_pylist()[0]
+    print(f"session {key}: alignment {row['origin']} (from session {row['fitted_session_key']}), "
+          f"median gap {row['raw_gap_m']} m -> {row['gap_m']} m" + ("" if row["aligned"] else ", NOT aligned"))
+    table = session_crossings(location, car_data, line, segments, session_key=key, meeting_key=meeting,
+                              alignment=alignment)
     print(f"session {key}: {table.num_rows} passes")
     # Written even when empty, so the session counts as done; the metadata says with which method.
     name = lake_name(multiviewer.SOURCE, CROSSINGS_ENDPOINT, year, session_key=key)
-    return [write_and_upload(table, name, metadata={"method": METHOD})]
+    alignment_name = lake_name(multiviewer.SOURCE, ALIGNMENT_ENDPOINT, year, session_key=key)
+    return [write_and_upload(aligned, alignment_name), write_and_upload(table, name, metadata={"method": METHOD})]
 
 
 # all_done: publish what did upload even if some sessions failed.
