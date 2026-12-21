@@ -4,7 +4,7 @@
 -- then run target/compiled/f1data/analyses/history/crofty_says.sql.
 select season, round, race_name, line, years_since
 from {{ ref('crofty_lines') }}
-where not is_own_record
+where not is_own_record and scenario is null
 {% if var('season', none) is not none %}
   and season = {{ var('season') }} and round = {{ var('round') }}
 {% else %}

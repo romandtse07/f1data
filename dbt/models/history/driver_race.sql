@@ -1,6 +1,7 @@
 -- One row per driver and race started (withdrawn entries left out), with running counts over
 -- the driver's career, this race included. A driver in two cars in one race (shared drives,
--- 1950s) keeps the better result. Streaks run over the driver's own starts.
+-- 1950s) keeps the better result. Streaks run over the driver's own starts. A DNF is a
+-- retirement (position_text R); a disqualification isn't one.
 with entries as (
   select
     ra.race_seq,
@@ -29,6 +30,7 @@ flagged as (
     position_text = '1' as is_win,
     classified and position <= 3 as is_podium,
     points > 0 as is_points,
+    position_text = 'R' as is_dnf,
     row_number() over (partition by driver_id order by race_seq) as start_number
   from starts
 ),
@@ -45,7 +47,13 @@ running as (
     max(if(is_win, race_seq, null)) over before as prev_win_race_seq,
     countif(is_win) over (
       partition by driver_id, circuit_id order by race_seq rows between unbounded preceding and current row
-    ) as circuit_wins
+    ) as circuit_wins,
+    countif(is_dnf) over career as career_dnfs,
+    start_number - coalesce(max(if(is_dnf, null, start_number)) over career, 0) as dnf_streak,
+    countif(is_dnf) over (
+      partition by driver_id, season order by start_number rows between unbounded preceding and current row
+    ) as season_dnfs,
+    countif(is_dnf and laps = 0) over career as career_lap1_dnfs
   from flagged
   window
     career as (partition by driver_id order by start_number rows between unbounded preceding and current row),
@@ -73,11 +81,13 @@ select
   position_text,
   classified,
   points,
+  laps,
   status,
   starters,
   is_win,
   is_podium,
   is_points,
+  is_dnf,
   start_number,
   date_diff(race_date, date_of_birth, day) / 365.25 as age_years,
   career_wins,
@@ -87,5 +97,9 @@ select
   points_streak,
   prev_win_start,
   prev_win_race_seq,
-  circuit_wins
+  circuit_wins,
+  career_dnfs,
+  dnf_streak,
+  season_dnfs,
+  career_lap1_dnfs
 from running

@@ -51,3 +51,5 @@ sources:
         description: One row per round on the calendar, run or not; typed keys, the rest in payload (JSON).
       - name: results
         description: One row per race entry; typed keys, the rest in payload (JSON), every value a string.
+      - name: qualifying
+        description: One row per qualifying entry; typed keys, the rest in payload (JSON).

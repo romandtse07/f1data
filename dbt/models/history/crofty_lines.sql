@@ -4,15 +4,27 @@
 -- against the subject's own last time (stat_facts.ref_*). years_since is the gap the line
 -- speaks of, from the first championship race when it's a first: the bigger, the more Crofty.
 -- is_own_record marks a record line whose last time was the subject's own: true, but dull.
+-- scenario lines (scenario_facts, for next_race) read "if X wins..." and are matched against
+-- real facts only.
+{%- set columns = 'fact_id, race_seq, season, round, metric, scope, subject_type, subject_id, subject_name, driver_name, value, ref_race_seq, ref_driver' %}
 with metrics as (
   select * from {{ ref('crofty_metrics') }}
 ),
 
+all_facts as (
+  select {{ columns }}, cast(null as string) as scenario, r.race_date, r.race_name, r.circuit_name
+  from {{ ref('stat_facts') }}
+  join {{ ref('races') }} as r using (race_seq, season, round)
+  union all
+  select {{ columns }}, scenario, n.race_date, n.race_name, n.circuit_name
+  from {{ ref('scenario_facts') }}
+  join {{ ref('next_race') }} as n using (race_seq, season, round)
+),
+
 facts as (
-  select f.*, r.race_date, r.race_name, r.circuit_name
-  from {{ ref('stat_facts') }} as f
+  select f.*
+  from all_facts as f
   join metrics as m using (metric)
-  join {{ ref('races') }} as r using (race_seq)
   where f.season >= m.valid_from
 ),
 
@@ -31,6 +43,7 @@ matched as (
     on p.metric = f.metric
     and p.scope = f.scope
     and p.race_seq < f.race_seq
+    and p.scenario is null
     and case m.compare
       when '>=' then p.value >= f.value
       when '<=' then p.value <= f.value
@@ -46,6 +59,8 @@ joined as (
     m.decimals,
     m.template,
     m.template_first,
+    m.template_if,
+    m.template_if_first,
     mt.prior_count,
     mt.prior_others,
     mt.prev.race_seq as prev_race_seq,
@@ -81,6 +96,7 @@ select
   season,
   round,
   race_name,
+  scenario,
   metric,
   subject_type,
   subject_id,
@@ -100,7 +116,7 @@ select
     'ref_driver': 'ref_driver', 'ref_race': 'ref_race', 'ref_season': 'cast(ref_season as string)',
     'times_nth': ordinal('prior_count + 1'), 'others_nth': ordinal('prior_others + 1')
   } %}
-  {%- set ns = namespace(line="if(since_date is null, template_first, template)") %}
+  {%- set ns = namespace(line="if(scenario is null, if(since_date is null, template_first, template), if(since_date is null, template_if_first, template_if))") %}
   {%- for key, expr in fields.items() %}
     {%- set ns.line = "replace(" ~ ns.line ~ ", '{" ~ key ~ "}', coalesce(" ~ expr ~ ", '?'))" %}
   {%- endfor %}
