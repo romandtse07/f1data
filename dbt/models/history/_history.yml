@@ -1,0 +1,76 @@
+models:
+  - name: races
+    description: One row per championship race run (Jolpica), numbered in date order; the Indianapolis 500 left out.
+    columns:
+      - name: race_seq
+        data_tests: [unique, not_null]
+
+  - name: driver_race
+    description: >
+      One row per driver and race started, with running counts over the driver's career, this
+      race included. Shared drives keep the driver's better result. grid_effective counts a
+      pit-lane start as last. prev_win_*: the driver's last win before this race.
+    data_tests:
+      - unique:
+          column_name: "format('%d/%s', race_seq, driver_id)"
+    columns:
+      - name: driver_nationality
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('nationality_countries')
+                field: nationality
+
+  - name: stat_facts
+    description: >
+      Every notable thing at every race, one row per metric and subject (driver, nationality or
+      constructor); metrics described in the crofty_metrics seed. crofty_lines reads them out.
+    columns:
+      - name: fact_id
+        data_tests: [unique, not_null]
+      - name: metric
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('crofty_metrics')
+                field: metric
+      - name: value
+        data_tests: [not_null]
+
+  - name: crofty_lines
+    description: >
+      Every stat_facts row as a sentence, against the last time it happened: since anyone did
+      it (since = record) or since the subject last did (since = own). years_since is that gap;
+      is_first when it never had. Pick one per race weighted by years_since (analyses/history).
+    columns:
+      - name: fact_id
+        data_tests: [unique, not_null]
+      - name: line
+        data_tests: [not_null]
+
+seeds:
+  - name: crofty_metrics
+    description: >
+      One row per stat_facts metric. compare: how an earlier value matches (>= further back,
+      longer, more; <= younger; = the same milestone). since: record (anyone's last time) or
+      own (the subject's). template / template_first: the line with and without a last time;
+      placeholders are the ones crofty_lines fills.
+    columns:
+      - name: metric
+        data_tests: [unique, not_null]
+      - name: compare
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [">=", "<=", "="]
+      - name: since
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [record, own]
+
+  - name: nationality_countries
+    description: A driver nationality (Jolpica's word) and its country as Jolpica names circuits' countries, for home wins.
+    columns:
+      - name: nationality
+        data_tests: [unique, not_null]

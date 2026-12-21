@@ -45,3 +45,24 @@ models:
     data_tests:
       - unique:
           column_name: "format('%d/%d', session_key, driver_number)"
+
+  - name: stg_jolpica__races
+    description: Jolpica's calendar, payload parsed; rounds not yet run included.
+    data_tests:
+      - unique:
+          column_name: "format('%d/%d', season, round)"
+    columns:
+      - name: race_date
+        data_tests: [not_null]
+
+  - name: stg_jolpica__results
+    description: >
+      Jolpica race results, payload parsed. position orders every entrant; position_text is
+      that number when classified, else R (retired), D (disqualified) or W (withdrawn, didn't start).
+      grid 0 is a pit-lane start, or a withdrawn entry. A driver can appear twice in a 1950s
+      race (shared drives). fastest_lap_rank only from 2004.
+    columns:
+      - name: driver_id
+        data_tests: [not_null]
+      - name: position_text
+        data_tests: [not_null]
