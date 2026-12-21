@@ -4,9 +4,11 @@
 -- A lap's own pass of s = 0 is one within this of its date_start: the outline's start is
 -- a few metres off the timing line, and laps are far longer than this.
 {% set line_match_us = 5000000 %}
--- A drop of at most jitter_segments within jitter_us is a spin or a re-crossing, not a time round.
+-- No car comes round again quicker than min_lap_us: a drop of at most jitter_segments within it
+-- is a spin, and a drop within it of the last one a re-crossing of the line (or a position that
+-- jumped where the track runs close to itself), not a time round. Laps take 50 s and more.
 {% set jitter_segments = 2 %}
-{% set jitter_us = 30000000 %}
+{% set min_lap_us = 45000000 %}
 
 with crossings as (
   select session_key, meeting_key, driver_number, method, segment, at_m, linear, speed_fit, position_fit
@@ -22,7 +24,7 @@ laps as (
 
 -- A lap's own s = 0 pass: within line_match_us of its date_start, and each pass and each lap
 -- paired at most once (nearest first both ways).
-lap_lines as (
+lap_lines_by_date as (
   select session_key, driver_number, lap_number, line_pass
   from (
     select
@@ -32,11 +34,11 @@ lap_lines as (
       c.linear as line_pass,
       row_number() over (
         partition by l.session_key, l.driver_number, l.lap_number
-        order by abs(timestamp_diff(c.linear, l.date_start, microsecond))
+        order by abs(timestamp_diff(c.linear, l.date_start, microsecond)), c.linear
       ) as nearest_for_lap,
       row_number() over (
         partition by c.session_key, c.driver_number, c.linear
-        order by abs(timestamp_diff(c.linear, l.date_start, microsecond))
+        order by abs(timestamp_diff(c.linear, l.date_start, microsecond)), l.lap_number
       ) as nearest_for_pass
     from laps as l
     inner join crossings as c
@@ -48,19 +50,60 @@ lap_lines as (
   where nearest_for_lap = 1 and nearest_for_pass = 1
 ),
 
--- A wrap: a pass whose segment isn't past the previous pass's, so the car has come round
+-- A lap whose date_start is off (OpenF1 sometimes has it minutes late) starts where the lap
+-- before ended: that lap's own s = 0 pass plus its lap_duration, if an unclaimed s = 0 pass
+-- is within line_match_us of it.
+lap_lines_by_previous as (
+  select session_key, driver_number, lap_number, line_pass
+  from (
+    select
+      l.session_key,
+      l.driver_number,
+      l.lap_number,
+      c.linear as line_pass,
+      row_number() over (
+        partition by l.session_key, l.driver_number, l.lap_number
+        order by abs(timestamp_diff(c.linear, p.expected, microsecond)), c.linear
+      ) as nearest_for_lap,
+      row_number() over (
+        partition by c.session_key, c.driver_number, c.linear
+        order by abs(timestamp_diff(c.linear, p.expected, microsecond)), l.lap_number
+      ) as nearest_for_pass
+    from laps as l
+    inner join (
+      select
+        b.session_key,
+        b.driver_number,
+        b.lap_number + 1 as lap_number,
+        timestamp_add(b.line_pass, interval cast(pl.lap_duration * 1e6 as int64) microsecond) as expected
+      from lap_lines_by_date as b
+      inner join laps as pl using (session_key, driver_number, lap_number)
+      where pl.lap_duration is not null
+    ) as p using (session_key, driver_number, lap_number)
+    inner join crossings as c
+      on c.session_key = l.session_key
+      and c.driver_number = l.driver_number
+      and c.at_m = 0
+      and abs(timestamp_diff(c.linear, p.expected, microsecond)) <= {{ line_match_us }}
+    where not exists (
+      select 1 from lap_lines_by_date as d
+      where d.session_key = l.session_key and d.driver_number = l.driver_number
+        and (d.lap_number = l.lap_number or d.line_pass = c.linear)
+    )
+  )
+  where nearest_for_lap = 1 and nearest_for_pass = 1
+),
+
+lap_lines as (
+  select * from lap_lines_by_date
+  union all
+  select * from lap_lines_by_previous
+),
+
+-- A drop: a pass whose segment isn't past the previous pass's, so the car may have come round
 -- again, by the line or not (through the pit lane, or rejoining from the pits).
-wraps as (
-  select
-    session_key,
-    driver_number,
-    linear,
-    segment <= prev_segment
-      and not (
-        prev_segment - segment <= {{ jitter_segments }}
-        and timestamp_diff(linear, prev_pass, microsecond) < {{ jitter_us }}
-      ) as is_wrap,
-    prev_pass
+drops as (
+  select session_key, driver_number, linear, prev_pass
   from (
     select
       session_key,
@@ -72,6 +115,23 @@ wraps as (
     from crossings
     window w as (partition by session_key, driver_number order by linear, segment)
   )
+  where segment <= prev_segment
+    and not (
+      prev_segment - segment <= {{ jitter_segments }}
+      and timestamp_diff(linear, prev_pass, microsecond) < {{ min_lap_us }}
+    )
+),
+
+-- A wrap: a drop at least min_lap_us after the one before.
+wraps as (
+  select
+    session_key,
+    driver_number,
+    linear,
+    coalesce(timestamp_diff(linear, lag(linear) over w, microsecond) >= {{ min_lap_us }}, true) as is_wrap,
+    prev_pass
+  from drops
+  window w as (partition by session_key, driver_number order by linear)
 ),
 
 -- Each driver's s = 0 passes and last pass, to end a last lap that has no lap_duration,
@@ -96,7 +156,7 @@ driver_wraps as (
   group by session_key, driver_number
 ),
 
--- A lap starts at its own s = 0 pass, else at its date_start. It ends where the next lap
+-- A lap starts at its own s = 0 pass (by date_start, else where the lap before ended), else at its date_start. It ends where the next lap
 -- (by number) starts; failing that, after its lap_duration; failing that (a last lap),
 -- at the driver's next s = 0 pass or after their last pass. No date_start: no start, no passes.
 -- And never past its first wrap after a pass of its own: a lap goes round once, whatever
