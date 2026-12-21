@@ -34,5 +34,13 @@ seeds:
 vars:
   # The track_segments METHOD whose crossings and segments the models read.
   centerline_method: curvature-v1
+  # A lap whose speed_fit segments sum further than this from its lap_duration isn't clean
+  # (segment_times.is_clean_lap): leave it out of averages (README, "How far to trust segment_times").
+  clean_lap_max_err_s: 0.1
+  # corner_classes: push laps are within this ratio of the session's fastest lap; corners by
+  # the field's median minimum speed, km/h.
+  push_lap_ratio: 1.07
+  corner_slow_below_kmh: 120
+  corner_fast_above_kmh: 200
   # Laps after notification within which a drive-through or stop-go must be served (Sporting Regulations).
   penalty_serve_laps: 3

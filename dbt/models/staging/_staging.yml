@@ -11,6 +11,11 @@ models:
         data_tests: [not_null]
       - name: lap_number
         data_tests: [not_null]
+      - name: st_speed
+        description: >
+          Speed trap, km/h: the timing loop at the circuit's speed trap, usually near the end of
+          the longest straight. i1_speed and i2_speed are the two intermediate loops. Null where
+          the car didn't pass them on a timed run.
 
   - name: stg_openf1__race_control
     description: OpenF1 race control messages, payload parsed; exact repeats kept once.

@@ -38,8 +38,12 @@ models:
   - name: segment_times
     description: >
       Seconds through each corner and straight per session, driver and lap, by each
-      crossing method: comparable across laps and drivers to the accuracy in track_position.md.
-      Only segments with both ends timed on that lap.
+      crossing method: comparable across laps and drivers to the accuracy in track_position.md
+      and dbt/README.md (averages over clean laps; single corners only to about a tenth).
+      Only segments with both ends timed on that lap. min_kmh and max_kmh come from car_data,
+      wheel speed sampled a few times a second, so a short minimum or peak can fall between
+      samples; mean_kmh is the segment's centerline length over speed_fit_s. On a straight,
+      max_kmh is its top speed.
     data_tests:
       - unique:
           column_name: "format('%d/%d/%d/%s/%d', session_key, driver_number, lap_number, method, segment)"
@@ -56,3 +60,23 @@ models:
         description: The start crossing, linear.
       - name: linear_s
         data_tests: [not_null]
+      - name: lap_err_s
+        description: The lap's speed_fit segments summed minus its lap_duration; null unless every segment is timed.
+      - name: is_clean_lap
+        description: abs(lap_err_s) within the clean_lap_max_err_s var. False for laps that can't be checked.
+        data_tests: [not_null]
+
+  - name: corner_classes
+    description: >
+      Each corner of a meeting classed by the field's median minimum speed over clean push laps
+      (the push_lap_ratio, corner_slow_below_kmh and corner_fast_above_kmh vars).
+    data_tests:
+      - unique:
+          column_name: "format('%d/%s/%d', meeting_key, method, segment)"
+    columns:
+      - name: speed_class
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [slow, medium, fast]
