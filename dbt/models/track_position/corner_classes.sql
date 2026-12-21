@@ -21,6 +21,7 @@ select
   method,
   segment,
   any_value(label) as label,
+  any_value(corner_name) as corner_name,
   count(*) as laps,
   approx_quantiles(min_kmh, 2)[offset(1)] as median_min_kmh,
   case

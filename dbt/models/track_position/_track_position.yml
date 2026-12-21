@@ -56,6 +56,8 @@ models:
         data_tests: [not_null]
       - name: segment
         data_tests: [not_null]
+      - name: corner_name
+        description: The corner's name from the corner_names seed; null for straights and unnamed corners.
       - name: entered_at
         description: The start crossing, linear.
       - name: linear_s
@@ -74,6 +76,8 @@ models:
       - unique:
           column_name: "format('%d/%s/%d', meeting_key, method, segment)"
     columns:
+      - name: corner_name
+        description: From the corner_names seed, as in segment_times.
       - name: speed_class
         data_tests:
           - not_null
