@@ -52,6 +52,16 @@ The crossings themselves are computed in Airflow (the multiviewer_track_crossing
 - `segment_times`: seconds through each corner and straight per lap, by each timing method:
   the next pass of the segment's end after its start, by time. A segment entered again within
   a lap keeps its last entry.
+- `segment_speeds`: `segment_times` plus the car's minimum and maximum speed through each
+  segment (OpenF1 `car_data`, wheel speed sampled a few times a second), its mean speed from
+  `speed_fit_s`, and `is_clean_lap` (the lap's segments sum to within `clean_lap_max_err_s` of
+  `lap_duration`). The one to aggregate: filter `is_clean_lap`, join drivers for the team.
+  On a straight, `max_kmh` is its top speed; `stg_openf1__laps.st_speed` is the speed trap.
+- `corner_classes`: each corner of a meeting slow, medium or fast by the field's median
+  minimum speed over clean push laps (`push_lap_ratio`, `corner_slow_below_kmh`,
+  `corner_fast_above_kmh`). Flat-out kinks count as fast corners.
+  `analyses/track_position/team_vs_field.sql` puts the two together: each team's time per
+  corner class and top speed against the field, per season.
 
 ### How far to trust segment_times
 
