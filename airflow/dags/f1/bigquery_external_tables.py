@@ -17,6 +17,7 @@ from include.lake_assets import (
     JOLPICA_LAKE_HISTORY,
     MULTIVIEWER_LAKE_TRACK_CROSSINGS,
     MULTIVIEWER_LAKE_TRACK_LAYOUT,
+    MULTIVIEWER_LAKE_TRACK_OUTLINE,
     OPENF1_LAKE_DIMS,
     OPENF1_LAKE_FACTS,
     tables_from_events,
@@ -47,7 +48,8 @@ def ensure_external_table(table, params=None):
     doc_md=__doc__,
     dag_id="f1_bigquery_external_tables",
     schedule=(OPENF1_LAKE_DIMS | OPENF1_LAKE_FACTS | MULTIVIEWER_LAKE_TRACK_LAYOUT
-              | MULTIVIEWER_LAKE_TRACK_CROSSINGS | JOLPICA_LAKE_HISTORY | FIA_LAKE_REGULATION_PROVISIONS
+              | MULTIVIEWER_LAKE_TRACK_CROSSINGS | MULTIVIEWER_LAKE_TRACK_OUTLINE
+              | JOLPICA_LAKE_HISTORY | FIA_LAKE_REGULATION_PROVISIONS
               | FIA_LAKE_DOCUMENT_INDEX),
     default_args={"retries": 2},
     tags=["f1", "bigquery"],
