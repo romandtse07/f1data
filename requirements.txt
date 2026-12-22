@@ -4,6 +4,7 @@ requests
 pyarrow
 pdfplumber
 numpy
+pandas
 tzdata
 
 #from astro image to get dev going for now

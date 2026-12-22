@@ -19,6 +19,12 @@ sources:
         description: One row per meeting; typed keys, the rest in payload (JSON).
       - name: car_data
         description: Car telemetry samples (a few per second) per session and driver, typed columns; speed is wheel speed, km/h.
+      - name: stints
+        description: One row per tyre stint per session and driver; typed keys, the rest in payload (JSON).
+      - name: weather
+        description: Weather samples (about one a minute) per session; typed keys, the rest in payload (JSON).
+      - name: intervals
+        description: Gaps to the leader and to the car ahead (a few seconds apart) per race session and driver, typed columns.
 
   - name: multiviewer
     schema: bronze_multiviewer

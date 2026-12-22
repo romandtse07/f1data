@@ -26,6 +26,9 @@ models:
     history:
       +schema: history
       +materialized: table
+    strategy:
+      +schema: strategy
+      +materialized: table
 
 seeds:
   f1data:
@@ -72,3 +75,10 @@ vars:
   quali_conditions_max_pct: 3
   # Laps after notification within which a drive-through or stop-go must be served (Sporting Regulations).
   penalty_serve_laps: 3
+  # lap_telemetry: car_data throttle (0-100) at or above which a sample is flat out; a coast is
+  # throttle at or below coast_throttle_max, no brake, at coast_min_kmh or more.
+  full_throttle_min: 99
+  coast_throttle_max: 1
+  coast_min_kmh: 150
+  # neutralised_laps: a race lap whose field median is this far above the session's typical lap.
+  neutral_lap_ratio: 1.06

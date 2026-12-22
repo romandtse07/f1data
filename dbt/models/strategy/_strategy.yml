@@ -1,0 +1,52 @@
+models:
+  - name: lap_telemetry
+    description: >
+      How each race and practice lap was driven, from OpenF1 car_data samples within the lap:
+      shares of samples flat out (full_throttle_min), lifting and coasting at speed
+      (coast_throttle_max, coast_min_kmh) and braking. The management proxy for degradation
+      fits: tyre or energy saving shows as more coasting and less throttle. In 2026, harvesting
+      also cuts throttle, so it counts as management too.
+    data_tests:
+      - unique:
+          column_name: "format('%d/%d/%d', session_key, driver_number, lap_number)"
+    columns:
+      - name: session_key
+        data_tests: [not_null]
+      - name: samples
+        description: car_data samples in the lap; few means the shares are rough.
+
+  - name: neutralised_laps
+    description: >
+      Race laps run under a neutralisation (SC, VSC, red flag) by the field's pace: is_slow when
+      the field median is more than neutral_lap_ratio above the session's typical lap;
+      is_neutralised adds the restart lap after.
+    data_tests:
+      - unique:
+          column_name: "format('%d/%d', session_key, lap_number)"
+
+  - name: stint_laps
+    description: >
+      One row per race, sprint or practice lap in a known stint, with the tyre, the gap to the
+      car ahead (stg_openf1__intervals, races only), weather and lap_telemetry. Degradation fits
+      use is_green laps; in practice, long runs still need picking out (no gaps, no
+      neutralisations there).
+    data_tests:
+      - unique:
+          column_name: "format('%d/%d/%d', session_key, driver_number, lap_number)"
+    columns:
+      - name: tyre_age
+        description: Laps on the set at the start of this lap, counting earlier use.
+      - name: gap_ahead_avg_s
+        description: Mean interval to the car ahead over the lap; null for the leader, a lapped gap, or practice.
+      - name: is_green
+        description: Usable for a degradation fit (see the model description).
+        data_tests: [not_null]
+
+  - name: pit_loss
+    description: >
+      Each race stop's cost: in-lap plus out-lap minus the field's median on the same two laps
+      (neutralised_laps.field_median_s). under_neutralisation marks the cheap ones. Only visits
+      that changed tyres; a drive-through isn't a stop.
+    data_tests:
+      - unique:
+          column_name: "format('%d/%d/%d', session_key, driver_number, in_lap)"
