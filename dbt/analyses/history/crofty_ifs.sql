@@ -1,7 +1,8 @@
 -- One "if" line per driver for next_race: one way to combine scenario_reasons (an app may do
 -- otherwise). Each driver draws one reason at random, then a line weighted by crofty_lines.weight
 -- (how long since) times that reason's score (how plausible), so a long shot's rarity can't carry
--- it alone. next_race is the next round on the calendar; to replay a past one as if before it,
+-- it alone: either reason guards that by itself (a backmarker win scores 0 for tier, near 0 for
+-- odds). next_race is the next round on the calendar; to replay a past one as if before it,
 -- build with
 --   dbt build --select next_race+ --vars "{crofty_if_race: '2024/13'}"
 -- then compile and run this (target/compiled/f1data/analyses/history/crofty_ifs.sql).

@@ -1,6 +1,7 @@
 -- Each constructor's tier (front, mid, back) before each race run and before next_race.
 -- Pace at a race is a gap to the fastest team, in percent: in qualifying (Jolpica: the team's
--- best time of Q1-Q3) and in the race (OpenF1, from 2023: each lap against the field's median
+-- best time of Q1-Q3; none for the race when the sessions' fastest times show the conditions
+-- changed) and in the race (OpenF1, from 2023: each lap against the field's median
 -- on the same lap and compound, so fuel and tyre type cancel; the team's median of that against
 -- the best team's), their mean, either alone when the other is missing. The tier is from that
 -- gap over earlier races this season (last season's for round 1), weighted
@@ -25,10 +26,28 @@ pace_quali_best as (
   group by 1, 2
 ),
 
+-- Qualifying sessions whose fastest times differ by more than quali_conditions_max_pct: the
+-- conditions changed (wet then dry), so times from different sessions don't compare.
+pace_quali_changed as (
+  select race_seq
+  from (
+    select r.race_seq, min(q.q1_s) as q1, min(q.q2_s) as q2, min(q.q3_s) as q3
+    from {{ ref('stg_jolpica__qualifying') }} as q
+    join {{ ref('races') }} as r using (season, round)
+    where coalesce(q.q1_s, q.q2_s, q.q3_s) > 0
+    group by 1
+  )
+  where 100 * (
+    (select max(t) from unnest([q1, q2, q3]) as t where t > 0)
+    / (select min(t) from unnest([q1, q2, q3]) as t where t > 0) - 1
+  ) > {{ var('quali_conditions_max_pct') }}
+),
+
 pace_quali as (
   select race_seq, constructor_id, 100 * (best_s / min(best_s) over (partition by race_seq) - 1) as gap_pct
   from pace_quali_best
   where best_s is not null
+    and race_seq not in (select race_seq from pace_quali_changed)
 ),
 
 -- OpenF1 race sessions matched to races run by date (a night race's UTC date can be a day on).
@@ -95,8 +114,6 @@ team_pace as (
     e.constructor_id,
     q.gap_pct as quali_gap_pct,
     ra.gap_pct as race_gap_pct,
-    (coalesce(q.gap_pct, 0) + coalesce(ra.gap_pct, 0))
-      / nullif(if(q.gap_pct is null, 0, 1) + if(ra.gap_pct is null, 0, 1), 0) as gap_pct,
     logical_and(q.gap_pct is not null) over (partition by e.race_seq) as quali_complete
   from pace_entries as e
   left join pace_quali as q using (race_seq, constructor_id)
@@ -121,7 +138,10 @@ history as (
     t.race_seq,
     t.constructor_id,
     pow({{ decay }}, t.race_seq - p.race_seq) as w,
-    if(p.quali_complete, p.gap_pct, null) as gap_pct,
+    -- A race's qualifying gaps only when every team has one; race-lap gaps either way.
+    (coalesce(if(p.quali_complete, p.quali_gap_pct, null), 0) + coalesce(p.race_gap_pct, 0))
+      / nullif(if(p.quali_complete and p.quali_gap_pct is not null, 1, 0) + if(p.race_gap_pct is null, 0, 1), 0)
+      as gap_pct,
     g.grid
   from targets as t
   join team_pace as p
@@ -139,7 +159,7 @@ measured as (
     t.round,
     t.constructor_id,
     sum(h.w * h.gap_pct) / nullif(sum(if(h.gap_pct is null, 0, h.w)), 0) as gap_pct,
-    sum(h.w * h.grid) / nullif(sum(h.w), 0) as grid
+    sum(h.w * h.grid) / nullif(sum(if(h.grid is null, 0, h.w)), 0) as grid
   from targets as t
   left join history as h using (race_seq, constructor_id)
   group by 1, 2, 3, 4

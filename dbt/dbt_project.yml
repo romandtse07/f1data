@@ -65,5 +65,8 @@ vars:
   scenario_odds_team_weight: 0.5
   scenario_odds_form_weight: 0.5
   scenario_odds_grid_weight: 0.7
+  # team_tiers: a race's qualifying gaps are left out when its sessions' fastest times differ
+  # by more than this, percent (wet then dry); track improvement alone is well under it.
+  quali_conditions_max_pct: 3
   # Laps after notification within which a drive-through or stop-go must be served (Sporting Regulations).
   penalty_serve_laps: 3
