@@ -14,7 +14,7 @@ another layout (MultiViewer redrew it), or from another race. Positions are plac
 centerline in its frame first (track_alignment, fitted afresh for the race). A race whose positions
 leave part of the lap uncovered is skipped (and tried again next run): its layout keeps the nearest
 season's outline, or MultiViewer's.
-Forced builds:
+At most `max_builds` due builds per run, newest first. Forced builds don't count toward it:
 - `meeting_keys`: builds whose race is in these meetings, even if done
 - `rebuild_all`: every build
 
@@ -97,8 +97,12 @@ def select_builds(params=None):
     if unknown:
         raise ValueError(f"meeting_keys with no race to build an outline from: {sorted(unknown)}")
     done = {b["session_key"] for b in builds if existing.get((b["year"], b["meeting_key"])) == _metadata_of(b)}
-    todo = [b for b in builds
-            if params["rebuild_all"] or b["meeting_key"] in forced or b["session_key"] not in done]
+    if params["rebuild_all"]:
+        todo = builds
+    else:
+        due = sorted((b for b in builds if b["meeting_key"] not in forced and b["session_key"] not in done),
+                     key=lambda b: b["session_key"], reverse=True)
+        todo = [b for b in builds if b["meeting_key"] in forced] + due[:params["max_builds"]]
     print(f"{len(races)} races with positions, {len(builds)} outlines to have, {len(done)} built with {METHOD}, "
           f"{len(todo)} to build" + (" (rebuild_all)" if params["rebuild_all"] else ""))
     return todo
@@ -148,6 +152,7 @@ def all_built(uploads):
     params={
         "meeting_keys": Param(None, type=["array", "null"],
                               description="Build the outlines whose race is in these meetings, even if built"),
+        "max_builds": Param(100, type="integer", minimum=0, description="Most due outlines to build this run, newest first"),
         "rebuild_all": Param(False, type="boolean", description="Build every outline again"),
     },
 )
