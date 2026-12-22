@@ -1,9 +1,9 @@
 -- Each constructor's tier (front, mid, back) before each race run and before next_race.
 -- Pace at a race is a gap to the fastest team, in percent: in qualifying (Jolpica: the team's
--- best time of Q1-Q3, or of Q1 alone, which every team runs, when the sessions' fastest times
--- show the conditions changed) and in the race (OpenF1, from 2023: each lap against the field's median
--- on the same lap and compound, so fuel and tyre type cancel; the team's median of that against
--- the best team's), their mean, either alone when the other is missing. The tier is from that
+-- best time of Q1-Q3; none for the race when the sessions' fastest times show the conditions
+-- changed) and in the race (OpenF1, from 2023: each lap against the field's median on the same
+-- lap and compound, so fuel and tyre type cancel; the team's median of that against the best
+-- team's), their mean, either alone when the other is missing. The tier is from that
 -- gap over earlier races this season (last season's for round 1), weighted
 -- scenario_odds_decay ** races-ago, sorted and cut at the biggest jump between neighbours in
 -- the faster half (never between the two fastest) and in the slower half. Races without a qualifying time for every team
@@ -17,12 +17,16 @@ with pace_entries as (
 ),
 
 -- Qualifying sessions whose fastest times differ by more than quali_conditions_max_pct: the
--- conditions changed (wet and dry, or race fuel in 2005-2009 Q3), so times from different
--- sessions don't compare.
+-- conditions changed (wet and dry), so times from different sessions don't compare. Q3 ran on
+-- race fuel in 2006-2009, slower by design: left out of the check then (best_s takes Q2 anyway).
 pace_quali_changed as (
   select race_seq
   from (
-    select r.race_seq, min(q.q1_s) as q1, min(q.q2_s) as q2, min(q.q3_s) as q3
+    select
+      r.race_seq,
+      min(q.q1_s) as q1,
+      min(q.q2_s) as q2,
+      min(if(r.season between 2006 and 2009, null, q.q3_s)) as q3
     from {{ ref('stg_jolpica__qualifying') }} as q
     join {{ ref('races') }} as r using (season, round)
     where coalesce(q.q1_s, q.q2_s, q.q3_s) > 0
@@ -38,14 +42,9 @@ pace_quali_best as (
   select
     r.race_seq,
     q.constructor_id,
-    min(if(
-      c.race_seq is not null,
-      if(q.q1_s > 0, q.q1_s, null),
-      (select min(t) from unnest([q.q1_s, q.q2_s, q.q3_s]) as t where t > 0)
-    )) as best_s
+    min((select min(t) from unnest([q.q1_s, q.q2_s, q.q3_s]) as t where t > 0)) as best_s
   from {{ ref('stg_jolpica__qualifying') }} as q
   join {{ ref('races') }} as r using (season, round)
-  left join pace_quali_changed as c on c.race_seq = r.race_seq
   group by 1, 2
 ),
 
@@ -53,6 +52,7 @@ pace_quali as (
   select race_seq, constructor_id, 100 * (best_s / min(best_s) over (partition by race_seq) - 1) as gap_pct
   from pace_quali_best
   where best_s is not null
+    and race_seq not in (select race_seq from pace_quali_changed)
 ),
 
 -- OpenF1 race sessions matched to races run by date (a night race's UTC date can be a day on).
