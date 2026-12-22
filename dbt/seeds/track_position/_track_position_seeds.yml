@@ -1,0 +1,46 @@
+seeds:
+  - name: corner_names
+    description: >
+      Corner names by MultiViewer corner number and letter, kept by hand. A corner with no
+      row has no name; a complex's name is on each of its corners. A row applies to the
+      circuit's layout years from first_layout_year to last_layout_year (empty: still current).
+    config:
+      column_types:
+        circuit_key: int64
+        corner_number: int64
+        corner_letter: string
+        first_layout_year: int64
+        last_layout_year: int64
+        name: string
+        basis: string
+        source_url: string
+        check_url: string
+    data_tests:
+      - unique:
+          column_name: "format('%d/%d/%s/%d', circuit_key, corner_number, coalesce(corner_letter, ''), first_layout_year)"
+    columns:
+      - name: circuit_key
+        data_tests: [not_null]
+      - name: corner_number
+        data_tests: [not_null]
+      - name: first_layout_year
+        data_tests: [not_null]
+      - name: name
+        data_tests: [not_null]
+      - name: basis
+        description: >
+          numbered: the source ties the name to this turn number. ordered: the source names the
+          corner but not its number; matched to MultiViewer's corners by order around the lap and
+          direction. common: in common use, not in the source; check before relying on it.
+          disputed: another source gives a different name or says the corner has none; see check_url.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [numbered, ordered, common, disputed]
+      - name: source_url
+        description: Where the name comes from; empty for basis common.
+      - name: check_url
+        description: >
+          A second source: it agrees with the name, or for basis disputed it is the one that
+          disagrees. Empty where nothing else was found.

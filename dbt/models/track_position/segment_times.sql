@@ -24,16 +24,22 @@ entries as (
 -- A segment ends where the next one starts; the last one at the next lap's segment 1 (s = 0).
 segments as (
   select
-    meeting_key,
-    method,
-    segment,
-    kind,
-    label,
-    start_m,
-    end_m,
-    if(end_m >= lap_length_m, 1, segment + 1) as end_segment
-  from {{ source('multiviewer', 'track_segments') }}
-  where method = '{{ var('centerline_method') }}'
+    t.meeting_key,
+    t.method,
+    t.segment,
+    t.kind,
+    t.label,
+    n.name as corner_name,
+    t.start_m,
+    t.end_m,
+    if(t.end_m >= t.lap_length_m, 1, t.segment + 1) as end_segment
+  from {{ source('multiviewer', 'track_segments') }} as t
+  left join {{ ref('corner_names') }} as n
+    on n.circuit_key = t.circuit_key
+    and n.corner_number = t.corner_number
+    and coalesce(n.corner_letter, '') = coalesce(t.corner_letter, '')
+    and t.layout_year between n.first_layout_year and coalesce(n.last_layout_year, 9999)
+  where t.method = '{{ var('centerline_method') }}'
 ),
 
 runs as (
@@ -49,6 +55,7 @@ runs as (
     g.segment,
     g.kind,
     g.label,
+    g.corner_name,
     g.start_m,
     g.end_m,
     s.linear as entered_at,
@@ -156,6 +163,7 @@ select
   r.segment,
   r.kind,
   r.label,
+  r.corner_name,
   r.start_m,
   r.end_m,
   r.entered_at,
