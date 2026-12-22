@@ -39,8 +39,8 @@ seeds:
       +schema: history
 
 vars:
-  # The track_segments METHOD whose crossings and segments the models read.
-  centerline_method: curvature-v1
+  # The method (track_outline.METHOD or track_segments.METHOD) whose crossings and segments the models read.
+  centerline_method: telemetry-v1
   # A lap whose speed_fit segments sum further than this from its lap_duration isn't clean
   # (segment_times.is_clean_lap): leave it out of averages (README, "How far to trust segment_times").
   clean_lap_max_err_s: 0.1
