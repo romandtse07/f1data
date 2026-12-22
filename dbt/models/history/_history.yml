@@ -24,8 +24,9 @@ models:
   - name: calendar
     description: >
       Every championship race on the calendar, run or not: Jolpica's, and OpenF1's meetings for
-      a season Jolpica doesn't list yet (rounds by date, no testing or cancelled meetings;
-      race_date the meeting's last day, UTC). circuit_id, circuit_name and country are Jolpica's.
+      a season Jolpica doesn't list yet (meetings with a race, rounds by date, no cancelled or
+      undated meetings; race_date the meeting's last day, UTC). circuit_id, circuit_name and
+      country are Jolpica's; a new venue's circuit_id is made from OpenF1's name.
       source: jolpica or openf1. A view.
     data_tests:
       - unique:
