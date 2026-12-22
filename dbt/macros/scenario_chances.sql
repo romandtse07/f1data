@@ -9,7 +9,8 @@
   - grid: with a grid_effective, the field's rate from that grid slot (weighted by
     scenario_odds_grid_decay). Form and grid each move the field rate's log-odds by their own
     weight (scenario_odds_form_weight, scenario_odds_grid_weight): weights adding up to more
-    than 1 let two views that agree sharpen each other.
+    than 1 let two views that agree sharpen each other. Before qualifying (no grid), form
+    alone moves it, by scenario_odds_form_weight_no_grid.
   - Scaled so the field's chances add up to the field rate times the number of targets (one
     winner, three podiums...), capped at 1. start is 1.
 
@@ -96,14 +97,15 @@ odds_raw as (
 odds_blended as (
   select
     *,
-    if(
-      p_grid is null, p_form,
-      1 / (1 + exp(-(
-        {{ logit('p_field') }}
-        + {{ var('scenario_odds_form_weight') }} * ({{ logit('p_form') }} - {{ logit('p_field') }})
-        + {{ var('scenario_odds_grid_weight') }} * ({{ logit('p_grid') }} - {{ logit('p_field') }})
-      )))
-    ) as p
+    1 / (1 + exp(-(
+      {{ logit('p_field') }}
+      + if(
+        p_grid is null,
+        {{ var('scenario_odds_form_weight_no_grid') }} * ({{ logit('p_form') }} - {{ logit('p_field') }}),
+        {{ var('scenario_odds_form_weight') }} * ({{ logit('p_form') }} - {{ logit('p_field') }})
+          + {{ var('scenario_odds_grid_weight') }} * ({{ logit('p_grid') }} - {{ logit('p_field') }})
+      )
+    ))) as p
   from odds_raw
 )
 

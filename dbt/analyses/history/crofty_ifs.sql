@@ -12,19 +12,25 @@ with lines as (
   where scenario is not null and weight > 0
 ),
 
+-- A reason's scenarios with something to say: a score and a line.
+eligible as (
+  select sr.*
+  from {{ ref('scenario_reasons') }} as sr
+  where sr.score > 0
+    and exists (select 1 from lines as l where l.driver_id = sr.driver_id and l.scenario = sr.scenario)
+),
+
 reason_pick as (
   select driver_id, reason
-  from (select distinct driver_id, reason from {{ ref('scenario_reasons') }})
+  from (select distinct driver_id, reason from eligible)
   qualify row_number() over (partition by driver_id order by rand()) = 1
 ),
 
 -- Smallest of exponential draws with rate w, per group: a pick weighted by w.
 scenario_pick as (
   select sr.driver_id, sr.scenario, sr.reason, sr.note, sr.score
-  from {{ ref('scenario_reasons') }} as sr
+  from eligible as sr
   join reason_pick using (driver_id, reason)
-  where sr.score > 0
-    and exists (select 1 from lines as l where l.driver_id = sr.driver_id and l.scenario = sr.scenario)
   qualify row_number() over (partition by sr.driver_id order by -ln(1 - rand()) / sr.score) = 1
 )
 

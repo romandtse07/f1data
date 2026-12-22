@@ -3,8 +3,15 @@
 -- scenario_odds has the qualifying order). Per scenario and chance band, the mean chance
 -- against how often it happened, and the Brier score against the field rate's.
 -- Try vars with: dbt compile --select scenario_odds_replay --vars "{scenario_odds_decay: 0.85}"
+-- The var replay_no_grid: true scores the odds as before qualifying, with no grid.
 {%- set starts %}
-  (select race_seq, driver_id, constructor_id, grid_effective from {{ ref('driver_race') }} where season >= 2014)
+  (
+    select
+      race_seq, driver_id, constructor_id,
+      {{ 'cast(null as int64)' if var('replay_no_grid', false) else 'grid_effective' }} as grid_effective
+    from {{ ref('driver_race') }}
+    where season >= 2014
+  )
 {%- endset %}
 with chances as (
   {{ scenario_chances(starts) }}
