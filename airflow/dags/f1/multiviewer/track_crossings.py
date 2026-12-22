@@ -2,7 +2,8 @@
 ## MultiViewer track crossings
 
 Times every pass of a segment boundary in a session, per driver: OpenF1 location and car_data
-placed on the meeting's MultiViewer centerline (f1data.multiviewer.track_crossings). Writes one
+placed on the meeting's centerline of `METHOD` (f1data.multiviewer.track_crossings): track_outline's,
+built from a race's own positions where there is one, else MultiViewer's (multiviewer_track_segments). Writes one
 file per session: multiviewer/track_crossings/year=YYYY/session_key=N/part-0.parquet
 (bronze_multiviewer.track_crossings in BigQuery). dbt assigns laps and segment times from it.
 
@@ -57,11 +58,8 @@ from f1data.multiviewer.track_alignment import (
     session_alignment,
 )
 from f1data.multiviewer.track_crossings import CROSSINGS_ENDPOINT, session_crossings
-from f1data.multiviewer.track_segments import (
-    CENTERLINE_ENDPOINT,
-    METHOD,
-    SEGMENTS_ENDPOINT,
-)
+from f1data.multiviewer.track_outline import METHOD
+from f1data.multiviewer.track_segments import CENTERLINE_ENDPOINT, SEGMENTS_ENDPOINT
 from f1data.openf1 import SOURCE as OPENF1
 
 _LOCATION_COLUMNS = ["date", "driver_number", "x", "y"]

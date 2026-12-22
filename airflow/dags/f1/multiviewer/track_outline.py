@@ -1,0 +1,182 @@
+"""
+## MultiViewer track outline
+
+Builds a centerline from a race's own OpenF1 positions (f1data.multiviewer.track_outline), for
+layouts where MultiViewer's outline differs from the path the feed is snapped to. One per circuit,
+MultiViewer layout and season, from that season's first race on the layout. Writes
+multiviewer/track_outline/year=YYYY/meeting_key=N/part-0.parquet (the race's meeting), with the
+file's `method`, `layout_id` (of the MultiViewer centerline it was built on), `circuit_key` and
+`session_key` as metadata. multiviewer_track_segments turns the outlines into every meeting's
+`track_outline.METHOD` centerline and segments.
+
+A build is due when there is no file for it, or its file was built with another method, on
+another layout (MultiViewer redrew it), or from a race outside the season's races on that layout.
+Positions are placed on MultiViewer's centerline in its frame first (track_alignment, fitted afresh
+for the race). A race whose positions leave part of the lap uncovered gives way to the season's next
+race on the layout; when none can be built the build is skipped (and tried again next run), and the
+layout keeps the nearest season's outline, or MultiViewer's.
+At most `max_builds` due builds per run, newest first. Forced builds don't count toward it:
+- `meeting_keys`: builds whose race is in these meetings, even if done
+- `rebuild_all`: every build
+
+Runs after any f1_fact_extract run that wrote files (a race's positions) and any
+multiviewer_track_segments run (a redrawn layout), and by hand. Publishes
+multiviewer_lake_track_outline when it writes files, for multiviewer_track_segments.
+"""
+
+import json
+
+from airflow.sdk import Param, dag, get_current_context, task
+from airflow.sdk.exceptions import AirflowSkipException
+from include.gcloud_bronze import bronze_rows, bronze_table
+from include.gcloud_lake import (
+    lake_files,
+    lake_files_metadata,
+    read_lake_file,
+    write_and_upload,
+)
+from include.lake_assets import (
+    MULTIVIEWER_LAKE_TRACK_OUTLINE,
+    MULTIVIEWER_TRACK_SEGMENTS,
+    OPENF1_LAKE_FACTS,
+    publish_lake_update,
+)
+
+from f1data import multiviewer
+from f1data.lake import lake_name, lake_table, partition_values
+from f1data.multiviewer.track_alignment import layout_ids, session_alignment
+from f1data.multiviewer.track_outline import (
+    METHOD,
+    OUTLINE_ENDPOINT,
+    build_outline,
+    build_sessions,
+)
+from f1data.multiviewer.track_segments import CENTERLINE_ENDPOINT, SEGMENTS_ENDPOINT
+from f1data.multiviewer.track_segments import METHOD as LAYOUT_METHOD
+from f1data.openf1 import SOURCE as OPENF1
+
+_LOCATION_COLUMNS = ["date", "driver_number", "x", "y"]
+_CENTERLINE_COLUMNS = ["meeting_key", "point", "x_m", "y_m", "s_m", "heading_rad", "lap_length_m", "method"]
+_SEGMENTS_COLUMNS = ["segment", "start_m", "circuit_key", "layout_year", "method"]
+_RACE = "Race"
+
+
+def _metadata_of(build: dict, session_key: int) -> dict[str, str]:
+    return {"method": METHOD, "layout_id": build["layout_id"], "circuit_key": str(build["circuit_key"]),
+            "session_key": str(session_key)}
+
+
+def _sessions_of(build: dict) -> list[int]:
+    """The races an outline may be built from, in order: the season's first on the layout, then the later ones."""
+    return [build["session_key"], *build["later_session_keys"]]
+
+
+@task
+def select_builds(params=None):
+    location = set()
+    for name in lake_files(lake_table(OPENF1, "location")):
+        location.add(partition_values(name).get("session_key"))
+    circuit_of = {
+        r["meeting_key"]: r["circuit_key"]
+        for r in bronze_rows(multiviewer.SOURCE, SEGMENTS_ENDPOINT, ["meeting_key", "circuit_key", "method"])
+        if r["method"] == LAYOUT_METHOD
+    }
+    layout_of = layout_ids(bronze_table(multiviewer.SOURCE, CENTERLINE_ENDPOINT, ["meeting_key", "point", "x_m", "y_m", "method"],
+                                        method=LAYOUT_METHOD))
+    races = []
+    for r in bronze_rows(OPENF1, "sessions", ["session_key", "meeting_key", "year", "payload"]):
+        payload = json.loads(r["payload"]) if isinstance(r["payload"], str) else r["payload"]
+        meeting = r["meeting_key"]
+        if payload.get("session_name") != _RACE or r["session_key"] not in location or meeting not in layout_of:
+            continue
+        races.append({"session_key": r["session_key"], "meeting_key": meeting, "year": r["year"],
+                      "circuit_key": circuit_of[meeting], "layout_id": layout_of[meeting],
+                      "date_start": payload.get("date_start") or ""})
+    builds = build_sessions(races)
+
+    existing = {}
+    for name, metadata in lake_files_metadata(lake_table(multiviewer.SOURCE, OUTLINE_ENDPOINT)).items():
+        keys = partition_values(name)
+        existing[(keys["year"], keys.get("meeting_key"))] = metadata
+    forced = {int(m) for m in params["meeting_keys"] or []}
+    unknown = forced - {b["meeting_key"] for b in builds}
+    if unknown:
+        raise ValueError(f"meeting_keys with no race to build an outline from: {sorted(unknown)}")
+    done = {b["session_key"] for b in builds
+            if any(existing.get((b["year"], b["meeting_key"])) == _metadata_of(b, k) for k in _sessions_of(b))}
+    if params["rebuild_all"]:
+        todo = builds
+    else:
+        due = sorted((b for b in builds if b["meeting_key"] not in forced and b["session_key"] not in done),
+                     key=lambda b: b["session_key"], reverse=True)
+        todo = [b for b in builds if b["meeting_key"] in forced] + due[:params["max_builds"]]
+    print(f"{len(races)} races with positions, {len(builds)} outlines to have, {len(done)} built with {METHOD}, "
+          f"{len(todo)} to build" + (" (rebuild_all)" if params["rebuild_all"] else ""))
+    return todo
+
+
+# CPU-bound in the worker, like multiviewer_track_crossings: a few at a time.
+@task(map_index_template="{{ label }}", max_active_tis_per_dag=2, inlets=[OPENF1_LAKE_FACTS, MULTIVIEWER_TRACK_SEGMENTS])
+def build(race):
+    """Builds from the season's first race on the layout, or else the first later one that can be built.
+
+    Every race of the group shares the layout_id, so the first race's meeting gives the geometry
+    and names the file either way.
+    """
+    meeting, year = race["meeting_key"], race["year"]
+    get_current_context()["label"] = f"{year} circuit {race['circuit_key']} session {race['session_key']}"
+    line = bronze_table(multiviewer.SOURCE, CENTERLINE_ENDPOINT, _CENTERLINE_COLUMNS, meeting_key=meeting,
+                        method=LAYOUT_METHOD)
+    segments = bronze_table(multiviewer.SOURCE, SEGMENTS_ENDPOINT, _SEGMENTS_COLUMNS, meeting_key=meeting,
+                            method=LAYOUT_METHOD)
+    failures = []
+    for key in _sessions_of(race):
+        location = read_lake_file(lake_name(OPENF1, "location", year, session_key=key), _LOCATION_COLUMNS)
+        alignment, aligned = session_alignment(location, line, segments, [], session_key=key, meeting_key=meeting)
+        try:
+            outline, (gap, stretch, on_track) = build_outline(location, line, segments, alignment, session_key=key)
+        except ValueError as e:
+            print(f"session {key}: no outline: {e}")
+            failures.append(str(e))
+            continue
+        row = aligned.to_pylist()[0]
+        print(f"session {key}: MultiViewer gap {row['gap_m']} m, worst stretch {row['stretch_gap_m']} m "
+              f"({row['origin']} alignment); outline gap {gap:.2f} m, worst stretch {stretch:.2f} m, "
+              f"{on_track:.1%} on track; lap {outline['layout_lap_length_m'][0]} -> {outline['lap_length_m'][0]} m")
+        name = lake_name(multiviewer.SOURCE, OUTLINE_ENDPOINT, year, meeting_key=meeting)
+        return [write_and_upload(outline, name, metadata=_metadata_of(race, key))]
+    raise AirflowSkipException(f"no outline from any of {len(failures)} races: {failures}")
+
+
+# all_done: publish what did upload even if some builds failed.
+@task(outlets=[MULTIVIEWER_LAKE_TRACK_OUTLINE], trigger_rule="all_done")
+def publish_lake_update_task(uploads, outlet_events=None):
+    return publish_lake_update(MULTIVIEWER_LAKE_TRACK_OUTLINE, uploads, outlet_events)
+
+
+@task
+def all_built(uploads):
+    """Upstream-fails when any build did, so the run still shows failed after publish succeeds."""
+
+
+@dag(
+    doc_md=__doc__,
+    dag_id="multiviewer_track_outline",
+    schedule=OPENF1_LAKE_FACTS | MULTIVIEWER_TRACK_SEGMENTS,
+    default_args={"retries": 2},
+    tags=["f1", "multiviewer"],
+    max_active_runs=1,
+    params={
+        "meeting_keys": Param(None, type=["array", "null"],
+                              description="Build the outlines whose race is in these meetings, even if built"),
+        "max_builds": Param(100, type="integer", minimum=0, description="Most due outlines to build this run, newest first"),
+        "rebuild_all": Param(False, type="boolean", description="Build every outline again"),
+    },
+)
+def multiviewer_track_outline():
+    uploads = build.expand(race=select_builds())
+    publish_lake_update_task(uploads)
+    all_built(uploads)
+
+
+multiviewer_track_outline()
