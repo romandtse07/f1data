@@ -44,7 +44,7 @@ entries as (
   select e.* except (source)
   from entry_sources as e
   join best_source using (source)
-  qualify row_number() over (partition by e.driver_id order by e.grid) = 1
+  qualify row_number() over (partition by e.driver_id order by if(e.grid > 0, e.grid, null) asc nulls last) = 1
 ),
 
 last_row as (
@@ -86,7 +86,8 @@ select
   e.date_of_birth,
   e.constructor_id,
   e.constructor_name,
-  if(e.grid > 0, e.grid, null) as grid_effective,
+  -- As in driver_race: a pit-lane start (grid 0) counts as starting last.
+  if(e.grid > 0, e.grid, if(e.grid = 0, starters.n, null)) as grid_effective,
   cast(null as int64) as laps,
   s.is_win,
   s.is_podium,
@@ -109,5 +110,6 @@ select
 from entries as e
 cross join nr
 cross join scenarios as s
+cross join (select count(*) as n from entries) as starters
 left join last_row as l on l.driver_id = e.driver_id
 left join circuit_wins as cw on cw.driver_id = e.driver_id
