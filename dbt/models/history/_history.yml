@@ -21,10 +21,24 @@ models:
                 to: ref('nationality_countries')
                 field: nationality
 
+  - name: calendar
+    description: >
+      Every championship race on the calendar, run or not: Jolpica's, and OpenF1's meetings for
+      a season Jolpica doesn't list yet (rounds by date, no testing or cancelled meetings;
+      race_date the meeting's last day, UTC). circuit_id, circuit_name and country are Jolpica's.
+      source: jolpica or openf1. A view.
+    data_tests:
+      - unique:
+          column_name: "format('%d/%d', season, round)"
+    columns:
+      - name: circuit_id
+        data_tests: [not_null]
+
   - name: next_race
     description: >
       The race the scenario lines look ahead to: the first calendar round not yet run, or the
-      round the crofty_if_race var names ("2024/13") to replay it as if before. Empty off-season.
+      round the crofty_if_race var names ("2024/13") to replay it as if before. Off-season it's
+      next season's first round once OpenF1 or Jolpica lists it (calendar).
 
   - name: driver_race_scenarios
     description: >

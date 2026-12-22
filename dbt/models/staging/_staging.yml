@@ -48,7 +48,9 @@ models:
         data_tests: [unique, not_null]
 
   - name: stg_openf1__meetings
-    description: OpenF1 meetings, payload parsed. A season can hold two meetings of one name.
+    description: >
+      OpenF1 meetings, payload parsed, testing included. A season can hold two meetings of one
+      name. Lists the next season before Jolpica does (calendar).
     columns:
       - name: meeting_key
         data_tests: [unique, not_null]
