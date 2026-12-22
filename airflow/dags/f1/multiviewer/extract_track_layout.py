@@ -21,7 +21,8 @@ that DAG's `trigger_track_layout` param turns this off), and by hand.
 
 MultiViewer serves one reference layout per circuit, usually from an older season
 (`layout_year` shows which), so a re-pull rarely changes anything. Circuits it doesn't
-know yet get a 404 and no file, so each run tries them again.
+know yet get a 404 and no file, so each run tries them again; where multiviewer_drawn_layout has
+drawn one from telemetry instead, the file exists and the meeting isn't asked for again.
 
 Publishes multiviewer_lake_track_layout when it writes files, so the BigQuery external table gets made.
 """

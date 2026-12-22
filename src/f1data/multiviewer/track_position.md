@@ -191,6 +191,18 @@ and in-laps (in-laps end on the pit lane's line). Milliseconds, MAE / p95 / max.
 - `multiviewer_track_layout_extract` pulls a meeting once, when it first appears, often
   months early. A track changed for a new season keeps the old layout unless re-pulled
   (`meeting_keys` / `refetch_all`). Planned: re-pull meetings within a window around race day.
+- **Some outlines differ from the feed's path in shape, not just frame** (2026-12-22). After
+  alignment, one 200 m stretch stays 3-10 m off: Shanghai, Miami, Yas Marina, Jeddah, Sakhir 2025-26.
+  There 2-26% of positions fall outside `ON_TRACK_M`, so boundaries go untimed (laps with every
+  boundary: Shanghai 0%, Miami 16-38%). A centerline built from a race's own positions
+  (`track_outline`) puts them 0.04-0.09 m off (worst stretch under 0.25 m) and times every boundary,
+  in that season and the next (built from 2024, tested on 2025). Lap times don't change (the line is
+  on a straight); sector lines move by a few ms either way.
+- **MultiViewer has no layout for Madring** (404, 2026-12-22). `drawn_layout` draws one from the
+  2026 race's positions (seed: one clean lap from its date_start) with corners kept by hand in
+  `drawn_corners.csv`: numbers from the FIA circuit map, placed by order and direction on the
+  outline's curvature. Telemetry puts the sector lines 1805 / 3831 m from the line; the FIA's
+  1839 / 3888 m scaled to the outline give 1814 / 3835 m. The race times every boundary.
 
 ## Reproducing
 
