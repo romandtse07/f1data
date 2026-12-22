@@ -1,0 +1,16 @@
+tier,scenario,score
+front,win,1
+front,podium,1
+front,points,1
+front,dnf,1
+front,start,1
+mid,win,0.2
+mid,podium,0.6
+mid,points,1
+mid,dnf,1
+mid,start,1
+back,win,0
+back,podium,0.05
+back,points,0.5
+back,dnf,1
+back,start,1
