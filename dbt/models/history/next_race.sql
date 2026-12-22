@@ -1,10 +1,11 @@
 -- The race crofty_lines looks ahead to (its scenario lines): the first round on the calendar
 -- not yet run and dated after the last race run, or the round the crofty_if_race var names
--- ("2024/13") to replay a past race as if before it. race_seq is its place after the races run before it. Empty when the calendar has
--- no round left (the next season isn't on it until the history DAG pulls it).
+-- ("2024/13") to replay a past race as if before it. race_seq is its place after the races run
+-- before it. The calendar view has the next season from OpenF1 before Jolpica lists it; empty
+-- only when neither has a round left.
 with calendar as (
   select c.*, r.race_seq
-  from {{ ref('stg_jolpica__races') }} as c
+  from {{ ref('calendar') }} as c
   left join {{ ref('races') }} as r using (season, round)
   where c.race_name != 'Indianapolis 500'
 ),
