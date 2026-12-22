@@ -1,7 +1,7 @@
 -- Each constructor's tier (front, mid, back) before each race run and before next_race.
 -- Pace at a race is a gap to the fastest team, in percent: in qualifying (Jolpica: the team's
--- best time of Q1-Q3; none for the race when the sessions' fastest times show the conditions
--- changed) and in the race (OpenF1, from 2023: each lap against the field's median
+-- best time of Q1-Q3, or of Q1 alone, which every team runs, when the sessions' fastest times
+-- show the conditions changed) and in the race (OpenF1, from 2023: each lap against the field's median
 -- on the same lap and compound, so fuel and tyre type cancel; the team's median of that against
 -- the best team's), their mean, either alone when the other is missing. The tier is from that
 -- gap over earlier races this season (last season's for round 1), weighted
@@ -16,18 +16,9 @@ with pace_entries as (
   from {{ ref('driver_race') }}
 ),
 
-pace_quali_best as (
-  select
-    r.race_seq,
-    q.constructor_id,
-    min((select min(t) from unnest([q.q1_s, q.q2_s, q.q3_s]) as t where t > 0)) as best_s
-  from {{ ref('stg_jolpica__qualifying') }} as q
-  join {{ ref('races') }} as r using (season, round)
-  group by 1, 2
-),
-
 -- Qualifying sessions whose fastest times differ by more than quali_conditions_max_pct: the
--- conditions changed (wet then dry), so times from different sessions don't compare.
+-- conditions changed (wet and dry, or race fuel in 2005-2009 Q3), so times from different
+-- sessions don't compare.
 pace_quali_changed as (
   select race_seq
   from (
@@ -43,11 +34,25 @@ pace_quali_changed as (
   ) > {{ var('quali_conditions_max_pct') }}
 ),
 
+pace_quali_best as (
+  select
+    r.race_seq,
+    q.constructor_id,
+    min(if(
+      c.race_seq is not null,
+      if(q.q1_s > 0, q.q1_s, null),
+      (select min(t) from unnest([q.q1_s, q.q2_s, q.q3_s]) as t where t > 0)
+    )) as best_s
+  from {{ ref('stg_jolpica__qualifying') }} as q
+  join {{ ref('races') }} as r using (season, round)
+  left join pace_quali_changed as c on c.race_seq = r.race_seq
+  group by 1, 2
+),
+
 pace_quali as (
   select race_seq, constructor_id, 100 * (best_s / min(best_s) over (partition by race_seq) - 1) as gap_pct
   from pace_quali_best
   where best_s is not null
-    and race_seq not in (select race_seq from pace_quali_changed)
 ),
 
 -- OpenF1 race sessions matched to races run by date (a night race's UTC date can be a day on).

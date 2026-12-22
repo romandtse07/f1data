@@ -38,8 +38,8 @@ models:
   - name: team_tiers
     description: >
       Each constructor's tier (front, mid, back) before each race and next_race, from its pace
-      gap to the fastest team (best of Q1-Q3, Jolpica, unless conditions changed between
-      sessions; race laps on the same lap and compound, OpenF1 from 2023) over the season's
+      gap to the fastest team (best of Q1-Q3, Jolpica, Q1 alone when conditions changed
+      between sessions; race laps on the same lap and compound, OpenF1 from 2023) over the season's
       earlier races, last season's for round 1 (mean grid slot where qualifying times are
       missing; measure says which), cut at the biggest jump in the faster half (at least two
       frontrunners) and in the slower half; auto_tier before the team_tier_overrides seed. A
