@@ -120,11 +120,19 @@ the obscure "first since" stats a commentator reads out.
   wins, podiums, streaks, the last win, wins at the circuit, age.
 - `stat_facts`: every notable thing at every race, one row per metric and subject (a driver, a
   nationality or a constructor): won from P14, a fifth straight podium, a first Finnish win in
-  80 races.
+  80 races, a 15th retirement of the season. Driver facts come from the `driver_fact_rows`
+  macro, shared with `scenario_facts`.
 - `crofty_metrics` (a seed, `seeds/history/`): each metric's comparison, whether it's read
   against anyone's last time or the subject's own, and its sentence. A new metric is a row here
   and a branch in `stat_facts`.
 - `crofty_lines`: every fact as a sentence, against the last time it happened, with
-  `years_since`. `analyses/history/crofty_says.sql` picks one for a race, weighted by it.
+  `years_since`, and `weight` for a random pick (capped by the `crofty_weight_cap_years` var, so
+  first-evers don't swamp it). `analyses/history/crofty_says.sql` is an example pick.
+- "If" lines before a race: `next_race` (the next calendar round, or a past one named by the
+  `crofty_if_race` var to replay it), `driver_race_scenarios` (each driver's next row if they
+  win, make the podium, score, retire or just start) and `scenario_facts`, read out in
+  `crofty_lines` with a `scenario` against real history only. The drivers and grid come from
+  qualifying once it's in `bronze_jolpica`; the history DAG has no schedule, so trigger it after
+  qualifying. `analyses/history/crofty_ifs.sql` lists them.
 - `nationality_countries` (a seed): a driver nationality and its country, for home wins; a
   test fails on a nationality it lacks.

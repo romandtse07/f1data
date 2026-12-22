@@ -21,6 +21,28 @@ models:
                 to: ref('nationality_countries')
                 field: nationality
 
+  - name: next_race
+    description: >
+      The race the scenario lines look ahead to: the first calendar round not yet run, or the
+      round the crofty_if_race var names ("2024/13") to replay it as if before. Empty off-season.
+
+  - name: driver_race_scenarios
+    description: >
+      Each driver's driver_race row as it would be at next_race, per scenario (win, podium,
+      points, dnf, start), worked out from their last real row. Drivers and grid from the race
+      itself in a replay, else qualifying (qualifying order), else the last race with no grid.
+    data_tests:
+      - unique:
+          column_name: "format('%s/%s', scenario, driver_id)"
+
+  - name: scenario_facts
+    description: >
+      stat_facts for driver_race_scenarios, each metric only for its crofty_metrics scenario.
+      crofty_lines reads them out as "if" lines against real history.
+    columns:
+      - name: fact_id
+        data_tests: [unique, not_null]
+
   - name: stat_facts
     description: >
       Every notable thing at every race, one row per metric and subject (driver, nationality or
@@ -42,7 +64,10 @@ models:
       Every stat_facts row as a sentence, against the last time it happened: since anyone did
       it (since = record) or since the subject last did (since = own). years_since is that gap;
       is_first when it never had; is_own_record when the last time was the subject's own. Pick
-      one per race weighted by years_since (analyses/history), skipping is_own_record.
+      one per race by weight (analyses/history has examples). Rows with
+      a scenario are next_race's "if" lines (scenario_facts), matched against real facts only.
+      weight is for a random pick: years_since capped at the crofty_weight_cap_years var, 0 for
+      an own record.
     columns:
       - name: fact_id
         data_tests: [unique, not_null]
@@ -54,8 +79,10 @@ seeds:
     description: >
       One row per stat_facts metric. compare: how an earlier value matches (>= further back,
       longer, more; <= younger; = the same milestone). since: record (anyone's last time) or
-      own (the subject's). template / template_first: the line with and without a last time;
-      placeholders are the ones crofty_lines fills.
+      own (the subject's). scenario: the next_race outcome its "if" line belongs to (win, podium,
+      points, dnf, start). template / template_first: the line with and without a last time;
+      template_if / template_if_first the same before the race (empty: no "if" line).
+      Placeholders are the ones crofty_lines fills.
     columns:
       - name: metric
         data_tests: [unique, not_null]
@@ -69,6 +96,11 @@ seeds:
           - accepted_values:
               arguments:
                 values: [record, own]
+      - name: scenario
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [win, podium, points, dnf, start]
 
   - name: nationality_countries
     description: A driver nationality (Jolpica's word) and its country as Jolpica names circuits' countries, for home wins.

@@ -8,41 +8,7 @@ with dr as (
 ),
 
 driver_facts as (
-  select
-    dr.race_seq,
-    f.metric,
-    f.scope,
-    'driver' as subject_type,
-    dr.driver_id as subject_id,
-    dr.driver_name as subject_name,
-    dr.driver_name,
-    f.value,
-    f.ref_race_seq,
-    if(f.ref_race_seq is null, null, dr.driver_name) as ref_driver
-  from dr
-  cross join unnest([
-    struct(
-      'win_from_grid' as metric, '-' as scope, if(is_win, grid_effective, null) as value,
-      cast(null as int64) as ref_race_seq
-    ),
-    ('podium_from_grid', '-', if(is_podium, grid_effective, null), null),
-    ('win_streak', '-', if(is_win and win_streak >= 2, win_streak, null), null),
-    ('podium_streak', '-', if(is_podium and podium_streak >= 2, podium_streak, null), null),
-    ('points_streak', '-', if(is_points and points_streak >= 2, points_streak, null), null),
-    -- Starts since the last win, this one included; back-to-back wins aren't a drought.
-    (
-      'win_drought', '-', if(is_win and start_number - prev_win_start > 1, start_number - prev_win_start, null),
-      prev_win_race_seq
-    ),
-    ('first_win_start', '-', if(is_win and career_wins = 1, start_number, null), null),
-    ('win_number', '-', if(is_win, career_wins, null), null),
-    ('youngest_winner', '-', if(is_win, age_years, null), null),
-    ('oldest_winner', '-', if(is_win, age_years, null), null),
-    ('youngest_podium', '-', if(is_podium, age_years, null), null),
-    ('oldest_podium', '-', if(is_podium, age_years, null), null),
-    ('circuit_wins', circuit_id, if(is_win and circuit_wins >= 2, circuit_wins, null), null)
-  ]) as f
-  where f.value is not null
+  {{ driver_fact_rows('dr') }}
 ),
 
 -- Nationalities: a drought is counted in championship races; a first win's value is the
@@ -120,6 +86,10 @@ con_race as (
     any_value(re.constructor_name) as constructor_name,
     logical_or(re.position_text = '1') as won,
     logical_or(re.position_text = '1') and logical_or(re.position_text = '2') as one_two,
+    -- Every car the team started retired, and it started at least two (a shared car, listed
+    -- once per driver, counts once).
+    count(distinct coalesce(cast(re.car_number as string), re.driver_id)) >= 2
+      and logical_and(re.position_text = 'R') as double_dnf,
     array_agg(if(re.position_text = '1', re.driver_name, null) ignore nulls limit 1)[safe_offset(0)] as winner
   from {{ ref('stg_jolpica__results') }} as re
   join {{ ref('races') }} as ra using (season, round)
@@ -134,7 +104,8 @@ con_prev as (
     last_value(if(won, race_seq, null) ignore nulls) over before as prev_win_race_seq,
     last_value(if(won, winner, null) ignore nulls) over before as prev_winner,
     last_value(if(one_two, race_seq, null) ignore nulls) over before as prev_one_two_race_seq,
-    last_value(if(one_two, winner, null) ignore nulls) over before as prev_one_two_winner
+    last_value(if(one_two, winner, null) ignore nulls) over before as prev_one_two_winner,
+    last_value(if(double_dnf, race_seq, null) ignore nulls) over before as prev_double_dnf_race_seq
   from con_race
   window before as (partition by constructor_id order by race_seq rows between unbounded preceding and 1 preceding)
 ),
@@ -143,10 +114,12 @@ con_numbered as (
   select
     c.*,
     p.con_race_number as prev_win_number,
-    q.con_race_number as prev_one_two_number
+    q.con_race_number as prev_one_two_number,
+    d.con_race_number as prev_double_dnf_number
   from con_prev as c
   left join con_prev as p on p.constructor_id = c.constructor_id and p.race_seq = c.prev_win_race_seq
   left join con_prev as q on q.constructor_id = c.constructor_id and q.race_seq = c.prev_one_two_race_seq
+  left join con_prev as d on d.constructor_id = c.constructor_id and d.race_seq = c.prev_double_dnf_race_seq
 ),
 
 con_facts as (
@@ -174,6 +147,12 @@ con_facts as (
       if(one_two and (prev_one_two_number is null or con_race_number - prev_one_two_number > 1),
         con_race_number - coalesce(prev_one_two_number, 0), null),
       prev_one_two_race_seq, prev_one_two_winner
+    ),
+    (
+      'team_double_dnf',
+      if(double_dnf and (prev_double_dnf_number is null or con_race_number - prev_double_dnf_number > 1),
+        con_race_number - coalesce(prev_double_dnf_number, 0), null),
+      prev_double_dnf_race_seq, null
     )
   ]) as f
   where f.value is not null
