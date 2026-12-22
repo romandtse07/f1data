@@ -42,8 +42,8 @@ seeds:
       +schema: history
 
 vars:
-  # The track_segments METHOD whose crossings and segments the models read.
-  centerline_method: curvature-v1
+  # The method (track_outline.METHOD or track_segments.METHOD) whose crossings and segments the models read.
+  centerline_method: telemetry-v1
   # A lap whose speed_fit segments sum further than this from its lap_duration isn't clean
   # (segment_times.is_clean_lap): leave it out of averages (README, "How far to trust segment_times").
   clean_lap_max_err_s: 0.1
@@ -55,6 +55,24 @@ vars:
   # crofty_lines.weight: years_since, capped here, so first-evers and decades-old records weigh
   # the same instead of swamping a random pick.
   crofty_weight_cap_years: 30
+  # scenario_odds_* (macro scenario_chances, scenario_reasons' odds): each earlier race weighs
+  # decay ** races-ago in a driver's or team's form (and in team_tiers' pace), grid_decay in
+  # the rates by grid slot;
+  # prior is the field rate's weight in weighted starts; team_weight the constructor's form
+  # beside the driver's;
+  # form_weight and grid_weight how far each moves the field rate's log-odds once qualifying
+  # is in, form_weight_no_grid how far form alone moves it before. Tuned on
+  # analyses/history/scenario_odds_replay (replay_no_grid for the last); scores are flat near here.
+  scenario_odds_decay: 0.9
+  scenario_odds_grid_decay: 0.98
+  scenario_odds_prior: 1
+  scenario_odds_team_weight: 0.5
+  scenario_odds_form_weight: 0.5
+  scenario_odds_grid_weight: 0.7
+  scenario_odds_form_weight_no_grid: 1.0
+  # team_tiers: a race's qualifying gaps are left out when its sessions' fastest times differ
+  # by more than this, percent (wet and dry); track improvement alone is well under it.
+  quali_conditions_max_pct: 3
   # Laps after notification within which a drive-through or stop-go must be served (Sporting Regulations).
   penalty_serve_laps: 3
   # lap_telemetry: car_data throttle (0-100) at or above which a sample is flat out; a coast is

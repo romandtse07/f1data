@@ -21,10 +21,25 @@ models:
                 to: ref('nationality_countries')
                 field: nationality
 
+  - name: calendar
+    description: >
+      Every championship race on the calendar, run or not: Jolpica's, and OpenF1's meetings for
+      a season Jolpica doesn't list yet (meetings with a race, rounds by date, no cancelled or
+      undated meetings; race_date the meeting's last day, UTC). circuit_id, circuit_name and
+      country are Jolpica's; a new venue's circuit_id is made from OpenF1's name.
+      source: jolpica or openf1. A view.
+    data_tests:
+      - unique:
+          column_name: "format('%d/%d', season, round)"
+    columns:
+      - name: circuit_id
+        data_tests: [not_null]
+
   - name: next_race
     description: >
       The race the scenario lines look ahead to: the first calendar round not yet run, or the
-      round the crofty_if_race var names ("2024/13") to replay it as if before. Empty off-season.
+      round the crofty_if_race var names ("2024/13") to replay it as if before. Off-season it's
+      next season's first round once OpenF1 or Jolpica lists it (calendar).
 
   - name: driver_race_scenarios
     description: >
@@ -34,6 +49,37 @@ models:
     data_tests:
       - unique:
           column_name: "format('%s/%s', scenario, driver_id)"
+
+  - name: team_tiers
+    description: >
+      Each constructor's tier (front, mid, back) before each race and next_race, from its pace
+      gap to the fastest team (best of Q1-Q3, Jolpica, none when conditions changed between
+      sessions; race laps on the same lap and compound, OpenF1 from 2023) over the season's
+      earlier races, last season's for round 1 (mean grid slot where qualifying times are
+      missing; measure says which), cut at the biggest jump in the faster half (at least two
+      frontrunners) and in the slower half; auto_tier before the team_tier_overrides seed. A
+      team's first race has no row.
+    data_tests:
+      - unique:
+          column_name: "format('%d/%s', race_seq, constructor_id)"
+    columns:
+      - name: tier
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [front, mid, back]
+
+  - name: scenario_reasons
+    description: >
+      Why a next_race scenario is worth bringing up: one row per driver, scenario and reason
+      (odds: the scenario_chances macro's chance; tier: tier_scores for the team's tier), score 0 to 1.
+      Combining them is the reader's call. A new reason is a new union branch, not a column.
+    data_tests:
+      - unique:
+          column_name: "format('%s/%s/%s', scenario, driver_id, reason)"
+    columns:
+      - name: score
+        data_tests: [not_null]
 
   - name: scenario_facts
     description: >
@@ -67,7 +113,8 @@ models:
       one per race by weight (analyses/history has examples). Rows with
       a scenario are next_race's "if" lines (scenario_facts), matched against real facts only.
       weight is for a random pick: years_since capped at the crofty_weight_cap_years var, 0 for
-      an own record.
+      an own record. A scenario line's plausibility is in scenario_reasons (race_seq, scenario,
+      driver_id).
     columns:
       - name: fact_id
         data_tests: [unique, not_null]
@@ -107,3 +154,20 @@ seeds:
     columns:
       - name: nationality
         data_tests: [unique, not_null]
+
+  - name: team_tier_overrides
+    description: >
+      A constructor's tier (front, mid, back) from from_round of season on, replacing
+      team_tiers' cut where the colloquial tier differs. note: why.
+    config:
+      column_types:
+        season: int64
+        from_round: int64
+        constructor_id: string
+        tier: string
+        note: string
+
+  - name: tier_scores
+    description: >
+      How plausible each scenario is to bring up for a team of each tier, 0 to 1 (scenario_reasons'
+      tier reason). Hand-set and loose: a midfield podium is worth saying, a backmarker win isn't.

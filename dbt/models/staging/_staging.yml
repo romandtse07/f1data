@@ -33,6 +33,14 @@ models:
       - name: driver_number
         data_tests: [not_null]
 
+  - name: stg_openf1__stints
+    description: OpenF1 tyre stints, laps lap_start to lap_end on one set of a compound.
+    columns:
+      - name: session_key
+        data_tests: [not_null]
+      - name: driver_number
+        data_tests: [not_null]
+
   - name: stg_openf1__sessions
     description: OpenF1 sessions, payload parsed.
     columns:
@@ -40,7 +48,9 @@ models:
         data_tests: [unique, not_null]
 
   - name: stg_openf1__meetings
-    description: OpenF1 meetings, payload parsed. A season can hold two meetings of one name.
+    description: >
+      OpenF1 meetings, payload parsed, testing included. A season can hold two meetings of one
+      name. Lists the next season before Jolpica does (calendar).
     columns:
       - name: meeting_key
         data_tests: [unique, not_null]
@@ -73,7 +83,10 @@ models:
         data_tests: [not_null]
 
   - name: stg_jolpica__qualifying
-    description: Jolpica qualifying results, payload parsed. position is the qualifying order, not the grid after penalties.
+    description: >
+      Jolpica qualifying results, payload parsed. position is the qualifying order, not the grid
+      after penalties. q1_s, q2_s, q3_s: session times in seconds (Q1 only before 2005;
+      checked 2026-12-22: times from 1994, most of 1996-2002 missing).
     data_tests:
       - unique:
           column_name: "format('%d/%d/%s', season, round, driver_id)"
