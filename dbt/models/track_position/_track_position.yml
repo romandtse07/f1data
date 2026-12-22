@@ -20,7 +20,9 @@ models:
           to the next lap's. An s = 0 pass has the lap it starts, or none. Null outside every
           lap, and in a lap with no date_start.
       - name: method
-        description: The centerline_method var: the method (track_outline.METHOD or track_segments.METHOD) the centerline and boundaries come from.
+        description: >
+          The centerline_method var: the method (track_outline.METHOD or track_segments.METHOD)
+          the centerline and boundaries come from.
         data_tests: [not_null]
       - name: segment
         description: The segment whose start this pass is (track_segments.segment).
