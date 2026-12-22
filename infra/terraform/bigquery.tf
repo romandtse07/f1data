@@ -45,7 +45,7 @@ resource "google_bigquery_dataset_iam_member" "airflow_bronze_editor" {
 # (+schema in dbt/dbt_project.yml); it can't create datasets, so a new domain is added here.
 locals {
   # race_control is made ahead of its first model (penalties).
-  silver_domains = toset(["staging", "track_position", "race_control", "documents", "history"])
+  silver_domains = toset(["staging", "track_position", "race_control", "documents", "history", "strategy"])
 }
 
 resource "google_bigquery_dataset" "silver_domain" {
