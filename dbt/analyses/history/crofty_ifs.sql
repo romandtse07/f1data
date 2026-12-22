@@ -1,10 +1,22 @@
--- One "if" line per driver for next_race, picked at random by crofty_lines.weight. next_race is
--- the next round on the calendar; to replay a past one as if before it, build with
+-- One "if" line per driver for next_race: one way to combine scenario_reasons (an app may do
+-- otherwise). Each driver draws one reason at random, then a line weighted by crofty_lines.weight
+-- (how long since) times that reason's score (how plausible), so a long shot's rarity can't carry
+-- it alone. next_race is the next round on the calendar; to replay a past one as if before it,
+-- build with
 --   dbt build --select next_race+ --vars "{crofty_if_race: '2024/13'}"
 -- then compile and run this (target/compiled/f1data/analyses/history/crofty_ifs.sql).
-select driver_name, scenario, line, years_since
-from {{ ref('crofty_lines') }}
-where scenario is not null and weight > 0
--- Smallest of exponential draws with rate weight, per driver: a pick weighted by it.
-qualify row_number() over (partition by driver_name order by -ln(1 - rand()) / weight) = 1
-order by driver_name
+with reason_pick as (
+  select driver_id, reason
+  from (select distinct driver_id, reason from {{ ref('scenario_reasons') }})
+  qualify row_number() over (partition by driver_id order by rand()) = 1
+)
+
+select l.driver_name, l.scenario, rp.reason, sr.note, round(sr.score, 3) as score, l.line, l.years_since
+from {{ ref('crofty_lines') }} as l
+join reason_pick as rp on rp.driver_id = l.driver_id
+join {{ ref('scenario_reasons') }} as sr
+  on sr.race_seq = l.race_seq and sr.scenario = l.scenario and sr.driver_id = l.driver_id and sr.reason = rp.reason
+where l.scenario is not null and l.weight * sr.score > 0
+-- Smallest of exponential draws with rate weight x score, per driver: a pick weighted by it.
+qualify row_number() over (partition by l.driver_id order by -ln(1 - rand()) / (l.weight * sr.score)) = 1
+order by l.driver_name

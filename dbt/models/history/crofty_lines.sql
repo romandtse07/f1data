@@ -5,7 +5,8 @@
 -- speaks of, from the first championship race when it's a first: the bigger, the more Crofty.
 -- is_own_record marks a record line whose last time was the subject's own: true, but dull.
 -- weight is for a random pick: years_since capped at the crofty_weight_cap_years var, 0 for an
--- own record.
+-- own record. For a scenario line, scenario_reasons says how plausible it is (join on race_seq,
+-- scenario, driver_id).
 -- scenario lines (scenario_facts, for next_race) read "if X wins..." and are matched against
 -- real facts only.
 {%- set columns = 'fact_id, race_seq, season, round, metric, scope, subject_type, subject_id, subject_name, driver_name, value, ref_race_seq, ref_driver' %}
@@ -14,11 +15,11 @@ with metrics as (
 ),
 
 all_facts as (
-  select {{ columns }}, cast(null as string) as scenario, r.race_date, r.race_name, r.circuit_name
+  select {{ columns }}, cast(null as string) as scenario, cast(null as string) as driver_id, r.race_date, r.race_name, r.circuit_name
   from {{ ref('stat_facts') }}
   join {{ ref('races') }} as r using (race_seq, season, round)
   union all
-  select {{ columns }}, scenario, n.race_date, n.race_name, n.circuit_name
+  select {{ columns }}, scenario, driver_id, n.race_date, n.race_name, n.circuit_name
   from {{ ref('scenario_facts') }}
   join {{ ref('next_race') }} as n using (race_seq, season, round)
 ),
@@ -110,6 +111,7 @@ select
   -- A record last matched by the subject itself ("the youngest winner since <themselves>").
   since = 'record' and prev_subject_id = subject_id as is_own_record,
   date_diff(race_date, coalesce(since_date, first_race_date), day) / 365.25 as years_since,
+  driver_id,
   if(
     since = 'record' and prev_subject_id = subject_id, 0,
     least(date_diff(race_date, coalesce(since_date, first_race_date), day) / 365.25, {{ var('crofty_weight_cap_years') }})

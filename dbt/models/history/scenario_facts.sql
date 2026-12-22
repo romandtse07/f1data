@@ -155,6 +155,7 @@ select
   f.value,
   f.ref_race_seq,
   f.ref_driver,
+  f.driver_id,
   f.scenario
 from facts as f
 cross join nr
