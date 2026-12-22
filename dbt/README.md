@@ -64,7 +64,8 @@ The crossings themselves are computed in Airflow (the multiviewer_track_crossing
 - `corner_names` (a seed, `seeds/track_position/`): corner names by MultiViewer corner number,
   kept by hand, which `segment_times` adds as `corner_name`. Each row's `basis` says how sure
   it is. When MultiViewer renumbers a circuit, close the old rows with `last_layout_year` and
-  add new ones.
+  add new ones; the `corner_names_layout_changed` test warns (without failing the build) when a
+  newer layout year's corners differ from the one the rows were checked against.
 
 ### How far to trust segment_times
 
