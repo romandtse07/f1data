@@ -6,6 +6,7 @@ from test_track_crossings import SPEED, START, drive, stadium_row
 
 from f1data.multiviewer.drawn_layout import (
     DRAWN_SOURCE,
+    corners_for,
     drawn_corners,
     drawn_layout,
     seed_lap,
@@ -92,3 +93,10 @@ def test_the_kept_corners_load():
     assert {c["layout_year"] for c in madring} == {2026}
     labels = [f"{c['corner_number']}{c['corner_letter'] or ''}" for c in madring]
     assert len(labels) == len(set(labels)) == 24 and "5A" in labels and "20A" in labels
+
+
+def test_corners_for_picks_the_layout_year_in_force():
+    corners = [{"layout_year": y, "corner_number": 1} for y in (2026, 2028)]
+    assert [c["layout_year"] for c in corners_for(corners, 2027)] == [2026]
+    assert [c["layout_year"] for c in corners_for(corners, 2028)] == [2028]
+    assert [c["layout_year"] for c in corners_for(corners, 2025)] == [2026]

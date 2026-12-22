@@ -56,6 +56,13 @@ def drawn_corners() -> dict[int, list[dict]]:
     return out
 
 
+def corners_for(corners: list[dict], year: int) -> list[dict]:
+    """One circuit's rows of drawn_corners() for a meeting in year: its latest layout_year up to year, else the earliest."""
+    years = sorted({c["layout_year"] for c in corners})
+    chosen = max((y for y in years if y <= year), default=years[0])
+    return [c for c in corners if c["layout_year"] == chosen]
+
+
 def _micros(values) -> np.ndarray:
     return np.asarray(pa.array(values).cast(pa.timestamp("us", tz="UTC")).cast(pa.int64()).to_numpy(zero_copy_only=False))
 

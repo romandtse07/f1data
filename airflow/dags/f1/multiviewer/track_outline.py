@@ -10,10 +10,11 @@ file's `method`, `layout_id` (of the MultiViewer centerline it was built on), `c
 `track_outline.METHOD` centerline and segments.
 
 A build is due when there is no file for it, or its file was built with another method, on
-another layout (MultiViewer redrew it), or from another race. Positions are placed on MultiViewer's
-centerline in its frame first (track_alignment, fitted afresh for the race). A race whose positions
-leave part of the lap uncovered is skipped (and tried again next run): its layout keeps the nearest
-season's outline, or MultiViewer's.
+another layout (MultiViewer redrew it), or from a race outside the season's races on that layout.
+Positions are placed on MultiViewer's centerline in its frame first (track_alignment, fitted afresh
+for the race). A race whose positions leave part of the lap uncovered gives way to the season's next
+race on the layout; when none can be built the build is skipped (and tried again next run), and the
+layout keeps the nearest season's outline, or MultiViewer's.
 At most `max_builds` due builds per run, newest first. Forced builds don't count toward it:
 - `meeting_keys`: builds whose race is in these meetings, even if done
 - `rebuild_all`: every build
@@ -60,9 +61,14 @@ _SEGMENTS_COLUMNS = ["segment", "start_m", "circuit_key", "layout_year", "method
 _RACE = "Race"
 
 
-def _metadata_of(build: dict) -> dict[str, str]:
+def _metadata_of(build: dict, session_key: int) -> dict[str, str]:
     return {"method": METHOD, "layout_id": build["layout_id"], "circuit_key": str(build["circuit_key"]),
-            "session_key": str(build["session_key"])}
+            "session_key": str(session_key)}
+
+
+def _sessions_of(build: dict) -> list[int]:
+    """The races an outline may be built from, in order: the season's first on the layout, then the later ones."""
+    return [build["session_key"], *build["later_session_keys"]]
 
 
 @task
@@ -96,7 +102,8 @@ def select_builds(params=None):
     unknown = forced - {b["meeting_key"] for b in builds}
     if unknown:
         raise ValueError(f"meeting_keys with no race to build an outline from: {sorted(unknown)}")
-    done = {b["session_key"] for b in builds if existing.get((b["year"], b["meeting_key"])) == _metadata_of(b)}
+    done = {b["session_key"] for b in builds
+            if any(existing.get((b["year"], b["meeting_key"])) == _metadata_of(b, k) for k in _sessions_of(b))}
     if params["rebuild_all"]:
         todo = builds
     else:
@@ -111,24 +118,34 @@ def select_builds(params=None):
 # CPU-bound in the worker, like multiviewer_track_crossings: a few at a time.
 @task(map_index_template="{{ label }}", max_active_tis_per_dag=2, inlets=[OPENF1_LAKE_FACTS, MULTIVIEWER_TRACK_SEGMENTS])
 def build(race):
-    key, meeting, year = race["session_key"], race["meeting_key"], race["year"]
-    get_current_context()["label"] = f"{year} circuit {race['circuit_key']} session {key}"
-    location = read_lake_file(lake_name(OPENF1, "location", year, session_key=key), _LOCATION_COLUMNS)
+    """Builds from the season's first race on the layout, or else the first later one that can be built.
+
+    Every race of the group shares the layout_id, so the first race's meeting gives the geometry
+    and names the file either way.
+    """
+    meeting, year = race["meeting_key"], race["year"]
+    get_current_context()["label"] = f"{year} circuit {race['circuit_key']} session {race['session_key']}"
     line = bronze_table(multiviewer.SOURCE, CENTERLINE_ENDPOINT, _CENTERLINE_COLUMNS, meeting_key=meeting,
                         method=LAYOUT_METHOD)
     segments = bronze_table(multiviewer.SOURCE, SEGMENTS_ENDPOINT, _SEGMENTS_COLUMNS, meeting_key=meeting,
                             method=LAYOUT_METHOD)
-    alignment, aligned = session_alignment(location, line, segments, [], session_key=key, meeting_key=meeting)
-    try:
-        outline, (gap, stretch, on_track) = build_outline(location, line, segments, alignment, session_key=key)
-    except ValueError as e:
-        raise AirflowSkipException(f"no outline: {e}") from e
-    row = aligned.to_pylist()[0]
-    print(f"session {key}: MultiViewer gap {row['gap_m']} m, worst stretch {row['stretch_gap_m']} m "
-          f"({row['origin']} alignment); outline gap {gap:.2f} m, worst stretch {stretch:.2f} m, "
-          f"{on_track:.1%} on track; lap {outline['layout_lap_length_m'][0]} -> {outline['lap_length_m'][0]} m")
-    name = lake_name(multiviewer.SOURCE, OUTLINE_ENDPOINT, year, meeting_key=meeting)
-    return [write_and_upload(outline, name, metadata=_metadata_of(race))]
+    failures = []
+    for key in _sessions_of(race):
+        location = read_lake_file(lake_name(OPENF1, "location", year, session_key=key), _LOCATION_COLUMNS)
+        alignment, aligned = session_alignment(location, line, segments, [], session_key=key, meeting_key=meeting)
+        try:
+            outline, (gap, stretch, on_track) = build_outline(location, line, segments, alignment, session_key=key)
+        except ValueError as e:
+            print(f"session {key}: no outline: {e}")
+            failures.append(str(e))
+            continue
+        row = aligned.to_pylist()[0]
+        print(f"session {key}: MultiViewer gap {row['gap_m']} m, worst stretch {row['stretch_gap_m']} m "
+              f"({row['origin']} alignment); outline gap {gap:.2f} m, worst stretch {stretch:.2f} m, "
+              f"{on_track:.1%} on track; lap {outline['layout_lap_length_m'][0]} -> {outline['lap_length_m'][0]} m")
+        name = lake_name(multiviewer.SOURCE, OUTLINE_ENDPOINT, year, meeting_key=meeting)
+        return [write_and_upload(outline, name, metadata=_metadata_of(race, key))]
+    raise AirflowSkipException(f"no outline from any of {len(failures)} races: {failures}")
 
 
 # all_done: publish what did upload even if some builds failed.

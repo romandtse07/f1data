@@ -181,4 +181,6 @@ def test_build_sessions_takes_each_seasons_first_race_per_layout():
         {"session_key": 2, "meeting_key": 20, "year": 2025, "circuit_key": 63, "layout_id": "a", "date_start": "2025-04-13"},
         {"session_key": 4, "meeting_key": 40, "year": 2024, "circuit_key": 49, "layout_id": "b", "date_start": "2024-04-21"},
     ]
-    assert [r["session_key"] for r in build_sessions(races)] == [1, 2, 4]
+    builds = build_sessions(races)
+    assert [r["session_key"] for r in builds] == [1, 2, 4]
+    assert [r["later_session_keys"] for r in builds] == [[3], [], []]

@@ -70,8 +70,11 @@ def _outlines() -> list[dict]:
     for name, metadata in lake_files_metadata(lake_table(multiviewer.SOURCE, OUTLINE_ENDPOINT)).items():
         if metadata.get("method") != OUTLINE_METHOD:
             continue
-        found.append({"name": name, "year": partition_values(name)["year"], "layout_id": metadata["layout_id"],
-                      "circuit_key": int(metadata["circuit_key"]), "session_key": int(metadata["session_key"])})
+        try:
+            found.append({"name": name, "year": partition_values(name)["year"], "layout_id": metadata["layout_id"],
+                          "circuit_key": int(metadata["circuit_key"]), "session_key": int(metadata["session_key"])})
+        except (KeyError, ValueError, TypeError) as e:
+            print(f"{name}: unreadable metadata, not used: {type(e).__name__}: {e}")
     return found
 
 
@@ -92,13 +95,14 @@ def build_segments():
         chosen = choose_outline(outlines, row["circuit_key"], layout_id(pair[1]), year_of.get(row["meeting_key"]))
         telemetry = None
         if chosen is not None:
-            if chosen["name"] not in read:
-                read[chosen["name"]] = read_lake_file(chosen["name"])
+            # Any failure falls back to MultiViewer's geometry, so one bad file can't stop both tables.
             try:
+                if chosen["name"] not in read:
+                    read[chosen["name"]] = read_lake_file(chosen["name"])
                 line, segs = outline_tables(read[chosen["name"]], pair[1], pair[0])
                 telemetry = segs, line
                 used += 1
-            except (ValueError, KeyError) as e:
+            except Exception as e:  # noqa: BLE001 - any failure falls back
                 unmapped[row["meeting_key"]] = f"{chosen['name']}: {type(e).__name__}: {e}"
         if telemetry is None:
             line, segs = fallback_tables(pair[1], pair[0])

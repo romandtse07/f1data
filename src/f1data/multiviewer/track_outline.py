@@ -298,8 +298,11 @@ def build_sessions(races: list[dict]) -> list[dict]:
     """The race each outline is built from: the first, by date_start, per circuit_key, layout_id and year.
 
     races: dicts with session_key, meeting_key, year, circuit_key, layout_id, date_start (any order).
+    Each returned race also carries later_session_keys: the same season's later races on that
+    layout, in date order, to build from when the first can't be.
     """
-    first = {}
+    groups = {}
     for r in sorted(races, key=lambda r: (r["date_start"], r["session_key"])):
-        first.setdefault((r["circuit_key"], r["layout_id"], r["year"]), r)
-    return sorted(first.values(), key=lambda r: r["session_key"])
+        groups.setdefault((r["circuit_key"], r["layout_id"], r["year"]), []).append(r)
+    builds = [{**g[0], "later_session_keys": [r["session_key"] for r in g[1:]]} for g in groups.values()]
+    return sorted(builds, key=lambda r: r["session_key"])

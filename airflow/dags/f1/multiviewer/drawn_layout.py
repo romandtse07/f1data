@@ -39,7 +39,12 @@ from include.lake_assets import (
 
 from f1data import multiviewer
 from f1data.lake import lake_name, lake_table, partition_values
-from f1data.multiviewer.drawn_layout import DRAWN_SOURCE, drawn_corners, drawn_layout
+from f1data.multiviewer.drawn_layout import (
+    DRAWN_SOURCE,
+    corners_for,
+    drawn_corners,
+    drawn_layout,
+)
 from f1data.multiviewer.track_layout import LAYOUT_ENDPOINT, layout_table
 from f1data.openf1 import SOURCE as OPENF1
 from f1data.openf1.extract import PAYLOAD_COLUMN, dim_records
@@ -88,7 +93,7 @@ def select_drawings(params=None):
         existing = layouts.get(key)
         if existing is not None and existing.get("source") != DRAWN_SOURCE:
             continue  # MultiViewer's own
-        want = _metadata(source["session_key"], corners[circuit])
+        want = _metadata(source["session_key"], corners_for(corners[circuit], m["year"]))
         if existing == want and key not in forced:
             continue
         todo.append({"meeting_key": key, "year": m["year"], "circuit_key": circuit,
@@ -103,7 +108,7 @@ def draw(meeting):
     get_current_context()["label"] = f"{meeting['year']} meeting {key} from session {session}"
     location = read_lake_file(lake_name(OPENF1, "location", meeting["session_year"], session_key=session), _LOCATION_COLUMNS)
     laps = dim_records(bronze_table(OPENF1, "laps", [PAYLOAD_COLUMN], session_key=session)[PAYLOAD_COLUMN].to_pylist())
-    corners = drawn_corners()[circuit]
+    corners = corners_for(drawn_corners()[circuit], meeting["year"])
     layout = drawn_layout(location, laps, corners, session_key=session, circuit_key=circuit)
     print(f"meeting {key}: {len(layout['x'])} points, {len(layout['corners'])} corners, layout_year {layout['year']}")
     table = layout_table({"meeting_key": key, "circuit_key": circuit}, layout)
