@@ -91,16 +91,6 @@ models:
       - unique:
           column_name: "format('%d/%d/%s', season, round, driver_id)"
 
-  - name: stg_openf1__stints
-    description: OpenF1 tyre stints; lap_start and lap_end inclusive.
-    columns:
-      - name: session_key
-        data_tests: [not_null]
-      - name: driver_number
-        data_tests: [not_null]
-      - name: tyre_age_at_start
-        description: Laps already on the set when the stint began (earlier sessions or stints).
-
   - name: stg_openf1__weather
     description: OpenF1 weather samples, about one a minute.
     columns:
