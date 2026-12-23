@@ -1,0 +1,983 @@
+# Core F1 ontology: the domain the lake describes, with no tables or columns in it
+# (those go in mappings.ttl). Kept to the OWL 2 DL profile so OpenMetadata can load it;
+# reasoning runs outside, in f1data.ontology (OWL RL with owlrl).
+# The namespace IRI is a placeholder until one is chosen.
+
+@prefix f1:   <https://example.org/f1/core#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+
+<https://example.org/f1/core> a owl:Ontology ;
+  rdfs:label "F1 core ontology"@en ;
+  rdfs:comment "Concepts of Formula 1 racing as the f1data lake records them: calendar, track, entries, laps, tyres, decisions and FIA documents."@en ;
+  owl:versionInfo "0.1.0" .
+
+skos:altLabel a owl:AnnotationProperty .
+
+#################################################################
+# Top-level groupings, pairwise disjoint
+#################################################################
+
+f1:Occurrence a owl:Class ;
+  rdfs:label "occurrence"@en ;
+  rdfs:comment "Something that happens over a span of time: a season, meeting, session, lap, stop or incident."@en .
+
+f1:Participant a owl:Class ;
+  rdfs:label "participant"@en ;
+  rdfs:comment "A person or organisation that competes: a driver or a team."@en .
+
+f1:TrackElement a owl:Class ;
+  rdfs:label "track element"@en ;
+  rdfs:comment "A place racing happens on: a circuit, one of its layouts, or a stretch of a layout."@en .
+
+f1:InformationObject a owl:Class ;
+  rdfs:label "information object"@en ;
+  rdfs:comment "A message, document or rule text, as distinct from what it is about."@en .
+
+f1:Observation a owl:Class ;
+  rdfs:label "observation"@en ;
+  rdfs:comment "One sample a feed recorded at an instant: a car's position, its telemetry, or the weather."@en .
+
+[] a owl:AllDisjointClasses ;
+  owl:members ( f1:Occurrence f1:Participant f1:TrackElement f1:InformationObject
+                f1:Observation f1:Car f1:Entry f1:TyreCompound ) .
+
+#################################################################
+# Calendar
+#################################################################
+
+f1:Season a owl:Class ;
+  rdfs:subClassOf f1:Occurrence ;
+  rdfs:label "season"@en ;
+  rdfs:comment "One championship year."@en ;
+  skos:altLabel "year"@en .
+
+f1:Meeting a owl:Class ;
+  rdfs:subClassOf f1:Occurrence ,
+    [ a owl:Restriction ; owl:onProperty f1:inSeason ; owl:someValuesFrom f1:Season ] ;
+  rdfs:label "meeting"@en ;
+  rdfs:comment "One event of a season at one circuit, holding its sessions: a grand prix weekend or a test."@en ;
+  skos:altLabel "event"@en , "race weekend"@en .
+
+f1:GrandPrix a owl:Class ;
+  rdfs:subClassOf f1:Meeting ;
+  owl:disjointWith f1:TestingMeeting ;
+  rdfs:label "grand prix"@en ;
+  rdfs:comment "A championship meeting, numbered as a round of its season."@en ;
+  skos:altLabel "round"@en , "race"@en .
+
+f1:TestingMeeting a owl:Class ;
+  rdfs:subClassOf f1:Meeting ;
+  rdfs:label "testing meeting"@en ;
+  rdfs:comment "A meeting of test sessions only, scoring no points."@en ;
+  skos:altLabel "pre-season testing"@en .
+
+f1:Session a owl:Class ;
+  rdfs:subClassOf f1:Occurrence ,
+    [ a owl:Restriction ; owl:onProperty f1:sessionOf ; owl:someValuesFrom f1:Meeting ] ;
+  rdfs:label "session"@en ;
+  rdfs:comment "One timed period of running within a meeting."@en .
+
+f1:PracticeSession a owl:Class ;
+  rdfs:subClassOf f1:Session ;
+  rdfs:label "practice session"@en ;
+  rdfs:comment "Free running with no result that counts; also a test day."@en ;
+  skos:altLabel "free practice"@en , "FP1"@en , "Practice 1"@en .
+
+f1:QualifyingSession a owl:Class ;
+  rdfs:subClassOf f1:Session ;
+  rdfs:label "qualifying"@en ;
+  rdfs:comment "The session that sets the race's grid order, run in knockout parts Q1 to Q3."@en .
+
+f1:SprintQualifyingSession a owl:Class ;
+  rdfs:subClassOf f1:Session ;
+  rdfs:label "sprint qualifying"@en ;
+  rdfs:comment "The session that sets the sprint's grid order, run in parts SQ1 to SQ3."@en ;
+  skos:altLabel "sprint shootout"@en .
+
+f1:SprintSession a owl:Class ;
+  rdfs:subClassOf f1:Session ;
+  rdfs:label "sprint"@en ;
+  rdfs:comment "A short race from a grid, scoring fewer points; OpenF1 types it Race."@en .
+
+f1:RaceSession a owl:Class ;
+  rdfs:subClassOf f1:Session ;
+  rdfs:label "race"@en ;
+  rdfs:comment "The meeting's main race from a grid, scoring full points."@en ;
+  skos:altLabel "grand prix"@en .
+
+[] a owl:AllDisjointClasses ;
+  owl:members ( f1:PracticeSession f1:QualifyingSession f1:SprintQualifyingSession
+                f1:SprintSession f1:RaceSession ) .
+
+f1:SessionPart a owl:Class ;
+  rdfs:subClassOf f1:Occurrence ;
+  rdfs:label "session part"@en ;
+  rdfs:comment "One knockout part of a qualifying session: Q1-Q3 or SQ1-SQ3."@en ;
+  skos:altLabel "Q1"@en , "SQ1"@en .
+
+f1:Neutralisation a owl:Class ;
+  rdfs:subClassOf f1:Occurrence ;
+  rdfs:label "neutralisation"@en ;
+  rdfs:comment "A period of a session when racing is suspended or slowed for safety."@en .
+
+f1:SafetyCarPeriod a owl:Class ;
+  rdfs:subClassOf f1:Neutralisation ;
+  rdfs:label "safety car period"@en ;
+  rdfs:comment "The field runs behind the safety car."@en ;
+  skos:altLabel "SC"@en .
+
+f1:VirtualSafetyCarPeriod a owl:Class ;
+  rdfs:subClassOf f1:Neutralisation ;
+  rdfs:label "virtual safety car period"@en ;
+  rdfs:comment "Every car keeps to a set minimum time per mini-sector, with no safety car on track."@en ;
+  skos:altLabel "VSC"@en .
+
+f1:RedFlagPeriod a owl:Class ;
+  rdfs:subClassOf f1:Neutralisation ;
+  rdfs:label "red flag period"@en ;
+  rdfs:comment "The session is stopped and cars return to the pit lane."@en .
+
+[] a owl:AllDisjointClasses ;
+  owl:members ( f1:SafetyCarPeriod f1:VirtualSafetyCarPeriod f1:RedFlagPeriod ) .
+
+#################################################################
+# Track
+#################################################################
+
+f1:Circuit a owl:Class ;
+  rdfs:subClassOf f1:TrackElement ;
+  rdfs:label "circuit"@en ;
+  rdfs:comment "A racing venue, whatever configuration it runs in a given year."@en ;
+  skos:altLabel "venue"@en , "track"@en .
+
+f1:Layout a owl:Class ;
+  rdfs:subClassOf f1:TrackElement ,
+    [ a owl:Restriction ; owl:onProperty f1:layoutOf ; owl:someValuesFrom f1:Circuit ] ;
+  rdfs:label "layout"@en ;
+  rdfs:comment "One configuration of a circuit's track, with its own length, corners and numbering."@en ;
+  skos:altLabel "configuration"@en , "track layout"@en .
+
+f1:TrackSegment a owl:Class ;
+  rdfs:subClassOf f1:TrackElement ,
+    [ a owl:Restriction ; owl:onProperty f1:segmentOf ; owl:someValuesFrom f1:Layout ] ;
+  rdfs:label "track segment"@en ;
+  rdfs:comment "A stretch of a layout between two distances along its lap; the segments of a layout cover the lap once."@en ;
+  skos:altLabel "segment"@en .
+
+f1:Corner a owl:Class ;
+  rdfs:subClassOf f1:TrackSegment ;
+  owl:disjointWith f1:Straight ;
+  rdfs:label "corner"@en ;
+  rdfs:comment "A numbered turn of a layout, from where it starts to bend to where it straightens."@en ;
+  skos:altLabel "turn"@en .
+
+f1:Straight a owl:Class ;
+  rdfs:subClassOf f1:TrackSegment ;
+  rdfs:label "straight"@en ;
+  rdfs:comment "The stretch between two corners, unnumbered kinks included."@en .
+
+f1:PitLane a owl:Class ;
+  rdfs:subClassOf f1:TrackElement ;
+  rdfs:label "pit lane"@en ;
+  rdfs:comment "The speed-limited lane beside the track where cars stop, off the lap's distance scale."@en .
+
+[] a owl:AllDisjointClasses ;
+  owl:members ( f1:Circuit f1:Layout f1:TrackSegment f1:PitLane ) .
+
+#################################################################
+# Who competes
+#################################################################
+
+f1:Driver a owl:Class ;
+  rdfs:subClassOf f1:Participant ;
+  owl:disjointWith f1:Team ;
+  rdfs:label "driver"@en ;
+  rdfs:comment "A person who drives a car in sessions."@en .
+
+f1:Team a owl:Class ;
+  rdfs:subClassOf f1:Participant ;
+  rdfs:label "team"@en ;
+  rdfs:comment "An organisation that enters cars, scored as a constructor in the championship."@en ;
+  skos:altLabel "constructor"@en , "entrant"@en .
+
+f1:Car a owl:Class ;
+  rdfs:label "car"@en ;
+  rdfs:comment "A team's car as raced and penalised under its race number."@en ;
+  skos:altLabel "car number"@en .
+
+f1:Entry a owl:Class ;
+  rdfs:subClassOf
+    [ a owl:Restriction ; owl:onProperty f1:entryIn ; owl:someValuesFrom f1:Session ] ,
+    [ a owl:Restriction ; owl:onProperty f1:entryDriver ; owl:someValuesFrom f1:Driver ] ;
+  rdfs:label "entry"@en ;
+  rdfs:comment "One driver in one car for one team in one session; laps, stints, stops and results belong to it."@en ;
+  skos:altLabel "driver session"@en .
+
+#################################################################
+# Running
+#################################################################
+
+f1:Lap a owl:Class ;
+  rdfs:subClassOf f1:Occurrence ,
+    [ a owl:Restriction ; owl:onProperty f1:ofEntry ; owl:someValuesFrom f1:Entry ] ;
+  rdfs:label "lap"@en ;
+  rdfs:comment "One trip of a car round the layout, timed from line to line."@en .
+
+f1:Stint a owl:Class ;
+  rdfs:subClassOf f1:Occurrence ,
+    [ a owl:Restriction ; owl:onProperty f1:onCompound ; owl:someValuesFrom f1:TyreCompound ] ;
+  rdfs:label "stint"@en ;
+  rdfs:comment "A run of consecutive laps by one entry on one set of tyres."@en .
+
+f1:PitStop a owl:Class ;
+  rdfs:subClassOf f1:Occurrence ;
+  rdfs:label "pit stop"@en ;
+  rdfs:comment "A visit to the pit lane by a car, usually to change tyres; its in-lap ends in the pit lane."@en ;
+  skos:altLabel "stop"@en , "pit"@en .
+
+f1:SegmentCrossing a owl:Class ;
+  rdfs:subClassOf f1:Occurrence ;
+  rdfs:label "segment crossing"@en ;
+  rdfs:comment "The instant a car passes the start of a track segment on a lap."@en ;
+  skos:altLabel "track crossing"@en , "boundary pass"@en .
+
+f1:Result a owl:Class ;
+  rdfs:subClassOf f1:Occurrence ;
+  rdfs:label "result"@en ;
+  rdfs:comment "Where an entry finished a session: its position, status and points."@en ;
+  skos:altLabel "classification entry"@en .
+
+f1:TyreCompound a owl:Class ;
+  rdfs:label "tyre compound"@en ;
+  rdfs:comment "A tyre's rubber and tread as named for the meeting: soft, medium, hard, intermediate or wet."@en ;
+  skos:altLabel "compound"@en .
+
+f1:DryCompound a owl:Class ;
+  rdfs:subClassOf f1:TyreCompound ;
+  owl:disjointWith f1:WetWeatherCompound ;
+  rdfs:label "dry compound"@en ;
+  rdfs:comment "A slick tyre compound."@en ;
+  skos:altLabel "slick"@en .
+
+f1:WetWeatherCompound a owl:Class ;
+  rdfs:subClassOf f1:TyreCompound ;
+  rdfs:label "wet-weather compound"@en ;
+  rdfs:comment "A treaded tyre compound for a wet track."@en .
+
+f1:SOFT a owl:NamedIndividual , f1:DryCompound ;
+  rdfs:label "soft"@en ;
+  rdfs:comment "The softest of the meeting's three nominated dry compounds."@en .
+f1:MEDIUM a owl:NamedIndividual , f1:DryCompound ;
+  rdfs:label "medium"@en ;
+  rdfs:comment "The middle of the meeting's three nominated dry compounds."@en .
+f1:HARD a owl:NamedIndividual , f1:DryCompound ;
+  rdfs:label "hard"@en ;
+  rdfs:comment "The hardest of the meeting's three nominated dry compounds."@en .
+f1:INTERMEDIATE a owl:NamedIndividual , f1:WetWeatherCompound ;
+  rdfs:label "intermediate"@en ;
+  rdfs:comment "The treaded compound for a damp or drying track."@en ;
+  skos:altLabel "inter"@en .
+f1:WET a owl:NamedIndividual , f1:WetWeatherCompound ;
+  rdfs:label "wet"@en ;
+  rdfs:comment "The full wet compound for standing water."@en ;
+  skos:altLabel "full wet"@en .
+
+[] a owl:AllDifferent ;
+  owl:distinctMembers ( f1:SOFT f1:MEDIUM f1:HARD f1:INTERMEDIATE f1:WET ) .
+
+[] a owl:AllDisjointClasses ;
+  owl:members ( f1:Season f1:Meeting f1:Session f1:SessionPart f1:Neutralisation f1:Lap
+                f1:Stint f1:PitStop f1:SegmentCrossing f1:Result f1:Incident
+                f1:Penalty f1:LapDeletion f1:StewardsDecision ) .
+
+#################################################################
+# Observations
+#################################################################
+
+f1:PositionSample a owl:Class ;
+  rdfs:subClassOf f1:Observation ;
+  rdfs:label "position sample"@en ;
+  rdfs:comment "A car's x, y, z at an instant, snapped by the feed to a reference path."@en ;
+  skos:altLabel "location"@en .
+
+f1:TelemetrySample a owl:Class ;
+  rdfs:subClassOf f1:Observation ;
+  rdfs:label "telemetry sample"@en ;
+  rdfs:comment "A car's speed, throttle, brake, gear and revs at an instant."@en ;
+  skos:altLabel "car data"@en .
+
+f1:WeatherSample a owl:Class ;
+  rdfs:subClassOf f1:Observation ;
+  rdfs:label "weather sample"@en ;
+  rdfs:comment "Air and track temperature, wind, humidity and rain at the circuit at an instant."@en .
+
+[] a owl:AllDisjointClasses ;
+  owl:members ( f1:PositionSample f1:TelemetrySample f1:WeatherSample ) .
+
+#################################################################
+# Decisions
+#################################################################
+
+f1:Incident a owl:Class ;
+  rdfs:subClassOf f1:Occurrence ;
+  rdfs:label "incident"@en ;
+  rdfs:comment "Something on track race control notes for the stewards, from noted to decided."@en .
+
+f1:StewardsDecision a owl:Class ;
+  rdfs:subClassOf f1:Occurrence ;
+  rdfs:label "stewards' decision"@en ;
+  rdfs:comment "A ruling by the stewards on an incident or breach: a penalty, or no further action."@en ;
+  skos:altLabel "decision"@en , "ruling"@en .
+
+f1:Penalty a owl:Class ;
+  rdfs:subClassOf f1:Occurrence ,
+    [ a owl:Restriction ; owl:onProperty f1:penalises ; owl:someValuesFrom f1:Entry ] ;
+  rdfs:label "penalty"@en ;
+  rdfs:comment "A sanction against one car, from a warning to disqualification."@en ;
+  skos:altLabel "sanction"@en .
+
+f1:TimePenalty a owl:Class ;
+  rdfs:subClassOf f1:Penalty ;
+  rdfs:label "time penalty"@en ;
+  rdfs:comment "Seconds held at the car's next stop, or added to its race time if it doesn't stop."@en .
+
+f1:DriveThroughPenalty a owl:Class ;
+  rdfs:subClassOf f1:Penalty ;
+  rdfs:label "drive-through penalty"@en ;
+  rdfs:comment "A trip through the pit lane at the limit without stopping."@en .
+
+f1:StopGoPenalty a owl:Class ;
+  rdfs:subClassOf f1:Penalty ;
+  rdfs:label "stop-go penalty"@en ;
+  rdfs:comment "A stop in the pit box for set seconds with no work on the car."@en .
+
+f1:GridPenalty a owl:Class ;
+  rdfs:subClassOf f1:Penalty ;
+  rdfs:label "grid penalty"@en ;
+  rdfs:comment "Places dropped on the grid of a coming race or sprint."@en .
+
+f1:Reprimand a owl:Class ;
+  rdfs:subClassOf f1:Penalty ;
+  rdfs:label "reprimand"@en ;
+  rdfs:comment "Recorded against the driver; costs no time, but enough of them make a grid penalty."@en .
+
+f1:Warning a owl:Class ;
+  rdfs:subClassOf f1:Penalty ;
+  rdfs:label "warning"@en ;
+  rdfs:comment "Recorded against the driver; costs no time."@en .
+
+f1:Disqualification a owl:Class ;
+  rdfs:subClassOf f1:Penalty ;
+  rdfs:label "disqualification"@en ;
+  rdfs:comment "The car's result is removed, or it is excluded from the session by black flag."@en ;
+  skos:altLabel "black flag"@en , "exclusion"@en .
+
+[] a owl:AllDisjointClasses ;
+  owl:members ( f1:TimePenalty f1:DriveThroughPenalty f1:StopGoPenalty f1:GridPenalty
+                f1:Reprimand f1:Warning f1:Disqualification ) .
+
+f1:LapDeletion a owl:Class ;
+  rdfs:subClassOf f1:Occurrence ;
+  rdfs:label "lap deletion"@en ;
+  rdfs:comment "A lap's time struck from the classification, usually for track limits; a later message can reinstate it."@en .
+
+#################################################################
+# Information
+#################################################################
+
+f1:RaceControlMessage a owl:Class ;
+  rdfs:subClassOf f1:InformationObject ;
+  rdfs:label "race control message"@en ;
+  rdfs:comment "A timed message from race control during a session: flags, incidents, penalties, deleted laps."@en .
+
+f1:FIADocument a owl:Class ;
+  rdfs:subClassOf f1:InformationObject ;
+  rdfs:label "FIA document"@en ;
+  rdfs:comment "A document the FIA publishes for a meeting: decisions, classifications, notes, reports."@en ;
+  skos:altLabel "season document"@en , "event document"@en .
+
+f1:StewardsDocument a owl:Class ;
+  rdfs:subClassOf f1:FIADocument ;
+  rdfs:label "stewards' document"@en ;
+  rdfs:comment "A document from the stewards: a summons, infringement report, decision or hearing note."@en .
+
+f1:Summons a owl:Class ;
+  rdfs:subClassOf f1:StewardsDocument ;
+  rdfs:label "summons"@en ;
+  rdfs:comment "Calls a team or driver before the stewards over an incident or breach."@en .
+
+f1:InfringementReport a owl:Class ;
+  rdfs:subClassOf f1:StewardsDocument ;
+  rdfs:label "infringement report"@en ;
+  rdfs:comment "Reports a breach to the stewards."@en ;
+  skos:altLabel "infringement"@en , "offence"@en .
+
+f1:DecisionDocument a owl:Class ;
+  rdfs:subClassOf f1:StewardsDocument ;
+  rdfs:label "decision document"@en ;
+  rdfs:comment "Publishes a stewards' decision and the reasons for it."@en .
+
+[] a owl:AllDisjointClasses ;
+  owl:members ( f1:Summons f1:InfringementReport f1:DecisionDocument ) .
+
+f1:ClassificationDocument a owl:Class ;
+  rdfs:subClassOf f1:FIADocument ;
+  owl:disjointWith f1:StewardsDocument ;
+  rdfs:label "classification document"@en ;
+  rdfs:comment "A session's classification or starting grid, provisional or final."@en .
+
+f1:Regulation a owl:Class ;
+  rdfs:subClassOf f1:InformationObject ;
+  rdfs:label "regulation"@en ;
+  rdfs:comment "A body of FIA rules for a season, such as the sporting, technical or financial regulations, across its issues."@en ;
+  skos:altLabel "regulations"@en .
+
+f1:RegulationIssue a owl:Class ;
+  rdfs:subClassOf f1:InformationObject ,
+    [ a owl:Restriction ; owl:onProperty f1:issueOf ; owl:someValuesFrom f1:Regulation ] ;
+  rdfs:label "regulation issue"@en ;
+  rdfs:comment "One published issue of a regulation, one PDF, with its issue number and date."@en ;
+  skos:altLabel "issue"@en .
+
+f1:Provision a owl:Class ;
+  rdfs:subClassOf f1:InformationObject ;
+  rdfs:label "provision"@en ;
+  rdfs:comment "A numbered article, sub-article or appendix of a regulation issue."@en ;
+  skos:altLabel "article"@en , "sub-article"@en .
+
+[] a owl:AllDisjointClasses ;
+  owl:members ( f1:RaceControlMessage f1:FIADocument f1:Regulation f1:RegulationIssue f1:Provision ) .
+
+#################################################################
+# Object properties: structure
+#################################################################
+
+f1:partOf a owl:ObjectProperty , owl:TransitiveProperty ;
+  owl:inverseOf f1:hasPart ;
+  rdfs:label "part of"@en ;
+  rdfs:comment "Whole-part nesting: a session in a meeting in a season, a sub-article in an article."@en .
+
+f1:hasPart a owl:ObjectProperty ;
+  rdfs:label "has part"@en ;
+  rdfs:comment "Inverse of part of."@en .
+
+f1:inSeason a owl:ObjectProperty , owl:FunctionalProperty ;
+  rdfs:subPropertyOf f1:partOf ;
+  rdfs:domain f1:Meeting ;
+  rdfs:range f1:Season ;
+  rdfs:label "in season"@en ;
+  rdfs:comment "The season a meeting belongs to."@en .
+
+f1:sessionOf a owl:ObjectProperty , owl:FunctionalProperty ;
+  rdfs:subPropertyOf f1:partOf ;
+  owl:inverseOf f1:hasSession ;
+  rdfs:domain f1:Session ;
+  rdfs:range f1:Meeting ;
+  rdfs:label "session of"@en ;
+  rdfs:comment "The meeting a session is run in."@en .
+
+f1:hasSession a owl:ObjectProperty , owl:InverseFunctionalProperty ;
+  rdfs:domain f1:Meeting ;
+  rdfs:range f1:Session ;
+  rdfs:label "has session"@en ;
+  rdfs:comment "A session run in the meeting."@en .
+
+f1:sessionPartOf a owl:ObjectProperty , owl:FunctionalProperty ;
+  rdfs:subPropertyOf f1:partOf ;
+  rdfs:domain f1:SessionPart ;
+  rdfs:range f1:Session ;
+  rdfs:label "session part of"@en ;
+  rdfs:comment "The qualifying or sprint qualifying session a knockout part belongs to."@en .
+
+f1:segmentOf a owl:ObjectProperty , owl:FunctionalProperty ;
+  rdfs:subPropertyOf f1:partOf ;
+  owl:inverseOf f1:hasSegment ;
+  rdfs:domain f1:TrackSegment ;
+  rdfs:range f1:Layout ;
+  rdfs:label "segment of"@en ;
+  rdfs:comment "The layout a corner or straight belongs to; numbering differs between layouts."@en .
+
+f1:hasSegment a owl:ObjectProperty , owl:InverseFunctionalProperty ;
+  rdfs:domain f1:Layout ;
+  rdfs:range f1:TrackSegment ;
+  rdfs:label "has segment"@en ;
+  rdfs:comment "A corner or straight of the layout."@en .
+
+f1:nextSegment a owl:ObjectProperty , owl:FunctionalProperty , owl:InverseFunctionalProperty ;
+  rdfs:domain f1:TrackSegment ;
+  rdfs:range f1:TrackSegment ;
+  rdfs:label "next segment"@en ;
+  rdfs:comment "The segment that follows this one round the lap; the last leads to the first."@en .
+
+f1:layoutOf a owl:ObjectProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:Layout ;
+  rdfs:range f1:Circuit ;
+  rdfs:label "layout of"@en ;
+  rdfs:comment "The circuit a layout is a configuration of."@en .
+
+f1:atCircuit a owl:ObjectProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:Meeting ;
+  rdfs:range f1:Circuit ;
+  rdfs:label "at circuit"@en ;
+  rdfs:comment "The circuit a meeting is held at."@en .
+
+f1:runOnLayout a owl:ObjectProperty ;
+  rdfs:domain f1:Session ;
+  rdfs:range f1:Layout ;
+  rdfs:label "run on layout"@en ;
+  rdfs:comment "The layout a session's cars actually ran on."@en .
+
+f1:pitLaneOf a owl:ObjectProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:PitLane ;
+  rdfs:range f1:Layout ;
+  rdfs:label "pit lane of"@en ;
+  rdfs:comment "The layout whose pit lane this is."@en .
+
+#################################################################
+# Object properties: entries and running
+#################################################################
+
+f1:entryIn a owl:ObjectProperty , owl:FunctionalProperty ;
+  rdfs:subPropertyOf f1:duringSession ;
+  rdfs:domain f1:Entry ;
+  rdfs:range f1:Session ;
+  rdfs:label "entry in"@en ;
+  rdfs:comment "The session an entry takes part in."@en .
+
+f1:entryDriver a owl:ObjectProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:Entry ;
+  rdfs:range f1:Driver ;
+  rdfs:label "entry driver"@en ;
+  rdfs:comment "The driver of an entry."@en .
+
+f1:entryTeam a owl:ObjectProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:Entry ;
+  rdfs:range f1:Team ;
+  rdfs:label "entry team"@en ;
+  rdfs:comment "The team an entry drives for."@en .
+
+f1:entryCar a owl:ObjectProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:Entry ;
+  rdfs:range f1:Car ;
+  rdfs:label "entry car"@en ;
+  rdfs:comment "The car an entry drives."@en .
+
+f1:carOf a owl:ObjectProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:Car ;
+  rdfs:range f1:Team ;
+  rdfs:label "car of"@en ;
+  rdfs:comment "The team that enters a car."@en .
+
+f1:ofEntry a owl:ObjectProperty , owl:FunctionalProperty ;
+  rdfs:range f1:Entry ;
+  rdfs:label "of entry"@en ;
+  rdfs:comment "The entry a lap, stint, stop, crossing or result belongs to."@en .
+
+f1:duringSession a owl:ObjectProperty ;
+  owl:propertyChainAxiom ( f1:ofEntry f1:entryIn ) ;
+  rdfs:range f1:Session ;
+  rdfs:label "during session"@en ;
+  rdfs:comment "The session something happened in; inferred through its entry."@en .
+
+f1:onLap a owl:ObjectProperty , owl:FunctionalProperty ;
+  rdfs:range f1:Lap ;
+  rdfs:label "on lap"@en ;
+  rdfs:comment "The lap a crossing, message or deletion falls on."@en .
+
+f1:inStint a owl:ObjectProperty , owl:FunctionalProperty ;
+  owl:inverseOf f1:stintLap ;
+  rdfs:domain f1:Lap ;
+  rdfs:range f1:Stint ;
+  rdfs:label "in stint"@en ;
+  rdfs:comment "The stint a lap was driven in."@en .
+
+f1:stintLap a owl:ObjectProperty , owl:InverseFunctionalProperty ;
+  rdfs:domain f1:Stint ;
+  rdfs:range f1:Lap ;
+  rdfs:label "stint lap"@en ;
+  rdfs:comment "A lap driven in the stint."@en .
+
+f1:onCompound a owl:ObjectProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:Stint ;
+  rdfs:range f1:TyreCompound ;
+  rdfs:label "on compound"@en ;
+  rdfs:comment "The compound of the stint's tyre set."@en .
+
+f1:inLap a owl:ObjectProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:PitStop ;
+  rdfs:range f1:Lap ;
+  rdfs:label "in-lap"@en ;
+  rdfs:comment "The lap that ends in the pit lane for this stop."@en .
+
+f1:outLap a owl:ObjectProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:PitStop ;
+  rdfs:range f1:Lap ;
+  rdfs:label "out-lap"@en ;
+  rdfs:comment "The lap that starts from the pit lane after this stop."@en .
+
+f1:ofSegment a owl:ObjectProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:SegmentCrossing ;
+  rdfs:range f1:TrackSegment ;
+  rdfs:label "of segment"@en ;
+  rdfs:comment "The segment whose start the car passed."@en .
+
+f1:inNeutralisation a owl:ObjectProperty ;
+  rdfs:domain f1:Lap ;
+  rdfs:range f1:Neutralisation ;
+  rdfs:label "in neutralisation"@en ;
+  rdfs:comment "A neutralisation the lap was run under, in whole or part."@en .
+
+f1:observedCar a owl:ObjectProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:Observation ;
+  rdfs:range f1:Car ;
+  rdfs:label "observed car"@en ;
+  rdfs:comment "The car a position or telemetry sample is of."@en .
+
+#################################################################
+# Object properties: decisions and documents
+#################################################################
+
+f1:involves a owl:ObjectProperty ;
+  rdfs:domain f1:Incident ;
+  rdfs:range f1:Car ;
+  rdfs:label "involves"@en ;
+  rdfs:comment "A car named in an incident."@en .
+
+f1:concerns a owl:ObjectProperty ;
+  rdfs:domain f1:StewardsDecision ;
+  rdfs:range f1:Incident ;
+  rdfs:label "concerns"@en ;
+  rdfs:comment "The incident a decision rules on."@en .
+
+f1:imposes a owl:ObjectProperty ;
+  owl:inverseOf f1:imposedBy ;
+  rdfs:domain f1:StewardsDecision ;
+  rdfs:range f1:Penalty ;
+  rdfs:label "imposes"@en ;
+  rdfs:comment "A penalty a decision gives."@en .
+
+f1:imposedBy a owl:ObjectProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:Penalty ;
+  rdfs:range f1:StewardsDecision ;
+  rdfs:label "imposed by"@en ;
+  rdfs:comment "The decision that gave a penalty."@en .
+
+f1:penalises a owl:ObjectProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:Penalty ;
+  rdfs:range f1:Entry ;
+  rdfs:label "penalises"@en ;
+  rdfs:comment "The entry a penalty is given to."@en .
+
+f1:servedAt a owl:ObjectProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:Penalty ;
+  rdfs:range f1:PitStop ;
+  rdfs:label "served at"@en ;
+  rdfs:comment "The stop a time, drive-through or stop-go penalty was served at."@en .
+
+f1:deletesLap a owl:ObjectProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:LapDeletion ;
+  rdfs:range f1:Lap ;
+  rdfs:label "deletes lap"@en ;
+  rdfs:comment "The lap whose time a deletion strikes."@en .
+
+f1:appliesProvision a owl:ObjectProperty ;
+  rdfs:domain f1:StewardsDecision ;
+  rdfs:range f1:Provision ;
+  rdfs:label "applies provision"@en ;
+  rdfs:comment "A regulation provision a decision cites as breached or applied."@en .
+
+f1:records a owl:ObjectProperty ;
+  rdfs:domain f1:InformationObject ;
+  rdfs:range f1:Occurrence ;
+  rdfs:label "records"@en ;
+  rdfs:comment "Something a message or document reports: an incident, penalty, deletion, decision or result."@en .
+
+f1:aboutSession a owl:ObjectProperty ;
+  rdfs:domain f1:InformationObject ;
+  rdfs:range f1:Session ;
+  rdfs:label "about session"@en ;
+  rdfs:comment "A session a message or document is issued for."@en .
+
+f1:aboutMeeting a owl:ObjectProperty ;
+  rdfs:domain f1:FIADocument ;
+  rdfs:range f1:Meeting ;
+  rdfs:label "about meeting"@en ;
+  rdfs:comment "The meeting a document is published for."@en .
+
+f1:namesCar a owl:ObjectProperty ;
+  rdfs:domain f1:InformationObject ;
+  rdfs:range f1:Car ;
+  rdfs:label "names car"@en ;
+  rdfs:comment "A car a message or document names."@en .
+
+f1:addressedTo a owl:ObjectProperty , owl:FunctionalProperty ;
+  rdfs:subPropertyOf f1:namesCar ;
+  rdfs:domain f1:StewardsDocument ;
+  rdfs:range f1:Car ;
+  rdfs:label "addressed to"@en ;
+  rdfs:comment "The car a stewards' document is addressed to, of the cars it names."@en .
+
+f1:issueOf a owl:ObjectProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:RegulationIssue ;
+  rdfs:range f1:Regulation ;
+  rdfs:label "issue of"@en ;
+  rdfs:comment "The regulation an issue is a version of."@en .
+
+f1:regulationFor a owl:ObjectProperty ;
+  rdfs:domain f1:Regulation ;
+  rdfs:range f1:Season ;
+  rdfs:label "regulation for"@en ;
+  rdfs:comment "The season the FIA files a regulation under."@en .
+
+f1:provisionOf a owl:ObjectProperty , owl:FunctionalProperty ;
+  rdfs:subPropertyOf f1:partOf ;
+  rdfs:domain f1:Provision ;
+  rdfs:range f1:RegulationIssue ;
+  rdfs:label "provision of"@en ;
+  rdfs:comment "The regulation issue a provision appears in."@en .
+
+f1:parentProvision a owl:ObjectProperty , owl:FunctionalProperty ;
+  rdfs:subPropertyOf f1:partOf ;
+  rdfs:domain f1:Provision ;
+  rdfs:range f1:Provision ;
+  rdfs:label "parent provision"@en ;
+  rdfs:comment "The article a sub-article sits under."@en .
+
+f1:cites a owl:ObjectProperty ;
+  rdfs:domain f1:Provision ;
+  rdfs:range f1:Provision ;
+  rdfs:label "cites"@en ;
+  rdfs:comment "A provision this one's text refers to."@en .
+
+#################################################################
+# Data properties
+#################################################################
+
+f1:year a owl:DatatypeProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:Season ;
+  rdfs:range xsd:integer ;
+  rdfs:label "year"@en ;
+  rdfs:comment "The calendar year of a season."@en .
+
+f1:roundNumber a owl:DatatypeProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:GrandPrix ;
+  rdfs:range xsd:integer ;
+  rdfs:label "round number"@en ;
+  rdfs:comment "A grand prix's place in its season's calendar, from 1."@en ;
+  skos:altLabel "round"@en .
+
+f1:name a owl:DatatypeProperty ;
+  rdfs:range xsd:string ;
+  rdfs:label "name"@en ;
+  rdfs:comment "A name the data gives a thing: a meeting's, session's, circuit's, corner's, team's."@en .
+
+f1:startTime a owl:DatatypeProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:Occurrence ;
+  rdfs:range xsd:dateTime ;
+  rdfs:label "start time"@en ;
+  rdfs:comment "When an occurrence began, UTC."@en ;
+  skos:altLabel "date_start"@en .
+
+f1:endTime a owl:DatatypeProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:Occurrence ;
+  rdfs:range xsd:dateTime ;
+  rdfs:label "end time"@en ;
+  rdfs:comment "When an occurrence ended, UTC."@en ;
+  skos:altLabel "date_end"@en .
+
+f1:isCancelled a owl:DatatypeProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:Meeting ;
+  rdfs:range xsd:boolean ;
+  rdfs:label "is cancelled"@en ;
+  rdfs:comment "True for a meeting on the calendar that was not held."@en .
+
+f1:layoutYear a owl:DatatypeProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:Layout ;
+  rdfs:range xsd:integer ;
+  rdfs:label "layout year"@en ;
+  rdfs:comment "The season a layout's reference outline was recorded in."@en .
+
+f1:lapLength a owl:DatatypeProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:Layout ;
+  rdfs:range xsd:decimal ;
+  rdfs:label "lap length"@en ;
+  rdfs:comment "Metres round the layout along its centerline."@en .
+
+f1:startDistance a owl:DatatypeProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:TrackSegment ;
+  rdfs:range xsd:decimal ;
+  rdfs:label "start distance"@en ;
+  rdfs:comment "Metres along the lap where a segment starts."@en ;
+  skos:altLabel "start_m"@en .
+
+f1:endDistance a owl:DatatypeProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:TrackSegment ;
+  rdfs:range xsd:decimal ;
+  rdfs:label "end distance"@en ;
+  rdfs:comment "Metres along the lap where a segment ends."@en ;
+  skos:altLabel "end_m"@en .
+
+f1:cornerNumber a owl:DatatypeProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:Corner ;
+  rdfs:range xsd:integer ;
+  rdfs:label "corner number"@en ;
+  rdfs:comment "The turn number the layout's official map gives a corner."@en .
+
+f1:cornerLetter a owl:DatatypeProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:Corner ;
+  rdfs:range xsd:string ;
+  rdfs:label "corner letter"@en ;
+  rdfs:comment "The letter that splits one corner number in two, as in T1A."@en .
+
+f1:direction a owl:DatatypeProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:Corner ;
+  rdfs:range xsd:string ;
+  rdfs:label "direction"@en ;
+  rdfs:comment "Which way a corner turns: left or right."@en .
+
+f1:carNumber a owl:DatatypeProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:Car ;
+  rdfs:range xsd:integer ;
+  rdfs:label "car number"@en ;
+  rdfs:comment "The race number a car carries."@en ;
+  skos:altLabel "driver number"@en .
+
+f1:nameAcronym a owl:DatatypeProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:Driver ;
+  rdfs:range xsd:string ;
+  rdfs:label "name acronym"@en ;
+  rdfs:comment "A driver's three-letter timing-screen code."@en .
+
+f1:nationality a owl:DatatypeProperty ;
+  rdfs:domain f1:Participant ;
+  rdfs:range xsd:string ;
+  rdfs:label "nationality"@en ;
+  rdfs:comment "A driver's or team's nationality as the data words it."@en .
+
+f1:lapNumber a owl:DatatypeProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:Lap ;
+  rdfs:range xsd:integer ;
+  rdfs:label "lap number"@en ;
+  rdfs:comment "A lap's number in its entry's session, from 1."@en .
+
+f1:lapDuration a owl:DatatypeProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:Lap ;
+  rdfs:range xsd:decimal ;
+  rdfs:label "lap duration"@en ;
+  rdfs:comment "Seconds from line to line."@en ;
+  skos:altLabel "lap time"@en .
+
+f1:stintNumber a owl:DatatypeProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:Stint ;
+  rdfs:range xsd:integer ;
+  rdfs:label "stint number"@en ;
+  rdfs:comment "A stint's order in its entry's session, from 1."@en .
+
+f1:tyreAgeAtStart a owl:DatatypeProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:Stint ;
+  rdfs:range xsd:integer ;
+  rdfs:label "tyre age at start"@en ;
+  rdfs:comment "Laps already on the stint's tyre set when it began."@en .
+
+f1:stopDuration a owl:DatatypeProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:PitStop ;
+  rdfs:range xsd:decimal ;
+  rdfs:label "stop duration"@en ;
+  rdfs:comment "Seconds stationary in the pit box."@en .
+
+f1:crossedAt a owl:DatatypeProperty ;
+  rdfs:domain f1:SegmentCrossing ;
+  rdfs:range xsd:dateTime ;
+  rdfs:label "crossed at"@en ;
+  rdfs:comment "An estimate of when the car passed the segment start; methods differ, so there can be several."@en .
+
+f1:position a owl:DatatypeProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:Result ;
+  rdfs:range xsd:integer ;
+  rdfs:label "position"@en ;
+  rdfs:comment "Finishing order of an entry, every entrant included."@en .
+
+f1:gridPosition a owl:DatatypeProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:Result ;
+  rdfs:range xsd:integer ;
+  rdfs:label "grid position"@en ;
+  rdfs:comment "The grid slot an entry started from; 0 for a pit-lane start."@en ;
+  skos:altLabel "grid"@en .
+
+f1:points a owl:DatatypeProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:Result ;
+  rdfs:range xsd:decimal ;
+  rdfs:label "points"@en ;
+  rdfs:comment "Championship points a result scored."@en .
+
+f1:resultStatus a owl:DatatypeProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:Result ;
+  rdfs:range xsd:string ;
+  rdfs:label "result status"@en ;
+  rdfs:comment "Classified, retired, disqualified or withdrawn, or the reason given."@en ;
+  skos:altLabel "status"@en , "position text"@en .
+
+f1:penaltySeconds a owl:DatatypeProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:Penalty ;
+  rdfs:range xsd:decimal ;
+  rdfs:label "penalty seconds"@en ;
+  rdfs:comment "A time or stop-go penalty's seconds."@en .
+
+f1:offence a owl:DatatypeProperty ;
+  rdfs:range xsd:string ;
+  rdfs:label "offence"@en ;
+  rdfs:comment "The breach an incident, penalty or stewards' document is about, as worded or coded."@en ;
+  skos:altLabel "reason"@en .
+
+f1:incidentStatus a owl:DatatypeProperty ;
+  rdfs:domain f1:Incident ;
+  rdfs:range xsd:string ;
+  rdfs:label "incident status"@en ;
+  rdfs:comment "Where an incident stands with the stewards: noted, under investigation, no further action."@en .
+
+f1:messageText a owl:DatatypeProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:RaceControlMessage ;
+  rdfs:range xsd:string ;
+  rdfs:label "message text"@en ;
+  rdfs:comment "What a race control message says."@en .
+
+f1:issuedAt a owl:DatatypeProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:InformationObject ;
+  rdfs:range xsd:dateTime ;
+  rdfs:label "issued at"@en ;
+  rdfs:comment "When a message was sent or a document published, UTC."@en ;
+  skos:altLabel "published"@en .
+
+f1:title a owl:DatatypeProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:InformationObject ;
+  rdfs:range xsd:string ;
+  rdfs:label "title"@en ;
+  rdfs:comment "A document's title as published."@en .
+
+f1:documentNumber a owl:DatatypeProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:FIADocument ;
+  rdfs:range xsd:integer ;
+  rdfs:label "document number"@en ;
+  rdfs:comment "The FIA's number for a meeting document, as in Doc 62."@en .
+
+f1:issueNumber a owl:DatatypeProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:RegulationIssue ;
+  rdfs:range xsd:integer ;
+  rdfs:label "issue number"@en ;
+  rdfs:comment "An issue's number within its regulation."@en .
+
+f1:provisionNumber a owl:DatatypeProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:Provision ;
+  rdfs:range xsd:string ;
+  rdfs:label "provision number"@en ;
+  rdfs:comment "A provision's number as written, such as 54.3 or B1.1.1."@en .
+
+f1:provisionText a owl:DatatypeProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:Provision ;
+  rdfs:range xsd:string ;
+  rdfs:label "provision text"@en ;
+  rdfs:comment "A provision's text in force, struck text and comments left out."@en .
