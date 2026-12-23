@@ -19,6 +19,8 @@ sources:
         description: One row per meeting; typed keys, the rest in payload (JSON).
       - name: car_data
         description: Car telemetry samples (a few per second) per session and driver, typed columns; speed is wheel speed, km/h.
+      - name: location
+        description: Car positions (a few per second) per session and driver, x/y/z in the feed's frame (decimetres); date is an ISO string.
       - name: weather
         description: Weather samples (about one a minute) per session; typed keys, the rest in payload (JSON).
       - name: intervals

@@ -86,3 +86,45 @@ models:
           - accepted_values:
               arguments:
                 values: [slow, medium, fast]
+
+  - name: session_quality
+    description: >
+      How far to trust each session's crossings and segment times, one row per session with
+      positions and a segmented layout (the crossings' scope), including sessions with no crossings. Two causes: a position feed that went quiet while the cars were moving
+      (held positions, OpenF1's own gaps), and laps whose segments don't add up to lap_duration.
+      Join here to label or leave out sessions in reports; within a session, segment_times.is_clean_lap
+      marks the laps to trust.
+    columns:
+      - name: session_key
+        data_tests: [unique, not_null]
+      - name: laps
+        description: Laps OpenF1 lists with a lap_duration, whether or not they have crossings, so a hole in the position feed lowers checked_share.
+      - name: checked_laps
+        description: Laps with every segment timed, so lap_err_s could be worked out.
+      - name: clean_laps
+        description: Checked laps within clean_lap_max_err_s (segment_times.is_clean_lap).
+      - name: checked_share
+        description: checked_laps / laps. Practice runs are short, with out and in laps, so their share is lower.
+      - name: clean_share
+        description: clean_laps / checked_laps.
+      - name: median_abs_lap_err_s
+        description: Median of abs(segment_times.lap_err_s) over the checked laps.
+      - name: p90_abs_lap_err_s
+        description: 90th percentile of abs(segment_times.lap_err_s) over the checked laps.
+      - name: moving_s
+        description: Car-seconds of position steps between 10 and 100 m/s (the cars moving), all drivers.
+      - name: gap_share
+        description: >
+          Share of moving_s in steps longer than the quality_gap_s var: time the feed held a
+          moving car's position. Null when the session has no positions while moving.
+      - name: grade
+        description: >
+          unusable: gap_share at or over quality_unusable_gap_share, no positions while moving,
+          or no checkable lap. degraded: gap_share at or over quality_degraded_gap_share,
+          checked_share under quality_min_checked_share, or median_abs_lap_err_s over
+          clean_lap_max_err_s. good otherwise.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [good, degraded, unusable]
