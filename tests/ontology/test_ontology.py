@@ -6,7 +6,7 @@ from f1data.ontology import CORE, F1, MAP, MAPPINGS, closure, inconsistencies, l
 PROPERTY_TYPES = (OWL.ObjectProperty, OWL.DatatypeProperty)
 # The OWL 2 datatype map's types this ontology may use as data ranges (xsd:date and gYear aren't in it).
 OWL2_DATATYPES = {URIRef("http://www.w3.org/2001/XMLSchema#" + t)
-                  for t in ("string", "integer", "decimal", "boolean", "dateTime")} | {RDFS.Literal}
+                  for t in ("string", "integer", "decimal", "double", "boolean", "dateTime")} | {RDFS.Literal}
 
 INSTANCES = """
 @prefix f1: <https://example.org/f1/core#> .
@@ -175,10 +175,9 @@ def test_data_value_clashes_are_flagged(values, expected):
 @pytest.mark.parametrize("extra", [
     # One value in two lexical forms is one value.
     'ex:lap5 f1:lapNumber 5, "05"^^<http://www.w3.org/2001/XMLSchema#integer> .',
-    'ex:lap5 f1:lapDuration 91, 91.0 .',
-    # A derived type fits its ancestor's range: xsd:int is an xsd:integer is an xsd:decimal.
-    'ex:lap5 f1:lapDuration "91"^^<http://www.w3.org/2001/XMLSchema#int> .',
-    "ex:lap5 f1:lapDuration 91 .",
+    "ex:lap5 f1:lapDuration 91.2e0, 9.12e1 .",
+    # A derived type fits its ancestor's range: xsd:int is an xsd:integer.
+    'ex:lap5 f1:lapNumber "5"^^<http://www.w3.org/2001/XMLSchema#int> .',
     # name has no domain and an xsd:string range: a plain string fits.
     'ex:car1 f1:name "Red Bull" .',
 ])
@@ -186,3 +185,72 @@ def test_well_typed_data_values_pass(extra):
     g = load(CORE)
     g.parse(data=INSTANCES + extra, format="turtle")
     assert inconsistencies(g) == []
+
+
+def test_integer_on_a_double_range_is_flagged():
+    # OWL keeps xsd:double apart from xsd:integer and xsd:decimal.
+    g = load(CORE)
+    g.parse(data=INSTANCES + "ex:lap5 f1:lapDuration 91 .", format="turtle")
+    assert any("not of its range" in m for m in inconsistencies(g))
+
+
+def test_float_values_pass_on_every_double_property(core):
+    double = URIRef("http://www.w3.org/2001/XMLSchema#double")
+    props = sorted(core.subjects(RDFS.range, double))
+    assert {F1.lapDuration, F1.lapLength, F1.points, F1.startDistance, F1.endDistance,
+            F1.atDistance, F1.stopDuration} <= set(props)
+    for i, prop in enumerate(props):
+        g = load(CORE)
+        subject = URIRef(f"https://example.org/f1/test#x{i}")
+        for domain in core.objects(prop, RDFS.domain):
+            g.add((subject, RDF.type, domain))
+        g.add((subject, prop, Literal(91.25)))  # rdflib types a Python float xsd:double
+        assert inconsistencies(g) == [], prop
+
+
+CARS = """
+@prefix f1: <https://example.org/f1/core#> .
+@prefix ex: <https://example.org/f1/test#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+ex:s2024 a f1:Season . ex:s2025 a f1:Season .
+ex:mercedes a f1:Team . ex:ferrari a f1:Team .
+ex:car44_2024 a f1:Car ; f1:carNumber 44 ; f1:carSeason ex:s2024 ; f1:carOf ex:mercedes .
+ex:car44_2025 a f1:Car ; f1:carNumber 44 ; f1:carSeason ex:s2025 ; f1:carOf ex:ferrari .
+"""
+
+
+def test_season_scoped_cars_with_one_number_stay_distinct():
+    g = load(CORE)
+    g.parse(data=CARS, format="turtle")
+    assert inconsistencies(g) == []
+    expanded = closure(g)
+    ex = "https://example.org/f1/test#"
+    for a, b in (("car44_2024", "car44_2025"), ("mercedes", "ferrari")):
+        assert (URIRef(ex + a), OWL.sameAs, URIRef(ex + b)) not in expanded
+
+
+def test_car_key_merges_one_car_named_twice():
+    g = load(CORE)
+    g.parse(data=CARS + "ex:other44 a f1:Car ; f1:carNumber 44 ; f1:carSeason ex:s2024 ; f1:carOf ex:mercedes .",
+            format="turtle")
+    ex = "https://example.org/f1/test#"
+    assert (URIRef(ex + "other44"), OWL.sameAs, URIRef(ex + "car44_2024")) in closure(g)
+
+
+def test_one_car_on_two_known_teams_is_flagged():
+    g = load(CORE)
+    g.parse(data=CARS + "ex:car44_2024 f1:carOf ex:ferrari . ex:mercedes owl:differentFrom ex:ferrari .",
+            format="turtle")
+    assert inconsistencies(g)
+
+
+def test_scoped_identities_are_scoped_in_mappings(core):
+    # A column identifying a keyed class covers the key with holds and scopedBy; segments need their layout.
+    mappings = load(MAPPINGS)
+    keys = {cls: set(core.items(key)) for cls, key in core.subject_objects(OWL.hasKey)}
+    keys[F1.TrackSegment] = {F1.segmentOf}
+    for column, cls in mappings.subject_objects(MAP.identifies):
+        if cls not in keys:
+            continue
+        covered = set(mappings.objects(column, MAP.holds)) | set(mappings.objects(column, MAP.scopedBy))
+        assert keys[cls] <= covered, f"{column} identifies {cls} without {keys[cls] - covered}"

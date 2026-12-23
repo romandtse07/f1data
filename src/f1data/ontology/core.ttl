@@ -2,6 +2,9 @@
 # (those go in mappings.ttl). Kept to the OWL 2 DL profile so OpenMetadata can load it;
 # reasoning runs outside, in f1data.ontology (OWL RL with owlrl).
 # The namespace IRI is a placeholder until one is chosen.
+# Measurements read from float columns (FLOAT64, float32) have range xsd:double, which
+# OWL keeps apart from xsd:decimal and xsd:integer: none of the measurements is an exact
+# decimal yet. Identities that need scoping are owl:hasKey axioms on their class.
 
 @prefix f1:   <https://example.org/f1/core#> .
 @prefix owl:  <http://www.w3.org/2002/07/owl#> .
@@ -155,6 +158,7 @@ f1:Circuit a owl:Class ;
   skos:altLabel "venue"@en , "track"@en .
 
 f1:Layout a owl:Class ;
+  owl:hasKey ( f1:layoutOf f1:layoutYear ) ;
   rdfs:subClassOf f1:TrackElement ,
     [ a owl:Restriction ; owl:onProperty f1:layoutOf ; owl:someValuesFrom f1:Circuit ] ;
   rdfs:label "layout"@en ;
@@ -165,7 +169,7 @@ f1:TrackSegment a owl:Class ;
   rdfs:subClassOf f1:TrackElement ,
     [ a owl:Restriction ; owl:onProperty f1:segmentOf ; owl:someValuesFrom f1:Layout ] ;
   rdfs:label "track segment"@en ;
-  rdfs:comment "A stretch of a layout between two distances along its lap; the segments of a layout cover the lap once."@en ;
+  rdfs:comment "A stretch of one layout between two distances along its lap; the segments of a layout cover the lap once."@en ;
   skos:altLabel "segment"@en .
 
 f1:Corner a owl:Class ;
@@ -205,8 +209,9 @@ f1:Team a owl:Class ;
   skos:altLabel "constructor"@en , "entrant"@en .
 
 f1:Car a owl:Class ;
+  owl:hasKey ( f1:carSeason f1:carOf f1:carNumber ) ;
   rdfs:label "car"@en ;
-  rdfs:comment "A team's car as raced and penalised under its race number."@en ;
+  rdfs:comment "One team's car under one race number for one season; a number that moves team, even mid-season, is another car."@en ;
   skos:altLabel "car number"@en .
 
 f1:Entry a owl:Class ;
@@ -222,12 +227,14 @@ f1:Entry a owl:Class ;
 #################################################################
 
 f1:Lap a owl:Class ;
+  owl:hasKey ( f1:ofEntry f1:lapNumber ) ;
   rdfs:subClassOf f1:Occurrence ,
     [ a owl:Restriction ; owl:onProperty f1:ofEntry ; owl:someValuesFrom f1:Entry ] ;
   rdfs:label "lap"@en ;
   rdfs:comment "One trip of a car round the layout, timed from line to line."@en .
 
 f1:Stint a owl:Class ;
+  owl:hasKey ( f1:ofEntry f1:stintNumber ) ;
   rdfs:subClassOf f1:Occurrence ,
     [ a owl:Restriction ; owl:onProperty f1:onCompound ; owl:someValuesFrom f1:TyreCompound ] ;
   rdfs:label "stint"@en ;
@@ -446,7 +453,7 @@ f1:RegulationIssue a owl:Class ;
 f1:Provision a owl:Class ;
   rdfs:subClassOf f1:InformationObject ;
   rdfs:label "provision"@en ;
-  rdfs:comment "A numbered article, sub-article or appendix of a regulation issue."@en ;
+  rdfs:comment "A numbered article, sub-article or appendix of one regulation issue; the same number in another issue is another provision."@en ;
   skos:altLabel "article"@en , "sub-article"@en .
 
 [] a owl:AllDisjointClasses ;
@@ -565,6 +572,12 @@ f1:entryCar a owl:ObjectProperty , owl:FunctionalProperty ;
   rdfs:range f1:Car ;
   rdfs:label "entry car"@en ;
   rdfs:comment "The car an entry drives."@en .
+
+f1:carSeason a owl:ObjectProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:Car ;
+  rdfs:range f1:Season ;
+  rdfs:label "car season"@en ;
+  rdfs:comment "The season a car is raced in."@en .
 
 f1:carOf a owl:ObjectProperty , owl:FunctionalProperty ;
   rdfs:domain f1:Car ;
@@ -803,20 +816,20 @@ f1:layoutYear a owl:DatatypeProperty , owl:FunctionalProperty ;
 
 f1:lapLength a owl:DatatypeProperty , owl:FunctionalProperty ;
   rdfs:domain f1:Layout ;
-  rdfs:range xsd:decimal ;
+  rdfs:range xsd:double ;
   rdfs:label "lap length"@en ;
   rdfs:comment "Metres round the layout along its centerline."@en .
 
 f1:startDistance a owl:DatatypeProperty , owl:FunctionalProperty ;
   rdfs:domain f1:TrackSegment ;
-  rdfs:range xsd:decimal ;
+  rdfs:range xsd:double ;
   rdfs:label "start distance"@en ;
   rdfs:comment "Metres along the lap where a segment starts."@en ;
   skos:altLabel "start_m"@en .
 
 f1:endDistance a owl:DatatypeProperty , owl:FunctionalProperty ;
   rdfs:domain f1:TrackSegment ;
-  rdfs:range xsd:decimal ;
+  rdfs:range xsd:double ;
   rdfs:label "end distance"@en ;
   rdfs:comment "Metres along the lap where a segment ends."@en ;
   skos:altLabel "end_m"@en .
@@ -866,7 +879,7 @@ f1:lapNumber a owl:DatatypeProperty , owl:FunctionalProperty ;
 
 f1:lapDuration a owl:DatatypeProperty , owl:FunctionalProperty ;
   rdfs:domain f1:Lap ;
-  rdfs:range xsd:decimal ;
+  rdfs:range xsd:double ;
   rdfs:label "lap duration"@en ;
   rdfs:comment "Seconds from line to line."@en ;
   skos:altLabel "lap time"@en .
@@ -885,7 +898,7 @@ f1:tyreAgeAtStart a owl:DatatypeProperty , owl:FunctionalProperty ;
 
 f1:stopDuration a owl:DatatypeProperty , owl:FunctionalProperty ;
   rdfs:domain f1:PitStop ;
-  rdfs:range xsd:decimal ;
+  rdfs:range xsd:double ;
   rdfs:label "stop duration"@en ;
   rdfs:comment "Seconds stationary in the pit box."@en .
 
@@ -897,7 +910,7 @@ f1:crossedAt a owl:DatatypeProperty ;
 
 f1:atDistance a owl:DatatypeProperty , owl:FunctionalProperty ;
   rdfs:domain f1:SegmentCrossing ;
-  rdfs:range xsd:decimal ;
+  rdfs:range xsd:double ;
   rdfs:label "at distance"@en ;
   rdfs:comment "Metres along the lap where a crossing happens: the crossed segment's start."@en ;
   skos:altLabel "at_m"@en .
@@ -917,7 +930,7 @@ f1:gridPosition a owl:DatatypeProperty , owl:FunctionalProperty ;
 
 f1:points a owl:DatatypeProperty , owl:FunctionalProperty ;
   rdfs:domain f1:Result ;
-  rdfs:range xsd:decimal ;
+  rdfs:range xsd:double ;
   rdfs:label "points"@en ;
   rdfs:comment "Championship points a result scored."@en .
 
@@ -930,9 +943,9 @@ f1:resultStatus a owl:DatatypeProperty , owl:FunctionalProperty ;
 
 f1:penaltySeconds a owl:DatatypeProperty , owl:FunctionalProperty ;
   rdfs:domain f1:Penalty ;
-  rdfs:range xsd:decimal ;
+  rdfs:range xsd:integer ;
   rdfs:label "penalty seconds"@en ;
-  rdfs:comment "A time or stop-go penalty's seconds."@en .
+  rdfs:comment "A time or stop-go penalty's seconds, whole as the stewards give them."@en .
 
 f1:offence a owl:DatatypeProperty ;
   rdfs:range xsd:string ;

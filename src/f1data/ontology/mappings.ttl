@@ -10,6 +10,9 @@
 # datatype property of the class the column identifies, or of the table's map:rowIs when
 # it identifies none. The property's domain must be that class, a superclass, or a
 # subclass (a nullable column, such as corner_number on straights).
+# A column that identifies a class with an owl:hasKey (Car, Layout) or one only unique
+# within its parent (TrackSegment) names the other parts of the identity with map:scopedBy:
+# driver_number picks out a car only with the season and team (numbers move teams).
 #
 # map:builtFrom records what a table's rows mean in terms of their sources; run-level
 # lineage (which job read which file) belongs to OpenLineage, not here.
@@ -37,6 +40,9 @@ map:identifies a owl:AnnotationProperty ;
 map:holds a owl:AnnotationProperty ;
   rdfs:label "holds"@en ;
   rdfs:comment "The core property a column's values are values of."@en .
+map:scopedBy a owl:AnnotationProperty ;
+  rdfs:label "scoped by"@en ;
+  rdfs:comment "A core property whose value, with the column's, picks out one member of the class it identifies."@en .
 map:builtFrom a owl:AnnotationProperty ;
   rdfs:label "built from"@en ;
   rdfs:comment "A table or lake path whose data a table's rows are derived from."@en .
@@ -52,7 +58,8 @@ map:note a owl:AnnotationProperty ;
 asset:bronze_openf1.laps map:rowIs f1:Lap ; map:status "draft" .
 asset:bronze_openf1.laps.session_key map:columnOf asset:bronze_openf1.laps ; map:identifies f1:Session .
 asset:bronze_openf1.laps.driver_number map:columnOf asset:bronze_openf1.laps ; map:identifies f1:Car ;
-  map:holds f1:carNumber .
+  map:holds f1:carNumber ; map:scopedBy f1:carSeason , f1:carOf ;
+  map:note "Season from session_key's meeting, team from bronze_openf1.drivers for the session." .
 asset:bronze_openf1.laps.lap_number map:columnOf asset:bronze_openf1.laps ; map:holds f1:lapNumber .
 
 # OpenF1 stints, parsed
@@ -72,13 +79,14 @@ asset:bronze_multiviewer.track_segments map:rowIs f1:TrackSegment ; map:status "
     <https://example.org/f1/asset/lake/multiviewer/track_outline> ;
   map:note "Corner numbers and names from MultiViewer; distances along track_outline's centerline (OpenF1 positions) where a meeting has one." .
 asset:bronze_multiviewer.track_segments.segment map:columnOf asset:bronze_multiviewer.track_segments ;
-  map:identifies f1:TrackSegment .
+  map:identifies f1:TrackSegment ; map:scopedBy f1:segmentOf ;
+  map:note "Unique within the layout (circuit_key, layout_year) and method." .
 asset:bronze_multiviewer.track_segments.start_m map:columnOf asset:bronze_multiviewer.track_segments ;
   map:holds f1:startDistance .
 asset:bronze_multiviewer.track_segments.corner_number map:columnOf asset:bronze_multiviewer.track_segments ;
   map:holds f1:cornerNumber .
 asset:bronze_multiviewer.track_segments.layout_year map:columnOf asset:bronze_multiviewer.track_segments ;
-  map:identifies f1:Layout ; map:holds f1:layoutYear ;
+  map:identifies f1:Layout ; map:holds f1:layoutYear ; map:scopedBy f1:layoutOf ;
   map:note "Identifies the layout together with circuit_key." .
 
 # Track crossings: OpenF1 data, though it sits in bronze_multiviewer
@@ -93,9 +101,9 @@ asset:bronze_multiviewer.track_crossings map:rowIs f1:SegmentCrossing ; map:stat
 asset:bronze_multiviewer.track_crossings.session_key map:columnOf asset:bronze_multiviewer.track_crossings ;
   map:identifies f1:Session .
 asset:bronze_multiviewer.track_crossings.driver_number map:columnOf asset:bronze_multiviewer.track_crossings ;
-  map:identifies f1:Car ; map:holds f1:carNumber .
+  map:identifies f1:Car ; map:holds f1:carNumber ; map:scopedBy f1:carSeason , f1:carOf .
 asset:bronze_multiviewer.track_crossings.segment map:columnOf asset:bronze_multiviewer.track_crossings ;
-  map:identifies f1:TrackSegment .
+  map:identifies f1:TrackSegment ; map:scopedBy f1:segmentOf .
 asset:bronze_multiviewer.track_crossings.at_m map:columnOf asset:bronze_multiviewer.track_crossings ;
   map:holds f1:atDistance .
 asset:bronze_multiviewer.track_crossings.linear map:columnOf asset:bronze_multiviewer.track_crossings ;
@@ -113,7 +121,7 @@ asset:silver_race_control.penalties map:rowIs f1:Penalty ; map:status "draft" ;
 asset:silver_race_control.penalties.penalty_seconds map:columnOf asset:silver_race_control.penalties ;
   map:holds f1:penaltySeconds .
 asset:silver_race_control.penalties.driver_number map:columnOf asset:silver_race_control.penalties ;
-  map:identifies f1:Car ; map:holds f1:carNumber .
+  map:identifies f1:Car ; map:holds f1:carNumber ; map:scopedBy f1:carSeason , f1:carOf .
 
 # FIA documents
 
@@ -122,8 +130,8 @@ asset:bronze_fia.document_index map:rowIs f1:FIADocument ; map:status "draft" ;
 asset:bronze_fia.document_index.doc_number map:columnOf asset:bronze_fia.document_index ;
   map:holds f1:documentNumber .
 asset:bronze_fia.document_index.car map:columnOf asset:bronze_fia.document_index ;
-  map:identifies f1:Car ; map:holds f1:carNumber ;
-  map:note "The car the document is f1:addressedTo." .
+  map:identifies f1:Car ; map:holds f1:carNumber ; map:scopedBy f1:carSeason , f1:carOf ;
+  map:note "The car the document is f1:addressedTo; team from fia_document_cars (OpenF1 drivers at the meeting)." .
 asset:bronze_fia.document_index.published map:columnOf asset:bronze_fia.document_index ;
   map:holds f1:issuedAt .
 
