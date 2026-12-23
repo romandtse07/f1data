@@ -1,8 +1,9 @@
 -- How far to trust each session's crossings and segment times: how often its position feed
 -- went quiet while the cars were moving, and how well its laps' segments add up to lap_duration.
--- One row per session with positions and a segmented layout (crossings' scope), timed or not. Reports join here to label or leave out sessions.
+-- One row per session with positions and a segmented layout (crossings' scope), timed or not;
+-- pending until multiviewer_track_crossings has been through it. Reports join here to label or leave out sessions.
 with positions as (
-  select session_key, driver_number, timestamp(date) as sampled_at, x, y
+  select session_key, driver_number, date as sampled_at, x, y
   from {{ source('openf1', 'location') }}
   where not (x = 0 and y = 0)  -- no position
 ),
@@ -19,26 +20,55 @@ new_positions as (
   )
 ),
 
--- The step from the previous new position: a held stretch is one long step.
-changes as (
+-- The step from the previous new position (a held stretch is one long step), with the
+-- chord speeds of the steps either side.
+steps as (
   select
     session_key,
+    driver_number,
+    sampled_at,
     timestamp_diff(sampled_at, lag(sampled_at) over w, millisecond) / 1000 as dt_s,
     sqrt(pow(x - lag(x) over w, 2) + pow(y - lag(y) over w, 2)) / 10 as step_m
   from new_positions
   window w as (partition by session_key, driver_number order by sampled_at)
 ),
 
--- Moving: steps between 10 and 100 m/s, as in the outline (racing and slow corners, no garage
--- or pit stops, no jumps). Under 10 s apart, so a car in the garage between runs doesn't count.
+changes as (
+  select
+    *,
+    safe_divide(step_m, dt_s) as mps,
+    lag(safe_divide(step_m, dt_s)) over w as prev_mps,
+    lead(safe_divide(step_m, dt_s)) over w as next_mps
+  from steps
+  window w as (partition by session_key, driver_number order by sampled_at)
+),
+
+-- Moving time. A short step counts when its chord speed is 10-100 m/s, as in the outline
+-- (racing and slow corners; no garage, no stops, no jumps). A long step (a gap) counts when the
+-- car was moving either side of it and its chord still shows travel (5 m/s or more: a chord
+-- through a hairpin is shorter than the track); a car parked in the garage or stopped under a
+-- red flag barely moves, so it doesn't count however long it waits.
 feed as (
   select
     session_key,
     sum(dt_s) as moving_s,
     sum(if(dt_s > {{ var('quality_gap_s') }}, dt_s, 0)) / sum(dt_s) as gap_share
   from changes
-  where dt_s > 0 and dt_s < 10 and step_m / dt_s between 10 and 100
+  where dt_s > 0 and (
+    (dt_s <= {{ var('quality_gap_s') }} and mps between 10 and 100)
+    or (
+      dt_s > {{ var('quality_gap_s') }} and mps between 5 and 100
+      and prev_mps between 10 and 100 and next_mps between 10 and 100
+    )
+  )
   group by session_key
+),
+
+-- Sessions multiviewer_track_crossings has been through (it writes an alignment for each).
+processed as (
+  select distinct session_key
+  from {{ source('multiviewer', 'track_alignment') }}
+  where method = '{{ var("centerline_method") }}'
 ),
 
 -- Every timed lap OpenF1 lists, so laps with no crossings (a hole in the feed) count against the session.
@@ -92,16 +122,19 @@ scored as (
     t.median_abs_lap_err_s,
     t.p90_abs_lap_err_s,
     f.moving_s,
-    f.gap_share
+    f.gap_share,
+    p.session_key is not null as is_processed
   from in_scope as i
   left join {{ ref('stg_openf1__sessions') }} as s using (session_key)
   left join timing as t using (session_key)
   left join feed as f using (session_key)
+  left join processed as p using (session_key)
 )
 
 select
-  *,
+  * except (is_processed),
   case
+    when not is_processed then 'pending'
     when gap_share is null or gap_share >= {{ var('quality_unusable_gap_share') }} or checked_laps = 0
       then 'unusable'
     when gap_share >= {{ var('quality_degraded_gap_share') }}

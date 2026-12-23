@@ -112,14 +112,16 @@ models:
       - name: p90_abs_lap_err_s
         description: 90th percentile of abs(segment_times.lap_err_s) over the checked laps.
       - name: moving_s
-        description: Car-seconds of position steps between 10 and 100 m/s (the cars moving), all drivers.
+        description: Car-seconds the cars were moving (see gap_share), all drivers.
       - name: gap_share
         description: >
           Share of moving_s in steps longer than the quality_gap_s var: time the feed held a
-          moving car's position. Null when the session has no positions while moving.
+          moving car's position. A long step counts as moving when the car moved either side of
+          it and its chord shows travel, so a parked car's wait doesn't. Null when the session
+          has no positions while moving.
       - name: grade
         description: >
-          unusable: gap_share at or over quality_unusable_gap_share, no positions while moving,
+          pending: multiviewer_track_crossings hasn't been through the session yet. unusable: gap_share at or over quality_unusable_gap_share, no positions while moving,
           or no checkable lap. degraded: gap_share at or over quality_degraded_gap_share,
           checked_share under quality_min_checked_share, or median_abs_lap_err_s over
           clean_lap_max_err_s. good otherwise.
@@ -127,4 +129,4 @@ models:
           - not_null
           - accepted_values:
               arguments:
-                values: [good, degraded, unusable]
+                values: [good, degraded, unusable, pending]
