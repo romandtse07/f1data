@@ -40,18 +40,20 @@ def create_external_table(table: str, *, replace: bool = False) -> bool:
     if keys is None:
         log.info("external table %s: no files in the lake yet, skipped", table)
         return False
+    # Read before the job: nothing after it may fail a table that's made.
+    project = Variable.get("gcp_project")
     sql = bigquery_external_table_ddl(
         table,
         keys,
-        project=Variable.get("gcp_project"),
+        project=project,
         bucket=Variable.get("raw_bucket"),
         replace=replace,
     )
     BigQueryHook(use_legacy_sql=False).insert_job(
         configuration={"query": {"query": sql, "useLegacySql": False}},
-        project_id=Variable.get("gcp_project"),
+        project_id=project,
         location=Variable.get("bronze_location"),
     )
-    report_output(external_table_dataset, Variable.get("gcp_project"), table)
+    report_output(external_table_dataset, project, table)
     log.info("external table %s (%s): %s", table, "/".join(keys), "rebuilt" if replace else "created if missing")
     return True

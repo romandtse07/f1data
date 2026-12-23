@@ -240,3 +240,65 @@ def test_attended_file_transport(tmp_path, monkeypatch):
     monkeypatch.setenv(UNATTENDED, "1")
     AttendedFileTransport(config).emit(event)
     assert len(path.read_text().splitlines()) == 1
+
+
+class VariablesDownAfter:
+    """Variables that answer until `down` is called (by a fake's write), then fail like an unreachable API server."""
+
+    def __init__(self):
+        self.is_down = False
+        self.listing_is_the_step = False
+
+    def listed(self):
+        if self.listing_is_the_step:
+            self.down()
+
+    def down(self, *args, **kwargs):
+        self.is_down = True
+
+    def get(self, key, default=None):
+        if self.is_down:
+            raise ConnectionError("API server unreachable")
+        return VARIABLES[key]
+
+
+@pytest.fixture
+def variables_down_after_write(include, collector, monkeypatch):
+    variables = VariablesDownAfter()
+    for module in (include.lake, include.bronze, include.external):
+        monkeypatch.setattr(module, "Variable", variables)
+    monkeypatch.setattr(include.bronze, "_client", lambda: SimpleNamespace(
+        load_table_from_file=lambda *a, **kw: SimpleNamespace(result=variables.down, output_rows=1),
+        query=lambda *a, **kw: SimpleNamespace(result=lambda: variables.down() or _Rows()),
+    ))
+    monkeypatch.setattr(include.external, "BigQueryHook", lambda **kw: SimpleNamespace(insert_job=variables.down))
+    blob = SimpleNamespace(upload_from_filename=variables.down, download_to_filename=lambda filename, **kw: (
+        pq.write_table(pa.table({"x": [1]}), filename), variables.down()))
+    conn = SimpleNamespace(bucket=lambda name: SimpleNamespace(blob=lambda name: blob),
+                           list_blobs=lambda bucket, **kw: variables.listed() or [
+                               SimpleNamespace(name="openf1/laps/year=2024/part-0.parquet", metadata=None)])
+    monkeypatch.setattr(FakeGCSHook, "get_conn", lambda self: conn)
+    return collector
+
+
+def test_variable_lookups_after_the_step_cant_fail_it(include, variables_down_after_write):
+    """Every helper reads its Variables before the job, so a lookup failing once it's done can't fail the task."""
+    collector = variables_down_after_write
+    variables = include.bronze.Variable
+    calls = [  # (call, whether a listing is its step: create_external_table's listing only precedes its job)
+        (lambda: include.bronze.replace_bronze_table("multiviewer", "track_segments", pa.table({"x": [1]})), False),
+        (lambda: include.bronze.bronze_rows("multiviewer", "track_layout", ["x"]), False),
+        (lambda: include.bronze.bronze_table("multiviewer", "track_layout", ["x"], meeting_key=1), False),
+        (lambda: include.external.create_external_table("openf1/laps"), False),
+        (lambda: include.lake.write_and_upload(pa.table({"x": [1]}), "openf1/laps/year=2024/part-0.parquet"), False),
+        (lambda: include.lake.read_lake_file("openf1/laps/year=2024/part-0.parquet"), False),
+        (lambda: include.lake.lake_files("openf1/laps"), True),
+        (lambda: include.lake.bucket_names("fia/regulations/"), True),
+    ]
+    for call, listing_is_the_step in calls:
+        variables.is_down, variables.listing_is_the_step = False, listing_is_the_step
+        call()
+        assert variables.is_down
+    assert {i.asset.uri for i in collector.collected_assets.outputs} == {
+        "bigquery://proj/bronze_multiviewer/track_segments", "bigquery://proj/bronze_openf1/laps", "gs://bkt/openf1/laps",
+    }

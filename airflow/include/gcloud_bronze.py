@@ -2,7 +2,8 @@
 
 Bronze is mostly external tables over the lake. A native table here is one Airflow derives
 from those (e.g. bronze_multiviewer.track_segments) and replaces whole on each run.
-Each read or write reports its table as the task's lineage (include.lineage).
+Each read or write reports its table as the task's lineage (include.lineage). The project is
+read before the job, so nothing after it (a Variable lookup can fail) can fail a step that's done.
 Only runs the jobs; what the values mean (e.g. f1data.openf1.extract.dim_records for payloads) is f1data's.
 """
 
@@ -28,28 +29,30 @@ def _client() -> bigquery.Client:
     )
 
 
-def _table_id(source: str, table: str) -> str:
-    return f"{Variable.get('gcp_project')}.{bronze_dataset(source)}.{table}"
+def _table_id(project: str, source: str, table: str) -> str:
+    return f"{project}.{bronze_dataset(source)}.{table}"
 
 
 def bronze_rows(source: str, table: str, columns: list[str]) -> list[dict]:
     """Every row of a bronze table, bronze_<source>.<table>, as dicts of these columns."""
-    sql = f"SELECT {', '.join(f'`{c}`' for c in columns)} FROM `{_table_id(source, table)}`"
+    project = Variable.get("gcp_project")
+    sql = f"SELECT {', '.join(f'`{c}`' for c in columns)} FROM `{_table_id(project, source, table)}`"
     rows = [dict(row.items()) for row in _client().query(sql).result()]
-    report_input(bronze_table_dataset, Variable.get("gcp_project"), source, table)
+    report_input(bronze_table_dataset, project, source, table)
     return rows
 
 
 def bronze_table(source: str, table: str, columns: list[str], **equals: int | str) -> pa.Table:
     """Rows of a bronze table where each `equals` column has its value, as an Arrow table of these columns."""
+    project = Variable.get("gcp_project")
     where = " AND ".join(f"`{c}` = @{c}" for c in equals) or "TRUE"
-    sql = f"SELECT {', '.join(f'`{c}`' for c in columns)} FROM `{_table_id(source, table)}` WHERE {where}"
+    sql = f"SELECT {', '.join(f'`{c}`' for c in columns)} FROM `{_table_id(project, source, table)}` WHERE {where}"
     params = [
         bigquery.ScalarQueryParameter(c, "INT64" if isinstance(v, int) else "STRING", v) for c, v in equals.items()
     ]
     job = _client().query(sql, job_config=bigquery.QueryJobConfig(query_parameters=params))
     rows = job.result().to_arrow(create_bqstorage_client=False)
-    report_input(bronze_table_dataset, Variable.get("gcp_project"), source, table)
+    report_input(bronze_table_dataset, project, source, table)
     return rows
 
 
@@ -63,6 +66,8 @@ def replace_bronze_table(source: str, table: str, rows: pa.Table) -> int:
 
     One load job with WRITE_TRUNCATE: readers see the old table or the new one, never a mix.
     """
+    project = Variable.get("gcp_project")
+    table_id = _table_id(project, source, table)
     buffer = io.BytesIO()
     pq.write_table(rows, buffer)
     buffer.seek(0)
@@ -71,9 +76,9 @@ def replace_bronze_table(source: str, table: str, rows: pa.Table) -> int:
         write_disposition=bigquery.WriteDisposition.WRITE_TRUNCATE,
     )
     job = _client().load_table_from_file(
-        buffer, _table_id(source, table), job_config=config, location=Variable.get("bronze_location")
+        buffer, table_id, job_config=config, location=Variable.get("bronze_location")
     )
     job.result()
-    report_output(bronze_table_dataset, Variable.get("gcp_project"), source, table)
-    log.info("replaced %s with %s rows", _table_id(source, table), f"{job.output_rows:,}")
+    report_output(bronze_table_dataset, project, source, table)
+    log.info("replaced %s with %s rows", table_id, f"{job.output_rows:,}")
     return job.output_rows
