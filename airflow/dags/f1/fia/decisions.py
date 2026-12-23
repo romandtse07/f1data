@@ -12,8 +12,9 @@ bronze_fia.decisions reads them in place; f1_bigquery_external_tables makes it.
 Reads the bucket and calls Vertex AI: **no request to fia.com**. Each PDF is one billed Gemini call,
 so a run only reads PDFs that have no file yet.
 
-- The decisions are the documents f1data.fia.document_index classifies as kind `decision`,
-  worked out from the bucket listing the same way fia_document_index does.
+- The decisions are the documents f1data.fia.document_index classifies as one of
+  f1data.fia.decisions.KINDS (infringements carry the penalties), worked out from the bucket
+  listing the same way fia_document_index does.
 - At most `max_files` a run, newest season first; `years` narrows it.
 - `outdated` also reads again the PDFs whose file came from an older f1data.fia.decisions.VERSION
   (after a prompt or schema change).
@@ -42,6 +43,7 @@ from include.lake_assets import FIA_DOCUMENTS, FIA_LAKE_DECISIONS, publish_lake_
 
 from f1data import fia
 from f1data.fia.decisions import (
+    KINDS,
     SCHEMA,
     VERSION,
     extract,
@@ -101,7 +103,7 @@ def _decisions(years) -> list[tuple[int, str]]:
     for name, meta in bucket_metadata(lake_prefix()).items():
         try:
             rows = [(season, row["document"]) for season, found in index_rows([(name, meta)], seasons).items()
-                    for row in found if row["kind"] == "decision"]
+                    for row in found if row["kind"] in KINDS]
             for season, document in rows:
                 outputs.setdefault(lake_name_of(document), []).append((season, document))
         except ValueError as e:

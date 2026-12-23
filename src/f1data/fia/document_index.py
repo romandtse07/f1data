@@ -32,7 +32,7 @@ ENDPOINT = DOCUMENT_INDEX_ENDPOINT
 # What issued a document, broadly. dbt/seeds/documents/fia_document_codes.csv repeats these three
 # vocabularies for BigQuery; a test keeps it in step.
 CATEGORIES: dict[str, str] = {
-    "stewards": "The stewards: summonses, infringement reports, decisions, hearings.",
+    "stewards": "The stewards: summonses, decisions (infringements and others), hearings.",
     "lap_deletions": "Lap times deleted in a session.",
     "results": "Classifications, starting grids, championship points.",
     "technical": "The technical delegate: scrutineering, parc ferme, components, checks, tyres.",
@@ -43,8 +43,8 @@ CATEGORIES: dict[str, str] = {
 # Each kind, the category it belongs to, and what it is.
 KINDS: dict[str, tuple[str, str]] = {
     "summons": ("stewards", "Called before the stewards over an incident or a breach."),
-    "infringement": ("stewards", "A report of a breach to the stewards (\"Offence\" in older titles)."),
-    "decision": ("stewards", "The stewards' decision: a penalty, no further action, or on a right of review."),
+    "infringement": ("stewards", "The stewards' decision that a breach happened, with its penalty (\"Offence\" in older titles)."),
+    "decision": ("stewards", "Any other stewards' decision: mostly no further action, protests, rights of review."),
     "hearing": ("stewards", "A hearing postponed or adjourned, or who attends one."),
     "stewards_note": ("stewards", "Any other communication from the stewards."),
     "deleted_laps": ("lap_deletions", "Lap times deleted in a session (track limits, yellow flags)."),

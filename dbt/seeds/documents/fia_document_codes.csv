@@ -1,5 +1,5 @@
 field,code,description
-category,stewards,"The stewards: summonses, infringement reports, decisions, hearings."
+category,stewards,"The stewards: summonses, decisions (infringements and others), hearings."
 category,lap_deletions,Lap times deleted in a session.
 category,results,"Classifications, starting grids, championship points."
 category,technical,"The technical delegate: scrutineering, parc ferme, components, checks, tyres."
@@ -7,8 +7,8 @@ category,race_director,"The race director: event notes, procedures, timetable, d
 category,admin,"Entry list, visas, driver changes, power unit and car presentation information."
 category,other,None of the above.
 kind,summons,Called before the stewards over an incident or a breach.
-kind,infringement,"A report of a breach to the stewards (""Offence"" in older titles)."
-kind,decision,"The stewards' decision: a penalty, no further action, or on a right of review."
+kind,infringement,"The stewards' decision that a breach happened, with its penalty (""Offence"" in older titles)."
+kind,decision,"Any other stewards' decision: mostly no further action, protests, rights of review."
 kind,hearing,"A hearing postponed or adjourned, or who attends one."
 kind,stewards_note,Any other communication from the stewards.
 kind,deleted_laps,"Lap times deleted in a session (track limits, yellow flags)."

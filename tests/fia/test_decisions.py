@@ -159,3 +159,10 @@ def test_vocabularies_match_the_schema():
         list(PENALTY_TYPES), list(UNITS), list(PENALISED))
     citation = props["citations"]["items"]["properties"]
     assert (citation["regulation"]["enum"], citation["role"]["enum"]) == (list(REGULATIONS), list(CITATION_ROLES))
+
+
+def test_kinds_are_stewards_documents():
+    from f1data.fia.decisions import KINDS
+    from f1data.fia.document_index import KINDS as INDEX_KINDS
+    assert set(KINDS) <= set(INDEX_KINDS)
+    assert {INDEX_KINDS[k][0] for k in KINDS} == {"stewards"}
