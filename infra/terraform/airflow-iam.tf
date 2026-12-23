@@ -16,3 +16,10 @@ resource "google_service_account_iam_member" "airflow_impersonation" {
   role               = "roles/iam.serviceAccountTokenCreator"
   member             = "user:${var.project_email}"
 }
+
+# Gemini on Vertex AI, for reading the FIA stewards' decisions (fia_decisions).
+resource "google_project_iam_member" "airflow_vertex_user" {
+  project = var.project_id
+  role    = "roles/aiplatform.user"
+  member  = "serviceAccount:${google_service_account.airflow_service_acct.email}"
+}

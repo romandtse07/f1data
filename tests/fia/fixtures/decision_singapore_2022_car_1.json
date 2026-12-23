@@ -1,0 +1,41 @@
+{
+ "candidates": [
+  {
+   "content": {
+    "role": "model",
+    "parts": [
+     {
+      "text": "{\"parties\":[{\"role\":\"subject\",\"car_number\":1,\"competitor\":\"Oracle Red Bull Racing\",\"person\":null},{\"role\":\"other_party\",\"car_number\":20,\"competitor\":null,\"person\":null}],\"outcome\":\"no_further_action\",\"penalties\":[],\"citations\":[{\"regulation\":\"isc_appendix_l\",\"provision\":\"2\",\"as_stated\":\"Article 2 d) Chapter IV Appendix L of the FIA International Sporting Code\",\"chapter\":\"IV\",\"paragraph\":\"d\"}],\"offence\":\"Alleged breach of Article 2 d) Chapter IV Appendix L of the FIA International Sporting Code.\",\"reason_summary\":\"The Stewards reviewed video evidence and determined there was minor contact between VER and MAG on Lap 1. Viewed as a Lap 1 racing incident with no driver predominantly to blame, no further action is taken.\",\"document_number\":52,\"incident_time\":\"21:09\",\"lap\":1,\"session\":\"Race\"}",
+      "thoughtSignature": "AY89a190TkPeIZY4ooIpDH1Ka8cUzy3bg5TtNOi2F0tiPedZHQgrQG+zkT/dOVoKI7Ih/4urjFvC8RiLfYsRDZHD11AkrzWXEtzCDG7S1S1OrSs/hb75ZcTkNnhC3HjES1sm+T1NL8BqJQ92AexM+5k7WIgfLzHGmZe/1PweSVuo0lFxM8bXwqz2nnj62CB/x09VMdeHUvKdTQ=="
+     }
+    ]
+   },
+   "finishReason": "STOP"
+  }
+ ],
+ "usageMetadata": {
+  "promptTokenCount": 1864,
+  "candidatesTokenCount": 200,
+  "totalTokenCount": 2064,
+  "trafficType": "ON_DEMAND",
+  "promptTokensDetails": [
+   {
+    "modality": "IMAGE",
+    "tokenCount": 532
+   },
+   {
+    "modality": "TEXT",
+    "tokenCount": 1332
+   }
+  ],
+  "candidatesTokensDetails": [
+   {
+    "modality": "TEXT",
+    "tokenCount": 200
+   }
+  ]
+ },
+ "modelVersion": "gemini-3.8-flash",
+ "createTime": "2026-12-23T18:51:14.030596Z",
+ "responseId": "Ihgsa4TvAc-B_9MPhOeRmQI"
+}
