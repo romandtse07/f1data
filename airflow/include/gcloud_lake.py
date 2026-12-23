@@ -1,6 +1,7 @@
 """
 Getting lake files into GCS. f1data.lake decides the layout and how files are written;
 this just writes them to a temp dir and uploads.
+Each call reports the lake table it reads or writes as the task's lineage (include.lineage).
 The hooks use the google_cloud_default connection: who they act as is the environment's to say
 (airflow/README.md), never the code's.
 """
@@ -13,8 +14,10 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 from airflow.providers.google.cloud.hooks.gcs import GCSHook
 from airflow.sdk import Variable
+from include.lineage import report_input, report_output
 
 from f1data.lake import FILE_NAME, write_parquet
+from f1data.lineage import lake_dataset
 
 log = logging.getLogger(__name__)
 
@@ -32,19 +35,26 @@ def upload(path: Path, root: str, *, mime_type: str | None = None, metadata: dic
     bucket = Variable.get("raw_bucket")
     name = path.relative_to(root).as_posix()
     GCSHook().upload(bucket, name, str(path), mime_type=mime_type, metadata=metadata)
+    report_output(lake_dataset, bucket, name)
     return f"gs://{bucket}/{name}"
 
 
 def bucket_names(prefix: str) -> list[str]:
     """Names (no gs:// prefix) of every object under `prefix` in the raw bucket, e.g. "fia/regulations/"."""
     storage = GCSHook().get_conn()
-    return [b.name for b in storage.list_blobs(Variable.get("raw_bucket"), prefix=prefix)]
+    bucket = Variable.get("raw_bucket")
+    names = [b.name for b in storage.list_blobs(bucket, prefix=prefix)]
+    report_input(lake_dataset, bucket, prefix)
+    return names
 
 
 def bucket_metadata(prefix: str) -> dict[str, dict[str, str]]:
     """Like bucket_names, with each object's custom metadata (empty if none)."""
     storage = GCSHook().get_conn()
-    return {b.name: b.metadata or {} for b in storage.list_blobs(Variable.get("raw_bucket"), prefix=prefix)}
+    bucket = Variable.get("raw_bucket")
+    found = {b.name: b.metadata or {} for b in storage.list_blobs(bucket, prefix=prefix)}
+    report_input(lake_dataset, bucket, prefix)
+    return found
 
 
 def lake_files(table: str) -> list[str]:
@@ -62,16 +72,19 @@ def lake_files_metadata(table: str, *, file_glob: str = FILE_NAME) -> dict[str, 
     (lake_name's file_name) passes "*.parquet".
     """
     storage = GCSHook().get_conn()
-    blobs = storage.list_blobs(
-        Variable.get("raw_bucket"), prefix=f"{table}/", match_glob=f"{table}/year=*/**/{file_glob}"
-    )
-    return {b.name: b.metadata or {} for b in blobs}
+    bucket = Variable.get("raw_bucket")
+    blobs = storage.list_blobs(bucket, prefix=f"{table}/", match_glob=f"{table}/year=*/**/{file_glob}")
+    found = {b.name: b.metadata or {} for b in blobs}
+    report_input(lake_dataset, bucket, table)
+    return found
 
 
 def download(name: str, path: Path) -> Path:
     """Save the raw bucket's object `name` (no gs:// prefix) at `path`."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    GCSHook().download(Variable.get("raw_bucket"), name, filename=str(path))
+    bucket = Variable.get("raw_bucket")
+    GCSHook().download(bucket, name, filename=str(path))
+    report_input(lake_dataset, bucket, name)
     return path
 
 
@@ -79,5 +92,7 @@ def read_lake_file(name: str, columns: list[str] | None = None) -> pa.Table:
     """A lake file (lake_name path, no gs:// prefix) from the raw bucket, as a table of these columns."""
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / FILE_NAME
-        GCSHook().download(Variable.get("raw_bucket"), name, filename=str(path))
+        bucket = Variable.get("raw_bucket")
+        GCSHook().download(bucket, name, filename=str(path))
+        report_input(lake_dataset, bucket, name)
         return pq.read_table(path, columns=columns)

@@ -2,6 +2,7 @@
 
 Bronze is mostly external tables over the lake. A native table here is one Airflow derives
 from those (e.g. bronze_multiviewer.track_segments) and replaces whole on each run.
+Each read or write reports its table as the task's lineage (include.lineage).
 Only runs the jobs; what the values mean (e.g. f1data.openf1.extract.dim_records for payloads) is f1data's.
 """
 
@@ -13,8 +14,10 @@ import pyarrow.parquet as pq
 from airflow.providers.google.cloud.hooks.bigquery import BigQueryHook
 from airflow.sdk import Variable
 from google.cloud import bigquery
+from include.lineage import report_input, report_output
 
 from f1data.external_tables import bronze_dataset
+from f1data.lineage import bronze_table_dataset
 
 log = logging.getLogger(__name__)
 
@@ -32,7 +35,9 @@ def _table_id(source: str, table: str) -> str:
 def bronze_rows(source: str, table: str, columns: list[str]) -> list[dict]:
     """Every row of a bronze table, bronze_<source>.<table>, as dicts of these columns."""
     sql = f"SELECT {', '.join(f'`{c}`' for c in columns)} FROM `{_table_id(source, table)}`"
-    return [dict(row.items()) for row in _client().query(sql).result()]
+    rows = [dict(row.items()) for row in _client().query(sql).result()]
+    report_input(bronze_table_dataset, Variable.get("gcp_project"), source, table)
+    return rows
 
 
 def bronze_table(source: str, table: str, columns: list[str], **equals: int | str) -> pa.Table:
@@ -43,7 +48,9 @@ def bronze_table(source: str, table: str, columns: list[str], **equals: int | st
         bigquery.ScalarQueryParameter(c, "INT64" if isinstance(v, int) else "STRING", v) for c, v in equals.items()
     ]
     job = _client().query(sql, job_config=bigquery.QueryJobConfig(query_parameters=params))
-    return job.result().to_arrow(create_bqstorage_client=False)
+    rows = job.result().to_arrow(create_bqstorage_client=False)
+    report_input(bronze_table_dataset, Variable.get("gcp_project"), source, table)
+    return rows
 
 
 def bronze_column(source: str, table: str, column: str) -> list:
@@ -67,5 +74,6 @@ def replace_bronze_table(source: str, table: str, rows: pa.Table) -> int:
         buffer, _table_id(source, table), job_config=config, location=Variable.get("bronze_location")
     )
     job.result()
+    report_output(bronze_table_dataset, Variable.get("gcp_project"), source, table)
     log.info("replaced %s with %s rows", _table_id(source, table), f"{job.output_rows:,}")
     return job.output_rows
