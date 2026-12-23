@@ -39,19 +39,27 @@ def include():
 
 
 class FakeGCSHook:
-    """Moves nothing and reports nothing; lists `blobs` for any prefix."""
+    """A storage client that moves nothing; lists `blobs` for any prefix.
+
+    upload and download fail the test: GCSHook's own report every object to the collector.
+    """
 
     blobs: tuple[str, ...] = ()
 
-    def upload(self, bucket, name, filename, **kwargs):
-        pass
+    def upload(self, *args, **kwargs):
+        raise AssertionError("GCSHook.upload reports per-object lineage")
 
-    def download(self, bucket, name, filename):
-        pq.write_table(pa.table({"x": [1]}), filename)
+    def download(self, *args, **kwargs):
+        raise AssertionError("GCSHook.download reports per-object lineage")
 
     def get_conn(self):
+        blob = SimpleNamespace(
+            upload_from_filename=lambda filename, **kw: None,
+            download_to_filename=lambda filename, **kw: pq.write_table(pa.table({"x": [1]}), filename),
+        )
         return SimpleNamespace(
-            list_blobs=lambda bucket, **kw: [SimpleNamespace(name=n, metadata=None) for n in self.blobs]
+            bucket=lambda name: SimpleNamespace(blob=lambda name: blob),
+            list_blobs=lambda bucket, **kw: [SimpleNamespace(name=n, metadata=None) for n in self.blobs],
         )
 
 
@@ -192,3 +200,43 @@ def test_skipped_external_table_writes_nothing(include, collector):
 def test_unnameable_dataset_is_skipped_not_raised(include, collector):
     include.lake.bucket_names("openf1/")
     assert not collector.collected_assets.inputs
+
+
+class BrokenCollector:
+    def add_output_asset(self, **kwargs):
+        raise RuntimeError("collector broke")
+
+
+def no_collector():
+    raise RuntimeError("no collector")
+
+
+@pytest.mark.parametrize("get_collector", [BrokenCollector, no_collector])
+def test_a_failed_report_never_fails_the_task(include, collector, monkeypatch, caplog, get_collector):
+    monkeypatch.setattr(include.lineage, "get_hook_lineage_collector", get_collector)
+    uri = include.lake.write_and_upload(pa.table({"x": [1]}), "openf1/laps/year=2024/part-0.parquet")
+    assert uri == "gs://bkt/openf1/laps/year=2024/part-0.parquet"
+    assert "not reported" in caplog.text
+
+
+def test_attended_file_transport(tmp_path, monkeypatch):
+    """Runs where the OpenLineage client is installed (the Airflow image), skipped elsewhere."""
+    pytest.importorskip("openlineage.client")
+    sys.path.insert(0, str(AIRFLOW_DIR))
+    try:
+        from include.openlineage_transport import UNATTENDED, AttendedFileTransport
+    finally:
+        sys.path.remove(str(AIRFLOW_DIR))
+    from openlineage.client.event_v2 import Job, Run, RunEvent, RunState
+    from openlineage.client.transport.file import FileConfig
+
+    event = RunEvent(eventType=RunState.COMPLETE, eventTime="2026-12-22T00:00:00Z",
+                     run=Run(runId="01937b0c-0000-7000-8000-000000000000"), job=Job(namespace="f1data", name="j"))
+    path = tmp_path / "events.jsonl"
+    config = FileConfig(log_file_path=str(path), append=True)
+    monkeypatch.delenv(UNATTENDED, raising=False)
+    AttendedFileTransport(config).emit(event)
+    assert len(path.read_text().splitlines()) == 1
+    monkeypatch.setenv(UNATTENDED, "1")
+    AttendedFileTransport(config).emit(event)
+    assert len(path.read_text().splitlines()) == 1

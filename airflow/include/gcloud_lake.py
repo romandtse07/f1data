@@ -2,6 +2,9 @@
 Getting lake files into GCS. f1data.lake decides the layout and how files are written;
 this just writes them to a temp dir and uploads.
 Each call reports the lake table it reads or writes as the task's lineage (include.lineage).
+Objects move through the hook's storage client, not GCSHook.upload/download: those report every
+object and temp file as lineage too, and the collector would keep each one (and its hook) for the
+whole task. By default GCSHook adds nothing over the client's own retry and timeout.
 The hooks use the google_cloud_default connection: who they act as is the environment's to say
 (airflow/README.md), never the code's.
 """
@@ -14,12 +17,20 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 from airflow.providers.google.cloud.hooks.gcs import GCSHook
 from airflow.sdk import Variable
+from google.cloud.storage import Bucket
 from include.lineage import report_input, report_output
 
 from f1data.lake import FILE_NAME, write_parquet
 from f1data.lineage import lake_dataset
 
 log = logging.getLogger(__name__)
+
+# What GCSHook.upload sends a file as when no type is given.
+_DEFAULT_MIME_TYPE = "application/octet-stream"
+
+
+def _bucket(name: str) -> Bucket:
+    return GCSHook().get_conn().bucket(name)
 
 
 def write_and_upload(table: pa.Table, name: str, *, metadata: dict[str, str] | None = None) -> str:
@@ -34,7 +45,10 @@ def upload(path: Path, root: str, *, mime_type: str | None = None, metadata: dic
     """Upload `path` as its path under `root` (e.g. "openf1/laps/year=2024/part-0.parquet"); return its gs:// URI."""
     bucket = Variable.get("raw_bucket")
     name = path.relative_to(root).as_posix()
-    GCSHook().upload(bucket, name, str(path), mime_type=mime_type, metadata=metadata)
+    blob = _bucket(bucket).blob(name)
+    if metadata:
+        blob.metadata = metadata
+    blob.upload_from_filename(str(path), content_type=mime_type or _DEFAULT_MIME_TYPE)
     report_output(lake_dataset, bucket, name)
     return f"gs://{bucket}/{name}"
 
@@ -83,7 +97,7 @@ def download(name: str, path: Path) -> Path:
     """Save the raw bucket's object `name` (no gs:// prefix) at `path`."""
     path.parent.mkdir(parents=True, exist_ok=True)
     bucket = Variable.get("raw_bucket")
-    GCSHook().download(bucket, name, filename=str(path))
+    _bucket(bucket).blob(name).download_to_filename(str(path))
     report_input(lake_dataset, bucket, name)
     return path
 
@@ -93,6 +107,6 @@ def read_lake_file(name: str, columns: list[str] | None = None) -> pa.Table:
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / FILE_NAME
         bucket = Variable.get("raw_bucket")
-        GCSHook().download(bucket, name, filename=str(path))
+        _bucket(bucket).blob(name).download_to_filename(str(path))
         report_input(lake_dataset, bucket, name)
         return pq.read_table(path, columns=columns)
