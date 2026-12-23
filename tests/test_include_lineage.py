@@ -1,0 +1,194 @@
+"""airflow/include's lineage reports, with GCS and BigQuery faked and Airflow's real hook lineage collector."""
+
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import pyarrow as pa
+import pyarrow.parquet as pq
+import pytest
+
+from f1data.lineage import BIGQUERY_NAMESPACE, DatasetId
+
+pytest.importorskip("airflow.sdk.lineage")
+
+AIRFLOW_DIR = Path(__file__).parents[1] / "airflow"
+VARIABLES = {"raw_bucket": "bkt", "gcp_project": "proj", "bronze_location": "EU"}
+LAKE = "gs://bkt"
+
+
+def lake(table):
+    return DatasetId(LAKE, table)
+
+
+def bronze(dataset, table):
+    return DatasetId(BIGQUERY_NAMESPACE, f"proj.{dataset}.{table}")
+
+
+@pytest.fixture(scope="module")
+def include():
+    """The include modules, imported as the DAGs do (airflow/ on the path)."""
+    sys.path.insert(0, str(AIRFLOW_DIR))
+    try:
+        from include import gcloud_bronze, gcloud_external_tables, gcloud_lake, lineage
+    finally:
+        sys.path.remove(str(AIRFLOW_DIR))
+    return SimpleNamespace(
+        lake=gcloud_lake, bronze=gcloud_bronze, external=gcloud_external_tables, lineage=lineage
+    )
+
+
+class FakeGCSHook:
+    """Moves nothing and reports nothing; lists `blobs` for any prefix."""
+
+    blobs: tuple[str, ...] = ()
+
+    def upload(self, bucket, name, filename, **kwargs):
+        pass
+
+    def download(self, bucket, name, filename):
+        pq.write_table(pa.table({"x": [1]}), filename)
+
+    def get_conn(self):
+        return SimpleNamespace(
+            list_blobs=lambda bucket, **kw: [SimpleNamespace(name=n, metadata=None) for n in self.blobs]
+        )
+
+
+class FakeBigQuery:
+    def query(self, sql, job_config=None):
+        return SimpleNamespace(result=lambda: _Rows())
+
+    def load_table_from_file(self, buffer, table_id, job_config=None, location=None):
+        return SimpleNamespace(result=lambda: None, output_rows=1)
+
+
+class _Rows(list):
+    def to_arrow(self, **kw):
+        return pa.table({"x": [1]})
+
+
+@pytest.fixture
+def collector(include, monkeypatch):
+    from airflow.sdk.lineage import HookLineageCollector
+
+    fresh = HookLineageCollector()
+    monkeypatch.setattr(include.lineage, "get_hook_lineage_collector", lambda: fresh)
+    variables = SimpleNamespace(get=lambda key, default=None: VARIABLES[key])
+    for module in (include.lake, include.bronze, include.external):
+        monkeypatch.setattr(module, "Variable", variables)
+    for module in (include.lake, include.external):
+        monkeypatch.setattr(module, "GCSHook", FakeGCSHook)
+    monkeypatch.setattr(include.bronze, "_client", lambda: FakeBigQuery())
+    monkeypatch.setattr(include.external, "BigQueryHook", lambda **kw: SimpleNamespace(insert_job=lambda **kw: None))
+    monkeypatch.setattr(FakeGCSHook, "blobs", ())
+    return fresh
+
+
+@pytest.fixture
+def to_openlineage(monkeypatch):
+    """The Google provider's asset -> OpenLineage converters, as the OpenLineage provider calls them."""
+    from airflow.providers.common.compat.openlineage import facet
+    from airflow.providers.google.assets import bigquery, gcs
+
+    monkeypatch.setattr(facet, "Dataset", DatasetId, raising=False)
+    converters = {"gs": gcs.convert_asset_to_openlineage, "bigquery": bigquery.convert_asset_to_openlineage}
+
+    def convert(infos):
+        return {converters[i.asset.uri.split("://")[0]](i.asset, i.context) for i in infos}
+
+    return convert
+
+
+def test_asset_uri_round_trips_through_the_provider_converters(include, to_openlineage):
+    from airflow.sdk import Asset
+
+    for dataset in (lake("openf1/laps"), bronze("bronze_openf1", "laps")):
+        info = SimpleNamespace(asset=Asset(uri=include.lineage.asset_uri(dataset)), context=None)
+        assert to_openlineage([info]) == {dataset}
+
+
+def test_reports_come_from_table_lineage_not_gcshook(include, collector):
+    include.lake.read_lake_file("openf1/laps/year=2024/part-0.parquet")
+    (info,) = collector.collected_assets.inputs
+    assert f"{type(info.context).__module__}.{type(info.context).__name__}" == "include.lineage.TableLineage"
+
+
+def test_track_crossings_mixed_lake_and_bronze(include, collector, to_openlineage):
+    """What compute_crossings (dags/f1/multiviewer/track_crossings.py) calls, in its order."""
+    lake_mod, bronze_mod = include.lake, include.bronze
+    lake_mod.read_lake_file("openf1/location/year=2024/session_key=9000/part-0.parquet", ["x"])
+    bronze_mod.bronze_table("multiviewer", "track_centerline", ["x"], meeting_key=1, method="m")
+    bronze_mod.bronze_table("multiviewer", "track_segments", ["x"], meeting_key=1, method="m")
+    bronze_mod.bronze_table("multiviewer", "track_alignment", ["x"], circuit_key=1, layout_id="l")
+    lake_mod.read_lake_file("openf1/car_data/year=2024/session_key=9000/part-0.parquet", ["x"])
+    table = pa.table({"x": [1]})
+    lake_mod.write_and_upload(table, "multiviewer/track_crossings/year=2024/session_key=9000/part-0.parquet")
+    lake_mod.write_and_upload(table, "multiviewer/track_alignment/year=2024/session_key=9000/part-0.parquet")
+
+    collected = collector.collected_assets
+    assert to_openlineage(collected.inputs) == {
+        lake("openf1/location"),
+        lake("openf1/car_data"),
+        bronze("bronze_multiviewer", "track_centerline"),
+        bronze("bronze_multiviewer", "track_segments"),
+        bronze("bronze_multiviewer", "track_alignment"),
+    }
+    assert to_openlineage(collected.outputs) == {
+        lake("multiviewer/track_crossings"),
+        lake("multiviewer/track_alignment"),
+    }
+
+
+def test_many_files_of_one_table_are_one_dataset(include, collector):
+    for key in range(5):
+        include.lake.read_lake_file(f"openf1/location/year=2024/session_key={key}/part-0.parquet")
+    (info,) = collector.collected_assets.inputs
+    assert info.asset.uri == "gs://bkt/openf1/location"
+    assert info.count == 5
+
+
+def test_listings_are_reads(include, collector):
+    include.lake.lake_files("openf1/location")
+    include.lake.bucket_names("fia/regulations/")
+    include.lake.bucket_metadata("fia/documents/")
+    assert {i.asset.uri for i in collector.collected_assets.inputs} == {
+        "gs://bkt/openf1/location", "gs://bkt/fia/regulations", "gs://bkt/fia/documents",
+    }
+    assert not collector.collected_assets.outputs
+
+
+def test_non_lake_uploads_and_downloads_report_their_folder(include, collector, tmp_path):
+    pdf = tmp_path / "fia/regulations/year=2024/sporting.pdf"
+    pdf.parent.mkdir(parents=True)
+    pdf.write_bytes(b"%PDF")
+    include.lake.upload(pdf, str(tmp_path))
+    include.lake.download("fia/regulations/year=2024/sporting.pdf", tmp_path / "out.pdf")
+    assert [i.asset.uri for i in collector.collected_assets.outputs] == ["gs://bkt/fia/regulations"]
+    assert [i.asset.uri for i in collector.collected_assets.inputs] == ["gs://bkt/fia/regulations"]
+
+
+def test_replace_bronze_table_is_an_output(include, collector):
+    include.bronze.bronze_rows("multiviewer", "track_layout", ["x"])
+    include.bronze.replace_bronze_table("multiviewer", "track_segments", pa.table({"x": [1]}))
+    assert [i.asset.uri for i in collector.collected_assets.inputs] == ["bigquery://proj/bronze_multiviewer/track_layout"]
+    assert [i.asset.uri for i in collector.collected_assets.outputs] == [
+        "bigquery://proj/bronze_multiviewer/track_segments"
+    ]
+
+
+def test_external_table_reads_the_lake_table_and_writes_its_bronze_table(include, collector, monkeypatch):
+    monkeypatch.setattr(FakeGCSHook, "blobs", ("openf1/laps/year=2024/meeting_key=1229/part-0.parquet",))
+    assert include.external.create_external_table("openf1/laps")
+    assert [i.asset.uri for i in collector.collected_assets.inputs] == ["gs://bkt/openf1/laps"]
+    assert [i.asset.uri for i in collector.collected_assets.outputs] == ["bigquery://proj/bronze_openf1/laps"]
+
+
+def test_skipped_external_table_writes_nothing(include, collector):
+    assert not include.external.create_external_table("openf1/laps")
+    assert not collector.collected_assets.outputs
+
+
+def test_unnameable_dataset_is_skipped_not_raised(include, collector):
+    include.lake.bucket_names("openf1/")
+    assert not collector.collected_assets.inputs

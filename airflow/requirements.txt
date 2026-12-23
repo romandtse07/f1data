@@ -4,3 +4,5 @@ numpy
 tzdata
 # f1data.fia.articles reads regulation PDFs (text, fonts, colours, strike-through lines).
 pdfplumber
+# Lineage events from the tasks (include/lineage.py); transport and policy are set in the Dockerfile.
+apache-airflow-providers-openlineage
