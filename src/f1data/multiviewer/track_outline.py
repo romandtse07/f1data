@@ -261,6 +261,11 @@ def outline_tables(outline: pa.Table, centerline: pa.Table, segments: pa.Table) 
         "start_m": to_outline_distance(segs["start_m"].to_numpy(zero_copy_only=False).astype(float), line),
         "end_m": to_outline_distance(segs["end_m"].to_numpy(zero_copy_only=False).astype(float), line),
     }
+    # A segment that reaches MultiViewer's lap end reaches the outline's, exactly: segment_times
+    # closes the last segment at the next lap only when end_m >= lap_length_m. Both compared
+    # in the segments' own precision (float32), not against the outline's float64 lap.
+    reaches_end = (segs["end_m"].to_numpy(zero_copy_only=False) >= segs["lap_length_m"].to_numpy(zero_copy_only=False))
+    moved["end_m"] = np.where(reaches_end, float(line["lap_length_m"][0].as_py()), moved["end_m"])
     apex = segs["apex_m"].to_numpy(zero_copy_only=False).astype(float)  # null -> NaN
     moved["apex_m"] = np.where(np.isnan(apex), np.nan, to_outline_distance(np.nan_to_num(apex), line))
     for col, values in moved.items():
