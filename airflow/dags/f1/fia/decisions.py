@@ -57,8 +57,9 @@ def select_pdfs(params=None):
         meta = done.get(lake_name_of(name))
         if meta is None or (params["outdated"] and int(meta.get("version") or 0) < VERSION):
             due.append((season, name))
-    # Names start with the publish time, so within a season this is oldest first.
-    todo = [name for _, name in sorted(due, key=lambda d: (-d[0], d[1]))[:params["max_files"]]]
+    # File names start with the publish time (the folders above them name the event), so within a
+    # season this is oldest first.
+    todo = [name for _, name in sorted(due, key=lambda d: (-d[0], d[1].rsplit("/", 1)[-1]))][:params["max_files"]]
     print(f"{len(decisions)} decisions, {len(due)} due, reading {len(todo)} this run")
     return todo
 
