@@ -13,6 +13,8 @@
 # A column that identifies a class with an owl:hasKey (Car, Layout) or one only unique
 # within its parent (TrackSegment) names the other parts of the identity with map:scopedBy:
 # driver_number picks out a car only with the season and team (numbers move teams).
+# A key part a table doesn't have is named with map:keyNotInTable and explained in a note;
+# rows of that table are then never merged by the key.
 #
 # map:builtFrom records what a table's rows mean in terms of their sources; run-level
 # lineage (which job read which file) belongs to OpenLineage, not here.
@@ -43,6 +45,9 @@ map:holds a owl:AnnotationProperty ;
 map:scopedBy a owl:AnnotationProperty ;
   rdfs:label "scoped by"@en ;
   rdfs:comment "A core property whose value, with the column's, picks out one member of the class it identifies."@en .
+map:keyNotInTable a owl:AnnotationProperty ;
+  rdfs:label "key not in table"@en ;
+  rdfs:comment "A key property of the identified class that the table has no column for."@en .
 map:builtFrom a owl:AnnotationProperty ;
   rdfs:label "built from"@en ;
   rdfs:comment "A table or lake path whose data a table's rows are derived from."@en .
@@ -87,7 +92,8 @@ asset:bronze_multiviewer.track_segments.corner_number map:columnOf asset:bronze_
   map:holds f1:cornerNumber .
 asset:bronze_multiviewer.track_segments.layout_year map:columnOf asset:bronze_multiviewer.track_segments ;
   map:identifies f1:Layout ; map:holds f1:layoutYear ; map:scopedBy f1:layoutOf ;
-  map:note "Identifies the layout together with circuit_key." .
+  map:keyNotInTable f1:layoutName ;
+  map:note "Identifies the layout together with circuit_key. MultiViewer keeps one layout per circuit_key, so there is no layout name to tell two of one year apart." .
 
 # Track crossings: OpenF1 data, though it sits in bronze_multiviewer
 

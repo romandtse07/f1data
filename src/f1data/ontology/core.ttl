@@ -3,8 +3,10 @@
 # reasoning runs outside, in f1data.ontology (OWL RL with owlrl).
 # The namespace IRI is a placeholder until one is chosen.
 # Measurements read from float columns (FLOAT64, float32) have range xsd:double, which
-# OWL keeps apart from xsd:decimal and xsd:integer: none of the measurements is an exact
-# decimal yet. Identities that need scoping are owl:hasKey axioms on their class.
+# OWL keeps apart from xsd:decimal, xsd:integer and xsd:float: none of the measurements is
+# an exact decimal yet. Write float32 values as xsd:double too (rdflib does, for the Python
+# floats pyarrow gives); an xsd:float literal is flagged. Identities that need scoping are
+# owl:hasKey axioms on their class; f1data.ontology applies them, not owlrl.
 
 @prefix f1:   <https://example.org/f1/core#> .
 @prefix owl:  <http://www.w3.org/2002/07/owl#> .
@@ -158,11 +160,11 @@ f1:Circuit a owl:Class ;
   skos:altLabel "venue"@en , "track"@en .
 
 f1:Layout a owl:Class ;
-  owl:hasKey ( f1:layoutOf f1:layoutYear ) ;
+  owl:hasKey ( f1:layoutOf f1:layoutYear f1:layoutName ) ;
   rdfs:subClassOf f1:TrackElement ,
     [ a owl:Restriction ; owl:onProperty f1:layoutOf ; owl:someValuesFrom f1:Circuit ] ;
   rdfs:label "layout"@en ;
-  rdfs:comment "One configuration of a circuit's track, with its own length, corners and numbering."@en ;
+  rdfs:comment "One configuration of a circuit's track, with its own length, corners and numbering; two of one circuit in one year (Bahrain 2020) differ by name."@en ;
   skos:altLabel "configuration"@en , "track layout"@en .
 
 f1:TrackSegment a owl:Class ;
@@ -813,6 +815,13 @@ f1:layoutYear a owl:DatatypeProperty , owl:FunctionalProperty ;
   rdfs:range xsd:integer ;
   rdfs:label "layout year"@en ;
   rdfs:comment "The season a layout's reference outline was recorded in."@en .
+
+f1:layoutName a owl:DatatypeProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:Layout ;
+  rdfs:range xsd:string ;
+  rdfs:label "layout name"@en ;
+  rdfs:comment "The name that tells a circuit's configurations apart, such as Grand Prix or Outer."@en ;
+  skos:altLabel "configuration name"@en .
 
 f1:lapLength a owl:DatatypeProperty , owl:FunctionalProperty ;
   rdfs:domain f1:Layout ;

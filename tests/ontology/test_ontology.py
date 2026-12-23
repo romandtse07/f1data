@@ -1,3 +1,4 @@
+import numpy as np
 import pytest
 from rdflib import OWL, RDF, RDFS, Graph, Literal, URIRef
 
@@ -252,5 +253,71 @@ def test_scoped_identities_are_scoped_in_mappings(core):
     for column, cls in mappings.subject_objects(MAP.identifies):
         if cls not in keys:
             continue
-        covered = set(mappings.objects(column, MAP.holds)) | set(mappings.objects(column, MAP.scopedBy))
+        covered = {p for prop in (MAP.holds, MAP.scopedBy, MAP.keyNotInTable)
+                   for p in mappings.objects(column, prop)}
+        if (column, MAP.keyNotInTable, None) in mappings:
+            assert (column, MAP.note, None) in mappings, f"{column}: say why a key part is missing"
         assert keys[cls] <= covered, f"{column} identifies {cls} without {keys[cls] - covered}"
+
+
+def _same(g: Graph, a: str, b: str) -> bool:
+    ex = "https://example.org/f1/test#"
+    return (URIRef(ex + a), OWL.sameAs, URIRef(ex + b)) in closure(g)
+
+
+def test_cars_of_one_team_and_season_stay_distinct():
+    # The key's last part (carNumber) counts; owlrl's own prp-key skipped it.
+    g = load(CORE)
+    g.parse(data=CARS + "ex:car63 a f1:Car ; f1:carNumber 63 ; f1:carSeason ex:s2024 ; f1:carOf ex:mercedes .",
+            format="turtle")
+    assert inconsistencies(g) == []
+    assert not _same(g, "car63", "car44_2024")
+
+
+def test_laps_of_one_entry_stay_distinct_and_a_duplicate_merges():
+    g = load(CORE)
+    g.parse(data=INSTANCES + "ex:lap6 a f1:Lap ; f1:ofEntry ex:entry ; f1:lapNumber 6 . "
+            "ex:lap5 f1:lapNumber 5 . ex:lap5b a f1:Lap ; f1:ofEntry ex:entry ; f1:lapNumber 5 .",
+            format="turtle")
+    assert inconsistencies(g) == []
+    assert not _same(g, "lap5", "lap6")
+    assert _same(g, "lap5", "lap5b")
+
+
+def test_a_key_merge_feeds_back_into_reasoning():
+    # The merged lap inherits lap5's stint, so a second stint on it clashes via inStint and the compounds.
+    g = load(CORE)
+    g.parse(data=INSTANCES + "ex:lap5 f1:lapNumber 5 . ex:stint2 a f1:Stint ; f1:onCompound f1:HARD . "
+            "ex:lap5b a f1:Lap ; f1:ofEntry ex:entry ; f1:lapNumber 5 ; f1:inStint ex:stint2 .",
+            format="turtle")
+    assert any("AllDifferent" in m for m in inconsistencies(g))
+
+
+LAYOUTS = """
+@prefix f1: <https://example.org/f1/core#> .
+@prefix ex: <https://example.org/f1/test#> .
+ex:bahrain a f1:Circuit .
+ex:gp a f1:Layout ; f1:layoutOf ex:bahrain ; f1:layoutYear 2020 ; f1:layoutName "Grand Prix" .
+ex:outer a f1:Layout ; f1:layoutOf ex:bahrain ; f1:layoutYear 2020 ; f1:layoutName "Outer" .
+"""
+
+
+def test_two_layouts_of_one_circuit_and_year_stay_distinct():
+    g = load(CORE)
+    g.parse(data=LAYOUTS, format="turtle")
+    assert inconsistencies(g) == []
+    assert not _same(g, "gp", "outer")
+    g.parse(data=LAYOUTS + 'ex:gp2 a f1:Layout ; f1:layoutOf ex:bahrain ; f1:layoutYear 2020 ; f1:layoutName "Grand Prix" .',
+            format="turtle")
+    assert _same(g, "gp", "gp2")
+
+
+def test_float32_values_go_in_as_double_and_xsd_float_is_flagged():
+    g = load(CORE)
+    g.parse(data=LAYOUTS, format="turtle")
+    ex = "https://example.org/f1/test#"
+    g.add((URIRef(ex + "gp"), F1.lapLength, Literal(float(np.float32(5412.3)))))
+    assert inconsistencies(g) == []
+    g.add((URIRef(ex + "outer"), F1.lapLength,
+           Literal("3543.4", datatype=URIRef("http://www.w3.org/2001/XMLSchema#float"))))
+    assert any("not of its range" in m for m in inconsistencies(g))

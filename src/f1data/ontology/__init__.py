@@ -12,7 +12,8 @@ owl:Nothing and sameAs against differentFrom/AllDifferent, but skips what needs 
 - a functional datatype property with two distinct values on one subject (owlrl just makes
   the literals sameAs);
 - a datatype property value whose datatype isn't its rdfs:range or derived from it ("five"
-  on an xsd:integer range), or whose lexical form is ill-typed.
+  on an xsd:integer range, or xsd:float on xsd:double), or whose lexical form is ill-typed.
+owl:hasKey is applied by closure() itself (see there).
 A functional object property with two values only clashes when the instance data says the
 two differ (owl:AllDifferent or owl:differentFrom, as for the tyre compounds); without that,
 OWL takes them to be one individual under two names.
@@ -20,7 +21,7 @@ OWL takes them to be one individual under two names.
 from pathlib import Path
 
 import owlrl
-from rdflib import OWL, RDF, RDFS, XSD, Graph, Literal, Namespace
+from rdflib import OWL, RDF, RDFS, XSD, Graph, Literal, Namespace, URIRef
 
 HERE = Path(__file__).parent
 CORE = HERE / "core.ttl"
@@ -54,15 +55,46 @@ def load(*paths: Path | str) -> Graph:
 
 
 def closure(graph: Graph) -> Graph:
-    """A copy of the graph with its OWL RL entailments (and owlrl's error nodes) added."""
+    """A copy of the graph with its OWL RL entailments (and owlrl's error nodes) added.
+
+    owl:hasKey is applied here, not by owlrl, whose prp-key skips the key's last property
+    (owlrl 7.6): keys are taken out before owlrl runs and merged by _key_matches, rerunning
+    owlrl on each new owl:sameAs until nothing changes.
+    """
+    keys = [(cls, list(graph.items(key))) for cls, key in graph.subject_objects(OWL.hasKey)]
     expanded = Graph()
     for prefix, ns in graph.namespaces():
         expanded.bind(prefix, ns)
     for triple in graph:
-        expanded.add(triple)
-    owlrl.DeductiveClosure(owlrl.OWLRL_Semantics, axiomatic_triples=False,
-                           datatype_axioms=False).expand(expanded)
-    return expanded
+        if triple[1] != OWL.hasKey:
+            expanded.add(triple)
+    while True:
+        owlrl.DeductiveClosure(owlrl.OWLRL_Semantics, axiomatic_triples=False,
+                               datatype_axioms=False).expand(expanded)
+        new = [t for t in _key_matches(expanded, keys) if t not in expanded]
+        if not new:
+            return expanded
+        for triple in new:
+            expanded.add(triple)
+
+
+def _key_matches(graph: Graph, keys) -> list:
+    """owl:sameAs between named members of a keyed class that share a value of every key property."""
+    found = []
+    for cls, props in keys:
+        by_key: dict = {}
+        for x in set(graph.subjects(RDF.type, cls)):
+            if not isinstance(x, URIRef):
+                continue
+            combos = [()]
+            for prop in props:
+                combos = [c + (_value_key(v),) for c in combos for v in graph.objects(x, prop)]
+            for combo in combos:
+                by_key.setdefault(combo, set()).add(x)
+        for members in by_key.values():
+            first, *rest = sorted(members)
+            found.extend((first, OWL.sameAs, other) for other in rest)
+    return found
 
 
 def inconsistencies(graph: Graph) -> list[str]:
