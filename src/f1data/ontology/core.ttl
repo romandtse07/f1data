@@ -895,6 +895,13 @@ f1:crossedAt a owl:DatatypeProperty ;
   rdfs:label "crossed at"@en ;
   rdfs:comment "An estimate of when the car passed the segment start; methods differ, so there can be several."@en .
 
+f1:atDistance a owl:DatatypeProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:SegmentCrossing ;
+  rdfs:range xsd:decimal ;
+  rdfs:label "at distance"@en ;
+  rdfs:comment "Metres along the lap where a crossing happens: the crossed segment's start."@en ;
+  skos:altLabel "at_m"@en .
+
 f1:position a owl:DatatypeProperty , owl:FunctionalProperty ;
   rdfs:domain f1:Result ;
   rdfs:range xsd:integer ;

@@ -137,3 +137,52 @@ def test_owl_nothing_members_are_flagged():
     g = load(CORE)
     g.add((URIRef("https://example.org/f1/test#x"), RDF.type, OWL.Nothing))
     assert any("Nothing" in m for m in inconsistencies(g))
+
+
+def test_holds_follows_the_mapping_convention(core):
+    # holds is a datatype property of the identified class, else of the row class.
+    mappings = load(MAPPINGS)
+    expanded = closure(core)
+    for column, prop in mappings.subject_objects(MAP.holds):
+        assert (prop, RDF.type, OWL.DatatypeProperty) in core, f"{column}: {prop} is no datatype property"
+        targets = list(mappings.objects(column, MAP.identifies))
+        if not targets:
+            table = mappings.value(column, MAP.columnOf)
+            targets = list(mappings.objects(table, MAP.rowIs))
+        assert len(targets) == 1, column
+        target = targets[0]
+        for domain in core.objects(prop, RDFS.domain):
+            related = ((target, RDFS.subClassOf, domain) in expanded
+                       or (domain, RDFS.subClassOf, target) in expanded or domain == target)
+            assert related, f"{column}: {prop} domain {domain} doesn't fit {target}"
+
+
+LAP = INSTANCES + "\nex:lap5 f1:lapNumber "
+
+
+@pytest.mark.parametrize(("values", "expected"), [
+    ("5, 6 .", "Functional property"),
+    ('"five" .', "not of its range"),
+    ('"five"^^<http://www.w3.org/2001/XMLSchema#integer> .', "Ill-typed"),
+    ("ex:car1 .", "non-literal"),
+])
+def test_data_value_clashes_are_flagged(values, expected):
+    g = load(CORE)
+    g.parse(data=LAP + values, format="turtle")
+    assert any(expected in m for m in inconsistencies(g)), values
+
+
+@pytest.mark.parametrize("extra", [
+    # One value in two lexical forms is one value.
+    'ex:lap5 f1:lapNumber 5, "05"^^<http://www.w3.org/2001/XMLSchema#integer> .',
+    'ex:lap5 f1:lapDuration 91, 91.0 .',
+    # A derived type fits its ancestor's range: xsd:int is an xsd:integer is an xsd:decimal.
+    'ex:lap5 f1:lapDuration "91"^^<http://www.w3.org/2001/XMLSchema#int> .',
+    "ex:lap5 f1:lapDuration 91 .",
+    # name has no domain and an xsd:string range: a plain string fits.
+    'ex:car1 f1:name "Red Bull" .',
+])
+def test_well_typed_data_values_pass(extra):
+    g = load(CORE)
+    g.parse(data=INSTANCES + extra, format="turtle")
+    assert inconsistencies(g) == []

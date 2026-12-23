@@ -7,13 +7,20 @@ here, with owlrl, since OpenMetadata doesn't reason:
     problems = inconsistencies(graph)    # [] when consistent
 
 OWL RL is sound but incomplete for OWL 2 DL: it catches disjointness clashes, members of
-owl:Nothing, sameAs against differentFrom/AllDifferent (e.g. a functional property given two
-distinct named individuals), but skips what needs DL reasoning (someValuesFrom on the right).
+owl:Nothing and sameAs against differentFrom/AllDifferent, but skips what needs DL reasoning
+(someValuesFrom on the right). Two more checks fill gaps owlrl leaves:
+- a functional datatype property with two distinct values on one subject (owlrl just makes
+  the literals sameAs);
+- a datatype property value whose datatype isn't its rdfs:range or derived from it ("five"
+  on an xsd:integer range), or whose lexical form is ill-typed.
+A functional object property with two values only clashes when the instance data says the
+two differ (owl:AllDifferent or owl:differentFrom, as for the tyre compounds); without that,
+OWL takes them to be one individual under two names.
 """
 from pathlib import Path
 
 import owlrl
-from rdflib import OWL, RDF, Graph, Namespace
+from rdflib import OWL, RDF, RDFS, XSD, Graph, Literal, Namespace
 
 HERE = Path(__file__).parent
 CORE = HERE / "core.ttl"
@@ -23,6 +30,18 @@ F1 = Namespace("https://example.org/f1/core#")
 MAP = Namespace("https://example.org/f1/mapping#")
 # Where owlrl writes the inconsistencies it finds.
 _ERR = Namespace("http://www.daml.org/2002/03/agents/agent-ont#")
+# Each XSD datatype's base type, so a value of a derived type fits a range of its ancestor.
+_BASE = {
+    XSD.integer: XSD.decimal,
+    XSD.nonPositiveInteger: XSD.integer, XSD.negativeInteger: XSD.nonPositiveInteger,
+    XSD.long: XSD.integer, XSD.int: XSD.long, XSD.short: XSD.int, XSD.byte: XSD.short,
+    XSD.nonNegativeInteger: XSD.integer, XSD.positiveInteger: XSD.nonNegativeInteger,
+    XSD.unsignedLong: XSD.nonNegativeInteger, XSD.unsignedInt: XSD.unsignedLong,
+    XSD.unsignedShort: XSD.unsignedInt, XSD.unsignedByte: XSD.unsignedShort,
+    XSD.normalizedString: XSD.string, XSD.token: XSD.normalizedString,
+    XSD.language: XSD.token, XSD.Name: XSD.token, XSD.NMTOKEN: XSD.token, XSD.NCName: XSD.Name,
+    XSD.dateTimeStamp: XSD.dateTime,
+}
 
 
 def load(*paths: Path | str) -> Graph:
@@ -52,5 +71,58 @@ def inconsistencies(graph: Graph) -> list[str]:
     found = {str(msg) for node in expanded.subjects(RDF.type, _ERR.ErrorMessage)
              for msg in expanded.objects(node, _ERR.error)}
     found.update(f"{x} is a member of owl:Nothing" for x in expanded.subjects(RDF.type, OWL.Nothing))
+    found.update(_functional_data_clashes(expanded))
+    found.update(_data_range_clashes(expanded))
     return sorted(found)
+
+
+def _value_key(value):
+    """What two literals share when they are the same value (5 and 5.0 are; "5" and 5 aren't)."""
+    if isinstance(value, Literal) and not value.ill_typed and value.value is not None:
+        return value.datatype in (None, XSD.string), value.value
+    return value
+
+
+def _functional_data_clashes(graph: Graph) -> list[str]:
+    found = []
+    for prop in set(graph.subjects(RDF.type, OWL.FunctionalProperty)):
+        if (prop, RDF.type, OWL.DatatypeProperty) not in graph:
+            continue
+        values: dict = {}
+        for subject, value in graph.subject_objects(prop):
+            values.setdefault(subject, {})[_value_key(value)] = value
+        for subject, distinct in values.items():
+            if len(distinct) > 1:
+                shown = ", ".join(sorted(str(v) for v in distinct.values()))
+                found.append(f"Functional property {prop} has {len(distinct)} values on {subject}: {shown}")
+    return found
+
+
+def _datatype(value: Literal):
+    if value.datatype is not None:
+        return value.datatype
+    return RDF.langString if value.language else XSD.string
+
+
+def _fits(datatype, range_) -> bool:
+    while datatype is not None:
+        if datatype == range_:
+            return True
+        datatype = _BASE.get(datatype)
+    return False
+
+
+def _data_range_clashes(graph: Graph) -> list[str]:
+    found = []
+    for prop in set(graph.subjects(RDF.type, OWL.DatatypeProperty)):
+        ranges = [r for r in graph.objects(prop, RDFS.range) if r != RDFS.Literal]
+        for subject, value in graph.subject_objects(prop):
+            if not isinstance(value, Literal):
+                found.append(f"Datatype property {prop} on {subject} has a non-literal value {value}")
+            elif value.ill_typed:
+                found.append(f"Ill-typed value {value!r} of {prop} on {subject}")
+            else:
+                found.extend(f"Value {value!r} of {prop} on {subject} is not of its range {r}"
+                             for r in ranges if not _fits(_datatype(value), r))
+    return found
 

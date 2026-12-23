@@ -5,6 +5,12 @@
 # until someone checks it against the table, then "reviewed". Only annotation properties,
 # so loading this beside core.ttl keeps the graph in OWL 2 DL.
 #
+# Convention: a column that map:identifies a class names one member of it (a key, or a
+# value naming an individual such as a tyre compound). A column's map:holds property is a
+# datatype property of the class the column identifies, or of the table's map:rowIs when
+# it identifies none. The property's domain must be that class, a superclass, or a
+# subclass (a nullable column, such as corner_number on straights).
+#
 # map:builtFrom records what a table's rows mean in terms of their sources; run-level
 # lineage (which job read which file) belongs to OpenLineage, not here.
 
@@ -54,7 +60,7 @@ asset:bronze_openf1.laps.lap_number map:columnOf asset:bronze_openf1.laps ; map:
 asset:silver_staging.stg_openf1__stints map:rowIs f1:Stint ; map:status "draft" ;
   map:builtFrom asset:bronze_openf1.stints .
 asset:silver_staging.stg_openf1__stints.compound map:columnOf asset:silver_staging.stg_openf1__stints ;
-  map:holds f1:onCompound ;
+  map:identifies f1:TyreCompound ;
   map:note "Nominal SOFT/MEDIUM/HARD for the meeting, not Pirelli's C-numbers; also UNKNOWN in some rows." .
 asset:silver_staging.stg_openf1__stints.tyre_age_at_start map:columnOf asset:silver_staging.stg_openf1__stints ;
   map:holds f1:tyreAgeAtStart .
@@ -72,7 +78,8 @@ asset:bronze_multiviewer.track_segments.start_m map:columnOf asset:bronze_multiv
 asset:bronze_multiviewer.track_segments.corner_number map:columnOf asset:bronze_multiviewer.track_segments ;
   map:holds f1:cornerNumber .
 asset:bronze_multiviewer.track_segments.layout_year map:columnOf asset:bronze_multiviewer.track_segments ;
-  map:holds f1:layoutYear .
+  map:identifies f1:Layout ; map:holds f1:layoutYear ;
+  map:note "Identifies the layout together with circuit_key." .
 
 # Track crossings: OpenF1 data, though it sits in bronze_multiviewer
 
@@ -88,9 +95,9 @@ asset:bronze_multiviewer.track_crossings.session_key map:columnOf asset:bronze_m
 asset:bronze_multiviewer.track_crossings.driver_number map:columnOf asset:bronze_multiviewer.track_crossings ;
   map:identifies f1:Car ; map:holds f1:carNumber .
 asset:bronze_multiviewer.track_crossings.segment map:columnOf asset:bronze_multiviewer.track_crossings ;
-  map:identifies f1:TrackSegment ; map:holds f1:ofSegment .
+  map:identifies f1:TrackSegment .
 asset:bronze_multiviewer.track_crossings.at_m map:columnOf asset:bronze_multiviewer.track_crossings ;
-  map:holds f1:startDistance .
+  map:holds f1:atDistance .
 asset:bronze_multiviewer.track_crossings.linear map:columnOf asset:bronze_multiviewer.track_crossings ;
   map:holds f1:crossedAt .
 asset:bronze_multiviewer.track_crossings.speed_fit map:columnOf asset:bronze_multiviewer.track_crossings ;
@@ -106,7 +113,7 @@ asset:silver_race_control.penalties map:rowIs f1:Penalty ; map:status "draft" ;
 asset:silver_race_control.penalties.penalty_seconds map:columnOf asset:silver_race_control.penalties ;
   map:holds f1:penaltySeconds .
 asset:silver_race_control.penalties.driver_number map:columnOf asset:silver_race_control.penalties ;
-  map:identifies f1:Car .
+  map:identifies f1:Car ; map:holds f1:carNumber .
 
 # FIA documents
 
@@ -115,7 +122,8 @@ asset:bronze_fia.document_index map:rowIs f1:FIADocument ; map:status "draft" ;
 asset:bronze_fia.document_index.doc_number map:columnOf asset:bronze_fia.document_index ;
   map:holds f1:documentNumber .
 asset:bronze_fia.document_index.car map:columnOf asset:bronze_fia.document_index ;
-  map:holds f1:addressedTo .
+  map:identifies f1:Car ; map:holds f1:carNumber ;
+  map:note "The car the document is f1:addressedTo." .
 asset:bronze_fia.document_index.published map:columnOf asset:bronze_fia.document_index ;
   map:holds f1:issuedAt .
 
