@@ -48,11 +48,14 @@ vars:
   # (segment_times.is_clean_lap): leave it out of averages (README, "How far to trust segment_times").
   clean_lap_max_err_s: 0.1
   # session_quality: a car moving with no new position for longer than quality_gap_s is in a
-  # gap (OpenF1 updates every ~0.27 s; held feeds every ~2 s). A session whose moving time is
+  # gap (OpenF1 updates every ~0.25 s; held feeds every ~2 s). A session whose moving time is
   # quality_degraded_gap_share or more in gaps is degraded, quality_unusable_gap_share or more
   # unusable; so is one with too few laps checkable against lap_duration.
+  # Measured 2026-12-23 (two clean races, positions held to mimic a held feed): passes drift
+  # ~0.13 s (median) when held 0.5 s, ~0.37 s at 1 s, ~0.9 s at 2 s, and most passes are lost
+  # past 1 s. Normal sessions spend under 1.5% of moving time in gaps over 1 s.
   quality_gap_s: 1.0
-  quality_degraded_gap_share: 0.1
+  quality_degraded_gap_share: 0.05
   quality_unusable_gap_share: 0.5
   quality_min_checked_share: 0.3
   # corner_classes: push laps are within this ratio of the session's fastest lap; corners by
