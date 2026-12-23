@@ -22,7 +22,7 @@ Deploy Your Project Locally
 
 Start Airflow on your local machine by running 'astro dev start'.
 
-The DAGs run in the pools named in the tracked `pools.json` (`openf1`, `fia`), and a task in a pool that doesn't exist is never scheduled. On any stack that lacks one of them (a fresh stack, or one older than a new pool), import the file: `astro dev run pools import /usr/local/airflow/pools.json`. The import creates the pools it names and sets their slots (and descriptions) to the file's values, overwriting whatever the stack had for those pools; pools it doesn't name are left alone. The image copies the project folder, so the file is there once the image is built with it.
+The DAGs run in the pools named in the tracked `pools.json` (`openf1`, `fia`, `vertex`), and a task in a pool that doesn't exist is never scheduled. On any stack that lacks one of them (a fresh stack, or one older than a new pool), import the file: `astro dev run pools import /usr/local/airflow/pools.json`. The import creates the pools it names and sets their slots (and descriptions) to the file's values, overwriting whatever the stack had for those pools; pools it doesn't name are left alone. The image copies the project folder, so the file is there once the image is built with it.
 
 Every fia.com task in both FIA DAGs waits one shared pace before its request: f1data.fia.client.REQUEST_INTERVAL_S, or the Airflow Variable `fia_request_interval_s` (seconds) when it's set. Change the pace there, not in a DAG.
 
