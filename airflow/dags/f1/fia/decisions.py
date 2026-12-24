@@ -15,7 +15,8 @@ so a run only reads PDFs that have no file yet.
 - The decisions are the documents f1data.fia.document_index classifies as one of
   f1data.fia.decisions.KINDS (infringements carry the penalties), worked out from the bucket
   listing the same way fia_document_index does.
-- At most `max_files` a run, newest season first; `years` narrows it.
+- At most `max_files` a run, newest season first; `years` narrows it. It can't be more than Airflow's
+  `max_map_length`, the most tasks one run can map; a backfill bigger than that takes more runs.
 - `outdated` also reads again the PDFs whose file came from an older f1data.fia.decisions.VERSION
   (after a prompt or schema change).
 - `documents` names PDFs to read whatever their state (lake object or file name); it overrides
@@ -35,7 +36,7 @@ fia_lake_decisions when it writes files.
 from datetime import timedelta
 
 from airflow.providers.google.cloud.hooks.gcs import GCSHook
-from airflow.sdk import Param, Variable, dag, get_current_context, task
+from airflow.sdk import Param, Variable, conf, dag, get_current_context, task
 from airflow.sdk.exceptions import AirflowFailException
 from google.auth.transport.requests import AuthorizedSession
 from include.gcloud_lake import bucket_metadata, lake_files_metadata, write_and_upload
@@ -57,6 +58,8 @@ from f1data.lake import lake_table
 from f1data.web import is_transient
 
 MAX_FILES = 50
+# One read_decision task is mapped per PDF, and Airflow fails a run that maps more than this.
+MAX_MAPPED = conf.getint("core", "max_map_length")
 FAILED = "failed"
 # Characters of an error kept in the marker file's metadata.
 _ERROR_CHARS = 500
@@ -128,6 +131,8 @@ def _named(documents: list[str], decisions: list[tuple[int, str]]) -> list[str]:
     if ambiguous:
         raise AirflowFailException(f"in more than one season, give the object name: {ambiguous}")
     todo = list(dict.fromkeys(next(iter(by_name[d])) for d in documents))
+    if len(todo) > MAX_MAPPED:
+        raise AirflowFailException(f"{len(todo)} PDFs named, at most {MAX_MAPPED} a run (max_map_length)")
     print(f"reading {len(todo)} named PDF(s)")
     return todo
 
@@ -186,7 +191,7 @@ def all_decisions_read(uploads):
     tags=["f1", "fia"],
     max_active_runs=1,
     params={
-        "max_files": Param(MAX_FILES, type="integer", minimum=1,
+        "max_files": Param(MAX_FILES, type="integer", minimum=1, maximum=MAX_MAPPED,
                            description="Most PDFs to read this run (newest seasons first); each is one Gemini call"),
         "years": Param(None, type=["array", "null"], examples=[[2026]],
                        description="Only these seasons, e.g. [2026] (empty = every season)"),
