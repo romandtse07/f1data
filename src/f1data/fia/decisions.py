@@ -29,6 +29,9 @@ from f1data.lake import lake_name
 from f1data.web import REQUEST_TIMEOUT_S
 
 ENDPOINT = DECISIONS_ENDPOINT
+# The document_index kinds that are stewards' decisions: an infringement is one that found a breach
+# (and carries the penalty), a decision any other (mostly no further action, protests, reviews).
+KINDS = ("infringement", "decision")
 MODEL = "gemini-3.8-flash"
 LOCATION = "global"
 # Thinking adds tokens without helping on these short, fixed-form documents.
