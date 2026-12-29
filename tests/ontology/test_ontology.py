@@ -108,7 +108,7 @@ def test_mappings_point_to_core_terms(core):
         for target in mappings.objects(None, prop):
             assert target in known, f"{prop} -> {target}"
     for column, table in mappings.subject_objects(MAP.columnOf):
-        assert (table, MAP.rowIs, None) in mappings, f"{column}: table {table} has no rowIs"
+        assert any((table, p, None) in mappings for p in (MAP.rowIs, MAP.noClass)), f"{column}: {table} has no entry"
 
 
 def test_track_crossings_mapping_names_its_openf1_sources():
@@ -164,23 +164,23 @@ def test_owl_nothing_members_are_flagged():
 
 
 def test_holds_follows_the_mapping_convention(core):
-    # holds is a datatype property of the identified class, else of the row class.
+    # holds is a datatype property of the identified class, else of the row class or one another column identifies.
     mappings = load(MAPPINGS)
     expanded = closure(core)
     for column, prop in mappings.subject_objects(MAP.holds):
         if (column, MAP.columnOf, None) not in mappings:
             continue  # a vocabulary: test_vocabularies.py
         assert (prop, RDF.type, OWL.DatatypeProperty) in core, f"{column}: {prop} is no datatype property"
-        targets = list(mappings.objects(column, MAP.identifies))
+        targets = set(mappings.objects(column, MAP.identifies))
+        assert len(targets) <= 1, column
         if not targets:
             table = mappings.value(column, MAP.columnOf)
-            targets = list(mappings.objects(table, MAP.rowIs))
-        assert len(targets) == 1, column
-        target = targets[0]
+            targets = {*mappings.objects(table, MAP.rowIs),
+                       *(c for other in mappings.subjects(MAP.columnOf, table) for c in mappings.objects(other, MAP.identifies))}
         for domain in core.objects(prop, RDFS.domain):
-            related = ((target, RDFS.subClassOf, domain) in expanded
-                       or (domain, RDFS.subClassOf, target) in expanded or domain == target)
-            assert related, f"{column}: {prop} domain {domain} doesn't fit {target}"
+            related = any((target, RDFS.subClassOf, domain) in expanded
+                          or (domain, RDFS.subClassOf, target) in expanded or domain == target for target in targets)
+            assert related, f"{column}: {prop} domain {domain} doesn't fit {sorted(targets)}"
 
 
 LAP = INSTANCES + "\nex:lap5 f1:lapNumber "
