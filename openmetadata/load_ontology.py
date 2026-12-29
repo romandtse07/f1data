@@ -51,7 +51,7 @@ def _quoted(fqn: str) -> str:
 
 
 def create(api: OpenMetadataApi, name: str, description: str, terms: list[GlossaryTerm]) -> int:
-    if _get(api, f"/v1/glossaries/name/{_quoted(name)}") is not None:
+    if _get(api, f"/v1/glossaries/name/{_quoted(name)}?include=all") is not None:  # soft-deleted ones count: they hold the name
         raise SystemExit(f"glossary {name} exists already: --delete it first")
     api._call("POST", "/v1/glossaries", {"name": name, "description": description})
     fqns = glossary_term_fqns(terms, name)
@@ -61,7 +61,7 @@ def create(api: OpenMetadataApi, name: str, description: str, terms: list[Glossa
 
 
 def delete(api: OpenMetadataApi, name: str) -> bool:
-    glossary = _get(api, f"/v1/glossaries/name/{_quoted(name)}")
+    glossary = _get(api, f"/v1/glossaries/name/{_quoted(name)}?include=all")
     if glossary is None:
         return False
     api._call("DELETE", f"/v1/glossaries/{glossary['id']}?recursive=true&hardDelete=true")
