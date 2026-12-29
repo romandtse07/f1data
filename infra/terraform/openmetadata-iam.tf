@@ -45,4 +45,7 @@ resource "google_service_account_iam_member" "openmetadata_impersonation" {
   service_account_id = google_service_account.openmetadata_service_acct.name
   role               = "roles/iam.serviceAccountTokenCreator"
   member             = "user:${var.project_email}"
+
+  # Refused under the organisation's member restriction until org-policy.tf allows the login.
+  depends_on = [google_org_policy_policy.legacy_member_domains]
 }
