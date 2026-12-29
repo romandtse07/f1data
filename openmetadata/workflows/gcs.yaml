@@ -1,3 +1,4 @@
+# No apostrophes in this file: on Windows os.path.expandvars stops expanding inside single quotes.
 # The lake bucket into the f1data_lake storage service (f1data.openmetadata.LAKE_SERVICE): one
 # container per lake table, columns read from a sample parquet file. Which prefixes are tables
 # comes from the manifest write_lake_manifest.py writes (README.md). Run from openmetadata/:

@@ -1,3 +1,4 @@
+# No apostrophes in this file: on Windows os.path.expandvars stops expanding inside single quotes.
 # dbt models, tests and lineage onto the tables bigquery.yaml ingested (same service), from the
 # artifacts of the last dbt run in dbt/target. Run from openmetadata/ after `dbt build` (or
 # `dbt docs generate` for catalog.json):

@@ -1,7 +1,8 @@
+# No apostrophes in this file: on Windows os.path.expandvars stops expanding inside single quotes.
 # BigQuery metadata (the bronze and silver datasets) into the f1data_bigquery service
 # (f1data.openmetadata.BIGQUERY_SERVICE). Run from openmetadata/ with .venv-om (README.md):
 #   ..\.venv-om\Scripts\metadata ingest -c workflows\bigquery.yaml
-# No key file: ADC (the host's gcloud login) impersonates OM_SERVICE_ACCOUNT, which can read
+# No key file: ADC (the gcloud login on the host) impersonates OM_SERVICE_ACCOUNT, which can read
 # metadata and run INFORMATION_SCHEMA queries, nothing else (infra/terraform/openmetadata-iam.tf).
 source:
   type: bigquery
@@ -15,7 +16,7 @@ source:
           projectId: ${GCP_PROJECT}
         gcpImpersonateServiceAccount:
           impersonateServiceAccount: ${OM_SERVICE_ACCOUNT}
-      # INFORMATION_SCHEMA queries go to this location: the datasets' (tofu output bronze_location).
+      # INFORMATION_SCHEMA queries go to this location: where the datasets are (tofu output bronze_location).
       usageLocation: ${BQ_LOCATION}
       # Policy tags need Data Catalog access; there are none.
       includePolicyTags: false

@@ -147,3 +147,9 @@ def test_manifest_from_a_gcloud_listing(scripts, tmp_path):
 def test_manifest_refuses_objects_from_another_bucket(scripts, tmp_path):
     with pytest.raises(ValueError, match="outside"):
         scripts.manifest.write_manifest(["gs://other/openf1/laps/year=2024/part-0.parquet"], "bkt", tmp_path / "m.json")
+
+
+@pytest.mark.parametrize("workflow", sorted((OM_DIR / "workflows").glob("*.yaml")), ids=lambda p: p.name)
+def test_workflow_templates_have_no_single_quotes(workflow):
+    # metadata ingest fills ${VARS} with os.path.expandvars, which on Windows skips quoted text.
+    assert "'" not in workflow.read_text(encoding="utf-8")

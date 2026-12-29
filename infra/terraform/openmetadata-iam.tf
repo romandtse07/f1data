@@ -1,4 +1,4 @@
-# OpenMetadata's ingestion identity: reads metadata of the bronze and silver datasets and lists
+# OpenMetadata's ingestion identity: reads BigQuery metadata (bronze, silver) and lists
 # the lake bucket. No data reads in BigQuery (profiling is off), no writes anywhere.
 resource "google_service_account" "openmetadata_service_acct" {
   account_id   = "openmetadata-reader"
@@ -13,17 +13,12 @@ resource "google_project_iam_member" "openmetadata_bq_job_user" {
   member  = "serviceAccount:${google_service_account.openmetadata_service_acct.email}"
 }
 
-# Table and view metadata, not rows
-resource "google_bigquery_dataset_iam_member" "openmetadata_bronze_metadata" {
-  dataset_id = google_bigquery_dataset.layer["bronze"].dataset_id
-  role       = "roles/bigquery.metadataViewer"
-  member     = "serviceAccount:${google_service_account.openmetadata_service_acct.email}"
-}
-
-resource "google_bigquery_dataset_iam_member" "openmetadata_silver_metadata" {
-  dataset_id = google_bigquery_dataset.layer["silver"].dataset_id
-  role       = "roles/bigquery.metadataViewer"
-  member     = "serviceAccount:${google_service_account.openmetadata_service_acct.email}"
+# Table and view metadata, not rows. Project-wide: the connector queries the region-level
+# INFORMATION_SCHEMA views (TABLES, TABLE_STORAGE), which a dataset-level grant doesn't cover.
+resource "google_project_iam_member" "openmetadata_bq_metadata" {
+  project = var.project_id
+  role    = "roles/bigquery.metadataViewer"
+  member  = "serviceAccount:${google_service_account.openmetadata_service_acct.email}"
 }
 
 # The GCS connector looks the bucket up by name (storage.buckets.get)...
