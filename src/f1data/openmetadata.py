@@ -191,3 +191,107 @@ def lineage_request(edge: Edge, source_id: str, target_id: str) -> dict:
             },
         },
     }
+
+
+# --- The ontology as a glossary ---------------------------------------------------------------
+
+GLOSSARY = "f1data_ontology"
+PROPERTIES_TERM = "Properties"  # parent of the datatype properties, apart from the classes
+
+
+class GlossaryTerm(NamedTuple):
+    name: str
+    parent: str | None  # a term name in the same glossary; None for a top-level term
+    iri: str
+    display_name: str | None
+    description: str
+    synonyms: tuple[str, ...]
+
+
+def glossary_terms(graph) -> list[GlossaryTerm]:
+    """The named classes, datatype properties and individuals of an ontology graph as glossary
+    terms, parents before children. A class's parent is its named superclass (restrictions are
+    left out), an individual's its class, a property's PROPERTIES_TERM. Object properties and
+    the other axioms have no place in a glossary and are left out."""
+    from rdflib import OWL, RDF, RDFS, SKOS, URIRef
+
+    def local(iri) -> str:
+        return str(iri).rsplit("#", 1)[-1].rsplit("/", 1)[-1]
+
+    def text(subject, predicate) -> str | None:
+        value = graph.value(subject, predicate)
+        return str(value) if value is not None else None
+
+    classes = {c for c in graph.subjects(RDF.type, OWL.Class) if isinstance(c, URIRef)}
+
+    def term(subject, parent) -> GlossaryTerm:
+        label = text(subject, RDFS.label)
+        return GlossaryTerm(
+            name=local(subject),
+            parent=parent,
+            iri=str(subject),
+            display_name=label,
+            description=text(subject, RDFS.comment) or label or local(subject),
+            synonyms=tuple(sorted(str(s) for s in graph.objects(subject, SKOS.altLabel))),
+        )
+
+    def named_parent(subject, predicate):
+        found = sorted(o for o in graph.objects(subject, predicate) if o in classes)
+        if len(found) > 1:
+            raise ValueError(f"{subject} has more than one named parent: {found}")
+        return local(found[0]) if found else None
+
+    class_terms = {c: term(c, named_parent(c, RDFS.subClassOf)) for c in classes}
+    ordered: list[GlossaryTerm] = []
+    placed: set[str] = set()
+
+    def place(c) -> None:
+        t = class_terms[c]
+        if t.name in placed:
+            return
+        if t.parent is not None:
+            place(next(p for p in classes if local(p) == t.parent))
+        ordered.append(t)
+        placed.add(t.name)
+
+    for c in sorted(classes):
+        place(c)
+    individuals = sorted(graph.subjects(RDF.type, OWL.NamedIndividual))
+    ordered += [term(i, named_parent(i, RDF.type)) for i in individuals]
+    properties = sorted(graph.subjects(RDF.type, OWL.DatatypeProperty))
+    if properties:
+        ordered.append(GlossaryTerm(PROPERTIES_TERM, None, "", None, "Datatype properties: the attributes classes carry.", ()))
+        ordered += [term(p, PROPERTIES_TERM) for p in properties]
+
+    seen: dict[str, str] = {}
+    for t in ordered:
+        key = t.name.casefold()
+        if key in seen:
+            raise ValueError(f"term names differ only by case: {seen[key]} and {t.name}")
+        seen[key] = t.name
+    return ordered
+
+
+def glossary_term_fqns(terms: Sequence[GlossaryTerm], glossary: str = GLOSSARY) -> dict[str, str]:
+    """Each term's FQN: the glossary, then its ancestors' names, then its own."""
+    parents = {t.name: t.parent for t in terms}
+
+    def path(name: str) -> list[str]:
+        parent = parents[name]
+        return (path(parent) if parent else []) + [name]
+
+    return {t.name: build_fqn(glossary, *path(t.name)) for t in terms}
+
+
+def glossary_term_request(term: GlossaryTerm, fqns: Mapping[str, str], glossary: str = GLOSSARY) -> dict:
+    """The body of OpenMetadata's POST /v1/glossaryTerms for a term."""
+    body = {"glossary": build_fqn(glossary), "name": term.name, "description": term.description}
+    if term.parent:
+        body["parent"] = fqns[term.parent]
+    if term.iri:
+        body["iri"] = term.iri
+    if term.display_name:
+        body["displayName"] = term.display_name
+    if term.synonyms:
+        body["synonyms"] = list(term.synonyms)
+    return body

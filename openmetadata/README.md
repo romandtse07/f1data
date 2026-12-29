@@ -146,6 +146,20 @@ VM's own service account as the ADC source. Profiling and sample data are off: n
 The service names in the workflows are `f1data.openmetadata.LAKE_SERVICE` and
 `BIGQUERY_SERVICE`; the lineage script resolves names under them, so change both together.
 
+## Ontology glossary
+
+`load_ontology.py` loads `src/f1data/ontology/core.ttl` as the glossary
+`f1data.openmetadata.GLOSSARY`: classes under their superclass, individuals under their class,
+datatype properties under one `PROPERTIES_TERM`. Object properties and other axioms stay out, and
+reasoning stays in `f1data.ontology`. The repo is the master copy: change `core.ttl`, then delete
+and reload.
+
+```powershell
+..\.venv\Scripts\python load_ontology.py "--dry-run"
+..\.venv\Scripts\python load_ontology.py
+..\.venv\Scripts\python load_ontology.py "--delete"
+```
+
 ## Moving to a VM
 
 Nothing here is tied to this machine: named volumes, settings in `.env`, keys in `keys/`. On a VM,
