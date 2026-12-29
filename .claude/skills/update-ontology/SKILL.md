@@ -15,7 +15,7 @@ change they describe.
 |---|---|
 | New table, model or seed | An entry with `map:status "draft"` and either `map:rowIs` a class or `map:noClass` and why |
 | Renamed or removed table or column | Rename or remove its entry, its columns and every `map:builtFrom` naming it |
-| New column | An entry if it names a thing (`map:identifies`) or holds a core property (`map:holds`); otherwise nothing |
+| New column | An entry if it names a thing (`map:identifies`), holds a core property (`map:holds`) or takes codes (`map:codesFrom`); otherwise nothing. Always one if a table it reads maps that name |
 | New code | An entry with `map:means` a core term or `map:noClass` and why |
 | New closed set of codes | A `map:Vocabulary`, `map:codesFrom` on the columns that use it, and its codes in `tests/ontology/test_vocabularies.py` |
 | A table's sources change | `map:builtFrom`, if the source matters to what the rows mean |
@@ -37,7 +37,7 @@ a property, a domain and a range. Prefer `map:noClass` to a class nothing else w
 
     .venv\Scripts\python -m pytest tests/ontology
 
-- `test_tables.py`: every table has an entry, mapped columns exist, bronze types fit, sources are real inputs.
+- `test_tables.py`: every table has an entry, mapped columns exist and stay mapped in the models that pass them on, bronze types fit, sources are real inputs.
 - `test_vocabularies.py`: every code has a meaning.
 - `test_ontology.py`: the core is consistent and the mappings follow the conventions.
 

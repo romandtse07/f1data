@@ -42,6 +42,7 @@ FILE_FOLDERS = {lake_table(fia.SOURCE, folder) for folder in (documents.FOLDER, 
 
 
 def _bronze_schemas() -> dict[str, pa.Schema]:
+    """Every bronze table's columns: its files', and the year= folder every lake file is under (lake_name)."""
     schemas = {
         **{(OPENF1, e): dim_table(e, []).schema for e in DIM_KEYS},
         **{(OPENF1, e): pa.schema([*columns.items(), ("extras", pa.string())]) for e, columns in FCT_COLUMNS.items()},
@@ -56,7 +57,11 @@ def _bronze_schemas() -> dict[str, pa.Schema]:
         (fia.SOURCE, fia.DECISIONS_ENDPOINT): decisions.SCHEMA,
         **NATIVE_TABLES,
     }
-    return {f"{BRONZE_DATASET}.{bronze_table_name(*key)}": schema for key, schema in schemas.items()}
+    return {
+        f"{BRONZE_DATASET}.{bronze_table_name(*key)}":
+            schema if key in NATIVE_TABLES or "year" in schema.names else schema.append(pa.field("year", pa.int64()))
+        for key, schema in schemas.items()
+    }
 
 
 BRONZE = _bronze_schemas()
@@ -150,15 +155,19 @@ def columns(table: str) -> frozenset[str]:
 
 
 @cache
-def _inputs(name: str) -> frozenset[str]:
-    """Every table a model reads, straight or through other models."""
-    if name in SEEDS:
+def _reads(table: str) -> frozenset[str]:
+    """The tables a model reads itself; none for a seed or a bronze table."""
+    if MODEL_OF.get(table) not in MODELS:
         return frozenset()
-    sql = MODELS[name].read_text(encoding="utf-8")
-    found = {f"{BRONZE_DATASET}.{bronze_table_name(*source)}" for source in _SOURCE.findall(sql)}
-    for ref in _REF.findall(sql):
-        found |= {SILVER[ref], *_inputs(ref)}
-    return frozenset(found)
+    sql = MODELS[MODEL_OF[table]].read_text(encoding="utf-8")
+    return frozenset({SILVER[ref] for ref in _REF.findall(sql)}
+                     | {f"{BRONZE_DATASET}.{bronze_table_name(*source)}" for source in _SOURCE.findall(sql)})
+
+
+@cache
+def _inputs(table: str) -> frozenset[str]:
+    """Every table a model reads, straight or through other models."""
+    return _reads(table).union(*map(_inputs, _reads(table)))
 
 
 @pytest.fixture(scope="module")
@@ -223,6 +232,26 @@ def test_mapped_columns_exist(mappings):
             assert len(path) == 1 and path[0] in columns(table), f"{column}: no such column"
 
 
+def test_a_column_mapped_on_a_table_is_mapped_where_a_model_passes_it_on(mappings):
+    mapped = {_name(c) for c in mappings.subjects(MAP.columnOf)}
+    missing = {f"{table}.{column} (mapped on {source})"
+               for table in SILVER.values() for source in _reads(table) for column in columns(table)
+               if f"{source}.{column}" in mapped and f"{table}.{column}" not in mapped}
+    assert not missing, "map these, or say with map:noClass why they mean something else"
+
+
+def test_a_mapped_column_says_something(mappings):
+    for column in mappings.subjects(MAP.columnOf):
+        assert any((column, p, None) in mappings
+                   for p in (MAP.rowIs, MAP.identifies, MAP.holds, MAP.codesFrom, MAP.noClass)), column
+
+
+def test_everything_is_described_in_one_place():
+    subjects = re.findall(r"^(asset:\S+|<[^>]+>) ", MAPPINGS.read_text(encoding="utf-8"), re.MULTILINE)
+    assert len(subjects) > len(TABLES)
+    assert {s for s in subjects if subjects.count(s) > 1} == set()
+
+
 def _fits(range_: URIRef, type_: pa.DataType) -> bool:
     return type_ is not None and {
         XSD.integer: pa.types.is_integer,
@@ -253,7 +282,7 @@ def test_built_from_names_real_inputs(mappings):
         assert name in TABLES | FILE_FOLDERS, f"{table}: no such source {name}"
         assert name != table, table
         if table in MODEL_OF:
-            assert name in _inputs(MODEL_OF[table]), f"{table} no longer reads {name}"
+            assert name in _inputs(table), f"{table} no longer reads {name}"
 
 
 def test_models_and_computed_tables_say_what_they_are_built_from(mappings):
@@ -305,4 +334,6 @@ def test_a_missing_column_is_noticed():
     assert "lap_number" in columns(f"{SILVER_DATASET}.stg_openf1__laps")
     assert "lap_no" not in columns(f"{SILVER_DATASET}.stg_openf1__laps")
     assert _bronze_type(f"{BRONZE_DATASET}.openf1__laps", ["lap_number"]) is None  # it's in payload
+    assert pa.types.is_integer(_bronze_type(f"{BRONZE_DATASET}.fia__document_index", ["year"]))  # the folder's
+    assert _bronze_type(f"{BRONZE_DATASET}.track__segments", ["year"]) is None  # no folders: loaded, not external
     assert pa.types.is_string(_bronze_type(f"{BRONZE_DATASET}.fia__decisions", ["penalties", "unit"]))
