@@ -1,21 +1,22 @@
 # Core F1 ontology: the domain the lake describes, with no tables or columns in it
 # (those go in mappings.ttl). Kept to the OWL 2 DL profile so OpenMetadata can load it;
 # reasoning runs outside, in f1data.ontology (OWL RL with owlrl).
-# The namespace IRI is a placeholder until one is chosen.
+# The IRIs are under the repo's GitHub Pages address, so renaming the account or the repo breaks
+# them; nothing is published there yet.
 # Measurements read from float columns (FLOAT64, float32) have range xsd:double, which
 # OWL keeps apart from xsd:decimal, xsd:integer and xsd:float: none of the measurements is
 # an exact decimal yet. Write float32 values as xsd:double too (rdflib does, for the Python
 # floats pyarrow gives); an xsd:float literal is flagged. Identities that need scoping are
 # owl:hasKey axioms on their class; f1data.ontology applies them, not owlrl.
 
-@prefix f1:   <https://example.org/f1/core#> .
+@prefix f1:   <https://romandtse07.github.io/f1data/ontology/core#> .
 @prefix owl:  <http://www.w3.org/2002/07/owl#> .
 @prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
 @prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
 
-<https://example.org/f1/core> a owl:Ontology ;
+<https://romandtse07.github.io/f1data/ontology/core> a owl:Ontology ;
   rdfs:label "F1 core ontology"@en ;
   rdfs:comment "Concepts of Formula 1 racing as the f1data lake records them: calendar, track, entries, laps, tyres, decisions and FIA documents."@en ;
   owl:versionInfo "0.1.0" .

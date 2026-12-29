@@ -27,8 +27,8 @@ HERE = Path(__file__).parent
 CORE = HERE / "core.ttl"
 MAPPINGS = HERE / "mappings.ttl"
 
-F1 = Namespace("https://example.org/f1/core#")
-MAP = Namespace("https://example.org/f1/mapping#")
+F1 = Namespace("https://romandtse07.github.io/f1data/ontology/core#")
+MAP = Namespace("https://romandtse07.github.io/f1data/ontology/mapping#")
 # Where owlrl writes the inconsistencies it finds.
 _ERR = Namespace("http://www.daml.org/2002/03/agents/agent-ont#")
 # Each XSD datatype's base type, so a value of a derived type fits a range of its ancestor.

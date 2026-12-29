@@ -10,8 +10,8 @@ OWL2_DATATYPES = {URIRef("http://www.w3.org/2001/XMLSchema#" + t)
                   for t in ("string", "integer", "decimal", "double", "boolean", "dateTime")} | {RDFS.Literal}
 
 INSTANCES = """
-@prefix f1: <https://example.org/f1/core#> .
-@prefix ex: <https://example.org/f1/test#> .
+@prefix f1: <https://romandtse07.github.io/f1data/ontology/core#> .
+@prefix ex: <https://romandtse07.github.io/f1data/ontology/test#> .
 ex:s2024 a f1:Season .
 ex:bahrain a f1:GrandPrix ; f1:inSeason ex:s2024 .
 ex:race a f1:RaceSession ; f1:sessionOf ex:bahrain .
@@ -100,7 +100,7 @@ def test_mappings_point_to_core_terms(core):
 
 def test_track_crossings_mapping_names_its_openf1_sources():
     mappings = load(MAPPINGS)
-    table = URIRef("https://example.org/f1/asset/bronze_multiviewer.track_crossings")
+    table = URIRef("https://romandtse07.github.io/f1data/ontology/asset/bronze_multiviewer.track_crossings")
     sources = {str(s) for s in mappings.objects(table, MAP.builtFrom)}
     assert any("openf1" in s for s in sources)
     assert (table, MAP.rowIs, F1.SegmentCrossing) in mappings
@@ -110,7 +110,7 @@ def test_instances_are_consistent_and_infer_structure(core):
     g = load(CORE)
     g.parse(data=INSTANCES, format="turtle")
     assert inconsistencies(g) == []
-    ex = "https://example.org/f1/test#"
+    ex = "https://romandtse07.github.io/f1data/ontology/test#"
     expanded = closure(g)
     # partOf is transitive; duringSession comes from ofEntry o entryIn.
     assert (URIRef(ex + "race"), F1.partOf, URIRef(ex + "s2024")) in expanded
@@ -136,7 +136,7 @@ def test_inconsistent_instances_are_flagged(bad, expected):
 
 def test_an_infringement_is_a_decision_document_and_no_summons():
     g = load(CORE)
-    doc = URIRef("https://example.org/f1/test#doc")
+    doc = URIRef("https://romandtse07.github.io/f1data/ontology/test#doc")
     g.add((doc, RDF.type, F1.InfringementDecision))
     assert inconsistencies(g) == []
     assert (doc, RDF.type, F1.DecisionDocument) in closure(g)
@@ -146,7 +146,7 @@ def test_an_infringement_is_a_decision_document_and_no_summons():
 
 def test_owl_nothing_members_are_flagged():
     g = load(CORE)
-    g.add((URIRef("https://example.org/f1/test#x"), RDF.type, OWL.Nothing))
+    g.add((URIRef("https://romandtse07.github.io/f1data/ontology/test#x"), RDF.type, OWL.Nothing))
     assert any("Nothing" in m for m in inconsistencies(g))
 
 
@@ -214,7 +214,7 @@ def test_float_values_pass_on_every_double_property(core):
             F1.atDistance, F1.stopDuration} <= set(props)
     for i, prop in enumerate(props):
         g = load(CORE)
-        subject = URIRef(f"https://example.org/f1/test#x{i}")
+        subject = URIRef(f"https://romandtse07.github.io/f1data/ontology/test#x{i}")
         for domain in core.objects(prop, RDFS.domain):
             g.add((subject, RDF.type, domain))
         g.add((subject, prop, Literal(91.25)))  # rdflib types a Python float xsd:double
@@ -222,8 +222,8 @@ def test_float_values_pass_on_every_double_property(core):
 
 
 CARS = """
-@prefix f1: <https://example.org/f1/core#> .
-@prefix ex: <https://example.org/f1/test#> .
+@prefix f1: <https://romandtse07.github.io/f1data/ontology/core#> .
+@prefix ex: <https://romandtse07.github.io/f1data/ontology/test#> .
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
 ex:s2024 a f1:Season . ex:s2025 a f1:Season .
 ex:mercedes a f1:Team . ex:ferrari a f1:Team .
@@ -237,7 +237,7 @@ def test_season_scoped_cars_with_one_number_stay_distinct():
     g.parse(data=CARS, format="turtle")
     assert inconsistencies(g) == []
     expanded = closure(g)
-    ex = "https://example.org/f1/test#"
+    ex = "https://romandtse07.github.io/f1data/ontology/test#"
     for a, b in (("car44_2024", "car44_2025"), ("mercedes", "ferrari")):
         assert (URIRef(ex + a), OWL.sameAs, URIRef(ex + b)) not in expanded
 
@@ -246,7 +246,7 @@ def test_car_key_merges_one_car_named_twice():
     g = load(CORE)
     g.parse(data=CARS + "ex:other44 a f1:Car ; f1:carNumber 44 ; f1:carSeason ex:s2024 ; f1:carOf ex:mercedes .",
             format="turtle")
-    ex = "https://example.org/f1/test#"
+    ex = "https://romandtse07.github.io/f1data/ontology/test#"
     assert (URIRef(ex + "other44"), OWL.sameAs, URIRef(ex + "car44_2024")) in closure(g)
 
 
@@ -273,7 +273,7 @@ def test_scoped_identities_are_scoped_in_mappings(core):
 
 
 def _same(g: Graph, a: str, b: str) -> bool:
-    ex = "https://example.org/f1/test#"
+    ex = "https://romandtse07.github.io/f1data/ontology/test#"
     return (URIRef(ex + a), OWL.sameAs, URIRef(ex + b)) in closure(g)
 
 
@@ -306,8 +306,8 @@ def test_a_key_merge_feeds_back_into_reasoning():
 
 
 LAYOUTS = """
-@prefix f1: <https://example.org/f1/core#> .
-@prefix ex: <https://example.org/f1/test#> .
+@prefix f1: <https://romandtse07.github.io/f1data/ontology/core#> .
+@prefix ex: <https://romandtse07.github.io/f1data/ontology/test#> .
 ex:bahrain a f1:Circuit .
 ex:gp a f1:Layout ; f1:layoutOf ex:bahrain ; f1:layoutYear 2020 ; f1:layoutName "Grand Prix" .
 ex:outer a f1:Layout ; f1:layoutOf ex:bahrain ; f1:layoutYear 2020 ; f1:layoutName "Outer" .
@@ -327,7 +327,7 @@ def test_two_layouts_of_one_circuit_and_year_stay_distinct():
 def test_float32_values_go_in_as_double_and_xsd_float_is_flagged():
     g = load(CORE)
     g.parse(data=LAYOUTS, format="turtle")
-    ex = "https://example.org/f1/test#"
+    ex = "https://romandtse07.github.io/f1data/ontology/test#"
     g.add((URIRef(ex + "gp"), F1.lapLength, Literal(float(np.float32(5412.3)))))
     assert inconsistencies(g) == []
     g.add((URIRef(ex + "outer"), F1.lapLength,

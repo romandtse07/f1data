@@ -8,7 +8,7 @@ from rdflib import OWL, RDF, Graph, Namespace, URIRef
 from f1data.fia import decisions
 from f1data.ontology import CORE, F1, MAP, MAPPINGS, closure, inconsistencies, load
 
-CODE = Namespace("https://example.org/f1/code/")
+CODE = Namespace("https://romandtse07.github.io/f1data/ontology/code/")
 SEEDS = Path(__file__).parents[2] / "dbt" / "seeds"
 # Seeds of codes (field, code, description), and what their fields' vocabularies start with.
 CODE_SEEDS = {"documents/fia_document_codes.csv": "document", "race_control/race_control_codes.csv": "race_control"}
@@ -80,8 +80,8 @@ def test_meanings_are_core_terms(mappings):
 
 
 PENALTIES = """
-@prefix f1: <https://example.org/f1/core#> .
-@prefix ex: <https://example.org/f1/test#> .
+@prefix f1: <https://romandtse07.github.io/f1data/ontology/core#> .
+@prefix ex: <https://romandtse07.github.io/f1data/ontology/test#> .
 ex:entry a f1:Entry . ex:team a f1:Team . ex:principal a f1:Person . ex:driver a f1:Driver .
 ex:grid a f1:GridPenalty ; f1:penalisesEntry ex:entry .
 ex:fine a f1:Fine ; f1:penalisesTeam ex:team .
@@ -94,7 +94,7 @@ def test_penalties_fall_on_entries_teams_and_people():
     g = load(CORE)
     g.parse(data=PENALTIES, format="turtle")
     assert inconsistencies(g) == []
-    ex = "https://example.org/f1/test#"
+    ex = "https://romandtse07.github.io/f1data/ontology/test#"
     assert (URIRef(ex + "fine"), F1.penalises, URIRef(ex + "team")) in closure(g)
 
 
