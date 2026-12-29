@@ -6,6 +6,8 @@ pdfplumber
 numpy
 pandas
 tzdata
+rdflib
+owlrl
 
 #from astro image to get dev going for now
 apache-airflow==3.4.0

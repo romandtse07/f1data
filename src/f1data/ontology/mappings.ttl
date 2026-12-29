@@ -1,0 +1,154 @@
+# Which lake tables and columns carry which core concepts (core.ttl). Kept apart from the
+# core so the ontology says nothing about storage.
+#
+# Maintained by LLM drafts plus human review: a draft entry carries map:status "draft"
+# until someone checks it against the table, then "reviewed". Only annotation properties,
+# so loading this beside core.ttl keeps the graph in OWL 2 DL.
+#
+# Convention: a column that map:identifies a class names one member of it (a key, or a
+# value naming an individual such as a tyre compound). A column's map:holds property is a
+# datatype property of the class the column identifies, or of the table's map:rowIs when
+# it identifies none. The property's domain must be that class, a superclass, or a
+# subclass (a nullable column, such as corner_number on straights).
+# A column that identifies a class with an owl:hasKey (Car, Layout) or one only unique
+# within its parent (TrackSegment) names the other parts of the identity with map:scopedBy:
+# driver_number picks out a car only with the season and team (numbers move teams).
+# A key part a table doesn't have is named with map:keyNotInTable and explained in a note;
+# rows of that table are then never merged by the key.
+#
+# map:builtFrom records what a table's rows mean in terms of their sources; run-level
+# lineage (which job read which file) belongs to OpenLineage, not here.
+
+@prefix f1:    <https://example.org/f1/core#> .
+@prefix map:   <https://example.org/f1/mapping#> .
+@prefix asset: <https://example.org/f1/asset/> .
+@prefix owl:   <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs:  <http://www.w3.org/2000/01/rdf-schema#> .
+
+<https://example.org/f1/mapping> a owl:Ontology ;
+  rdfs:label "F1 lake mappings"@en ;
+  rdfs:comment "Example mappings from lake tables and columns to core concepts."@en ;
+  owl:imports <https://example.org/f1/core> .
+
+map:rowIs a owl:AnnotationProperty ;
+  rdfs:label "row is"@en ;
+  rdfs:comment "The core class one row of a table describes."@en .
+map:columnOf a owl:AnnotationProperty ;
+  rdfs:label "column of"@en ;
+  rdfs:comment "The table a column belongs to."@en .
+map:identifies a owl:AnnotationProperty ;
+  rdfs:label "identifies"@en ;
+  rdfs:comment "The core class a key column picks out one member of."@en .
+map:holds a owl:AnnotationProperty ;
+  rdfs:label "holds"@en ;
+  rdfs:comment "The core property a column's values are values of."@en .
+map:scopedBy a owl:AnnotationProperty ;
+  rdfs:label "scoped by"@en ;
+  rdfs:comment "A core property whose value, with the column's, picks out one member of the class it identifies."@en .
+map:keyNotInTable a owl:AnnotationProperty ;
+  rdfs:label "key not in table"@en ;
+  rdfs:comment "A key property of the identified class that the table has no column for."@en .
+map:builtFrom a owl:AnnotationProperty ;
+  rdfs:label "built from"@en ;
+  rdfs:comment "A table or lake path whose data a table's rows are derived from."@en .
+map:status a owl:AnnotationProperty ;
+  rdfs:label "status"@en ;
+  rdfs:comment "draft (LLM-written, unchecked) or reviewed."@en .
+map:note a owl:AnnotationProperty ;
+  rdfs:label "note"@en ;
+  rdfs:comment "What a reader of the mapping should know."@en .
+
+# OpenF1 laps
+
+asset:bronze_openf1.laps map:rowIs f1:Lap ; map:status "draft" .
+asset:bronze_openf1.laps.session_key map:columnOf asset:bronze_openf1.laps ; map:identifies f1:Session .
+asset:bronze_openf1.laps.driver_number map:columnOf asset:bronze_openf1.laps ; map:identifies f1:Car ;
+  map:holds f1:carNumber ; map:scopedBy f1:carSeason , f1:carOf ;
+  map:note "Season from session_key's meeting, team from bronze_openf1.drivers for the session." .
+asset:bronze_openf1.laps.lap_number map:columnOf asset:bronze_openf1.laps ; map:holds f1:lapNumber .
+
+# OpenF1 stints, parsed
+
+asset:silver_staging.stg_openf1__stints map:rowIs f1:Stint ; map:status "draft" ;
+  map:builtFrom asset:bronze_openf1.stints .
+asset:silver_staging.stg_openf1__stints.compound map:columnOf asset:silver_staging.stg_openf1__stints ;
+  map:identifies f1:TyreCompound ;
+  map:note "Nominal SOFT/MEDIUM/HARD for the meeting, not Pirelli's C-numbers; also UNKNOWN in some rows." .
+asset:silver_staging.stg_openf1__stints.tyre_age_at_start map:columnOf asset:silver_staging.stg_openf1__stints ;
+  map:holds f1:tyreAgeAtStart .
+
+# Segments: MultiViewer's corner numbering on a centerline that may be OpenF1's
+
+asset:bronze_multiviewer.track_segments map:rowIs f1:TrackSegment ; map:status "draft" ;
+  map:builtFrom <https://example.org/f1/asset/lake/multiviewer/track_layout> ,
+    <https://example.org/f1/asset/lake/multiviewer/track_outline> ;
+  map:note "Corner numbers and names from MultiViewer; distances along track_outline's centerline (OpenF1 positions) where a meeting has one." .
+asset:bronze_multiviewer.track_segments.segment map:columnOf asset:bronze_multiviewer.track_segments ;
+  map:identifies f1:TrackSegment ; map:scopedBy f1:segmentOf ;
+  map:note "Unique within the layout (circuit_key, layout_year) and method." .
+asset:bronze_multiviewer.track_segments.start_m map:columnOf asset:bronze_multiviewer.track_segments ;
+  map:holds f1:startDistance .
+asset:bronze_multiviewer.track_segments.corner_number map:columnOf asset:bronze_multiviewer.track_segments ;
+  map:holds f1:cornerNumber .
+asset:bronze_multiviewer.track_segments.layout_year map:columnOf asset:bronze_multiviewer.track_segments ;
+  map:identifies f1:Layout ; map:holds f1:layoutYear ; map:scopedBy f1:layoutOf ;
+  map:keyNotInTable f1:layoutName ;
+  map:note "Identifies the layout together with circuit_key. MultiViewer keeps one layout per circuit_key, so there is no layout name to tell two of one year apart." .
+
+# Track crossings: OpenF1 data, though it sits in bronze_multiviewer
+
+asset:bronze_multiviewer.track_crossings map:rowIs f1:SegmentCrossing ; map:status "draft" ;
+  map:builtFrom <https://example.org/f1/asset/lake/openf1/location> ,
+    asset:bronze_openf1.car_data ,
+    asset:bronze_multiviewer.track_centerline ,
+    asset:bronze_multiviewer.track_segments ,
+    asset:bronze_multiviewer.track_alignment ;
+  map:note "Every timing is from OpenF1 location (and car_data for speed_fit), placed on a centerline: MultiViewer contributes only the segment boundaries and their numbering, and not even the centerline where track_outline built one from OpenF1 positions." .
+asset:bronze_multiviewer.track_crossings.session_key map:columnOf asset:bronze_multiviewer.track_crossings ;
+  map:identifies f1:Session .
+asset:bronze_multiviewer.track_crossings.driver_number map:columnOf asset:bronze_multiviewer.track_crossings ;
+  map:identifies f1:Car ; map:holds f1:carNumber ; map:scopedBy f1:carSeason , f1:carOf .
+asset:bronze_multiviewer.track_crossings.segment map:columnOf asset:bronze_multiviewer.track_crossings ;
+  map:identifies f1:TrackSegment ; map:scopedBy f1:segmentOf .
+asset:bronze_multiviewer.track_crossings.at_m map:columnOf asset:bronze_multiviewer.track_crossings ;
+  map:holds f1:atDistance .
+asset:bronze_multiviewer.track_crossings.linear map:columnOf asset:bronze_multiviewer.track_crossings ;
+  map:holds f1:crossedAt .
+asset:bronze_multiviewer.track_crossings.speed_fit map:columnOf asset:bronze_multiviewer.track_crossings ;
+  map:holds f1:crossedAt .
+asset:bronze_multiviewer.track_crossings.position_fit map:columnOf asset:bronze_multiviewer.track_crossings ;
+  map:holds f1:crossedAt .
+
+# Penalties from race control
+
+asset:silver_race_control.penalties map:rowIs f1:Penalty ; map:status "draft" ;
+  map:builtFrom asset:silver_race_control.steward_messages ;
+  map:note "penalty_type picks the Penalty subclass (time, drive_through, stop_go, reprimand, warning, black_flag/disqualified)." .
+asset:silver_race_control.penalties.penalty_seconds map:columnOf asset:silver_race_control.penalties ;
+  map:holds f1:penaltySeconds .
+asset:silver_race_control.penalties.driver_number map:columnOf asset:silver_race_control.penalties ;
+  map:identifies f1:Car ; map:holds f1:carNumber ; map:scopedBy f1:carSeason , f1:carOf .
+
+# FIA documents
+
+asset:bronze_fia.document_index map:rowIs f1:FIADocument ; map:status "draft" ;
+  map:note "kind picks the subclass: summons, infringement (InfringementDecision), decision (any other DecisionDocument); classification and starting_grid are ClassificationDocument." .
+asset:bronze_fia.document_index.doc_number map:columnOf asset:bronze_fia.document_index ;
+  map:holds f1:documentNumber .
+asset:bronze_fia.document_index.car map:columnOf asset:bronze_fia.document_index ;
+  map:identifies f1:Car ; map:holds f1:carNumber ; map:scopedBy f1:carSeason , f1:carOf ;
+  map:note "The car the document is f1:addressedTo; team from fia_document_cars (OpenF1 drivers at the meeting)." .
+asset:bronze_fia.document_index.published map:columnOf asset:bronze_fia.document_index ;
+  map:holds f1:issuedAt .
+
+# Jolpica results
+
+asset:silver_staging.stg_jolpica__results map:rowIs f1:Result ; map:status "draft" ;
+  map:builtFrom asset:bronze_jolpica.results ;
+  map:note "One row per race entry; the race session is implied by season and round." .
+asset:silver_staging.stg_jolpica__results.grid map:columnOf asset:silver_staging.stg_jolpica__results ;
+  map:holds f1:gridPosition .
+asset:silver_staging.stg_jolpica__results.points map:columnOf asset:silver_staging.stg_jolpica__results ;
+  map:holds f1:points .
+asset:silver_staging.stg_jolpica__results.constructor_id map:columnOf asset:silver_staging.stg_jolpica__results ;
+  map:identifies f1:Team .
