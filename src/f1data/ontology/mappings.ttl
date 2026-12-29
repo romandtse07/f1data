@@ -132,7 +132,7 @@ asset:silver_race_control.penalties.driver_number map:columnOf asset:silver_race
 # FIA documents
 
 asset:bronze_fia.document_index map:rowIs f1:FIADocument ; map:status "draft" ;
-  map:note "kind picks the subclass: summons, infringement, decision; classification and starting_grid are ClassificationDocument." .
+  map:note "kind picks the subclass: summons, infringement (InfringementDecision), decision (any other DecisionDocument); classification and starting_grid are ClassificationDocument." .
 asset:bronze_fia.document_index.doc_number map:columnOf asset:bronze_fia.document_index ;
   map:holds f1:documentNumber .
 asset:bronze_fia.document_index.car map:columnOf asset:bronze_fia.document_index ;

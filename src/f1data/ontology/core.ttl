@@ -412,26 +412,24 @@ f1:FIADocument a owl:Class ;
 f1:StewardsDocument a owl:Class ;
   rdfs:subClassOf f1:FIADocument ;
   rdfs:label "stewards' document"@en ;
-  rdfs:comment "A document from the stewards: a summons, infringement report, decision or hearing note."@en .
+  rdfs:comment "A document from the stewards: a summons, decision or hearing note."@en .
 
 f1:Summons a owl:Class ;
   rdfs:subClassOf f1:StewardsDocument ;
   rdfs:label "summons"@en ;
   rdfs:comment "Calls a team or driver before the stewards over an incident or breach."@en .
 
-f1:InfringementReport a owl:Class ;
-  rdfs:subClassOf f1:StewardsDocument ;
-  rdfs:label "infringement report"@en ;
-  rdfs:comment "Reports a breach to the stewards."@en ;
-  skos:altLabel "infringement"@en , "offence"@en .
-
 f1:DecisionDocument a owl:Class ;
   rdfs:subClassOf f1:StewardsDocument ;
   rdfs:label "decision document"@en ;
+  owl:disjointWith f1:Summons ;
   rdfs:comment "Publishes a stewards' decision and the reasons for it."@en .
 
-[] a owl:AllDisjointClasses ;
-  owl:members ( f1:Summons f1:InfringementReport f1:DecisionDocument ) .
+f1:InfringementDecision a owl:Class ;
+  rdfs:subClassOf f1:DecisionDocument ;
+  rdfs:label "infringement decision"@en ;
+  rdfs:comment "Publishes a stewards' decision that a breach happened, with its penalty."@en ;
+  skos:altLabel "infringement"@en , "offence"@en .
 
 f1:ClassificationDocument a owl:Class ;
   rdfs:subClassOf f1:FIADocument ;

@@ -134,6 +134,16 @@ def test_inconsistent_instances_are_flagged(bad, expected):
     assert any(expected in m for m in inconsistencies(g)), bad
 
 
+def test_an_infringement_is_a_decision_document_and_no_summons():
+    g = load(CORE)
+    doc = URIRef("https://example.org/f1/test#doc")
+    g.add((doc, RDF.type, F1.InfringementDecision))
+    assert inconsistencies(g) == []
+    assert (doc, RDF.type, F1.DecisionDocument) in closure(g)
+    g.add((doc, RDF.type, F1.Summons))
+    assert any("isjoint" in m for m in inconsistencies(g))
+
+
 def test_owl_nothing_members_are_flagged():
     g = load(CORE)
     g.add((URIRef("https://example.org/f1/test#x"), RDF.type, OWL.Nothing))
