@@ -12,11 +12,12 @@ x-server-env: &server-env
   LOG_LEVEL: ${OM_LOG_LEVEL:-INFO}
   OPENMETADATA_HEAP_OPTS: ${OM_HEAP_OPTS:--Xms512m -Xmx1g}
 
-  # Basic auth. The admin (login admin@open-metadata.org) gets OM_ADMIN_PASSWORD when the user is
-  # first created; later changes go through the UI.
+  # Basic auth. The admin (login admin@open-metadata.org) is created with OpenMetadata's default
+  # password, changed at first login (README). A password can't go in this list: "admin:<pw>"
+  # becomes a user of that name, and the server logs it.
   AUTHENTICATION_PROVIDER: basic
   AUTHENTICATION_ENABLE_SELF_SIGNUP: "false"
-  AUTHORIZER_ADMIN_PRINCIPALS: "[admin:${OM_ADMIN_PASSWORD:?set OM_ADMIN_PASSWORD in .env}]"
+  AUTHORIZER_ADMIN_PRINCIPALS: "[admin]"
   AUTHORIZER_PRINCIPAL_DOMAIN: open-metadata.org
   AUTHENTICATION_PUBLIC_KEYS: "[http://localhost:8585/api/v1/system/config/jwks]"
   # Our own signing key (keys/, gitignored), not the one baked into the image.

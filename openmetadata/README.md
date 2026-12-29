@@ -59,9 +59,9 @@ does; `OM_RESTART=unless-stopped` is for a VM.
 
 ## First login
 
-Open http://localhost:8585 and sign in as `admin@open-metadata.org` with `OM_ADMIN_PASSWORD`.
-The password is set only when the admin user is first created: change it later in the UI, not
-in `.env`. Self sign-up is off.
+Open http://localhost:8585 and sign in as `admin@open-metadata.org` with OpenMetadata's default
+password (`admin`), then change it at once: profile menu, Change password. It lives only in
+OpenMetadata's database, never in `.env`. Self sign-up is off.
 
 ## Bot token
 
