@@ -1,0 +1,30 @@
+# The unit tests, on every pull request and on main. They need no network or credentials.
+# airflow/requirements.txt is installed too, so the tests of airflow/include run rather than skip.
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - run: pip install uv
+      - run: uv pip install --system -r requirements.txt -r airflow/requirements.txt
+      - run: python -m pytest
