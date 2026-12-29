@@ -6,6 +6,14 @@
 
 data "google_project" "this" {
   project_id = var.project_id
+
+  lifecycle {
+    # org_id is empty for a project under a folder; the policy below would then allow no org.
+    postcondition {
+      condition     = self.org_id != ""
+      error_message = "The project has no direct organisation parent: set the organisation in allowed_policy_members by hand."
+    }
+  }
 }
 
 resource "google_org_policy_policy" "legacy_member_domains" {

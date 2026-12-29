@@ -120,11 +120,13 @@ VM's own service account as the ADC source. Profiling and sample data are off: n
 
    Rewrite the manifest when a lake table gets its first files. A Python caller (a later Airflow
    task) can build it with `f1data.openmetadata.lake_manifest` from any listing.
-3. **dbt**: after a `dbt build` and `dbt docs generate` (for `catalog.json`) in `dbt/`, point
-   `DBT_TARGET` at that `dbt/target` as an absolute path (the reader doesn't resolve relative
-   ones), then ingest:
+3. **dbt**: after a `dbt build` in `dbt/`, write `catalog.json` to a subfolder so that
+   `run_results.json` keeps the build's test results (`docs generate` writes its own), point
+   `DBT_TARGET` at `dbt/target` as an absolute path (the reader doesn't resolve relative ones),
+   then ingest:
 
    ```powershell
+   Push-Location ..\dbt; dbt docs generate "--target-path" target/docs; Pop-Location
    $env:DBT_TARGET = (Resolve-Path ..\dbt\target).Path -replace '\\', '/'
    ..\.venv-om\Scripts\metadata ingest -c workflows\dbt.yaml
    ```

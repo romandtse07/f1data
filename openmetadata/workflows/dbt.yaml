@@ -1,6 +1,7 @@
 # No apostrophes in this file: on Windows os.path.expandvars stops expanding inside single quotes.
 # dbt models, tests and lineage onto the tables bigquery.yaml ingested (same service), from the
-# artifacts of the last dbt run, after `dbt build` and `dbt docs generate` (for catalog.json).
+# artifacts of the last dbt build, with catalog.json from `dbt docs generate --target-path target/docs`
+# so that run_results.json keeps the build test results.
 # DBT_TARGET is the absolute path of dbt/target, forward slashes: the local reader resolves a
 # relative path against its own install folder, not the current directory.
 source:
@@ -12,7 +13,7 @@ source:
       dbtConfigSource:
         dbtConfigType: local
         dbtManifestFilePath: ${DBT_TARGET}/manifest.json
-        dbtCatalogFilePath: ${DBT_TARGET}/catalog.json
+        dbtCatalogFilePath: ${DBT_TARGET}/docs/catalog.json
         dbtRunResultsFilePath: ${DBT_TARGET}/run_results.json
       dbtUpdateDescriptions: true
       includeTags: true
