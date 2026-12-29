@@ -15,17 +15,13 @@ resource "google_project_iam_member" "openmetadata_bq_job_user" {
 
 # Table and view metadata, not rows
 resource "google_bigquery_dataset_iam_member" "openmetadata_bronze_metadata" {
-  for_each = google_bigquery_dataset.bronze
-
-  dataset_id = each.value.dataset_id
+  dataset_id = google_bigquery_dataset.layer["bronze"].dataset_id
   role       = "roles/bigquery.metadataViewer"
   member     = "serviceAccount:${google_service_account.openmetadata_service_acct.email}"
 }
 
 resource "google_bigquery_dataset_iam_member" "openmetadata_silver_metadata" {
-  for_each = google_bigquery_dataset.silver_domain
-
-  dataset_id = each.value.dataset_id
+  dataset_id = google_bigquery_dataset.layer["silver"].dataset_id
   role       = "roles/bigquery.metadataViewer"
   member     = "serviceAccount:${google_service_account.openmetadata_service_acct.email}"
 }

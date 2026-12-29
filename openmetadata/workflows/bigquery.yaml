@@ -22,10 +22,11 @@ source:
   sourceConfig:
     config:
       type: DatabaseMetadata
-      # The layers in f1data.openmetadata.INGESTED_LAYERS: one dataset each, or one per source/domain.
+      # f1data.openmetadata.INGESTED_DATASETS: bronze.<source>__<endpoint>, silver.<domain>__<model>.
       schemaFilterPattern:
         includes:
-          - ^(bronze|silver)(_.*)?$
+          - ^bronze$
+          - ^silver$
       includeViews: true
       includeDDL: true
       includeTags: false

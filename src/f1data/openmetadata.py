@@ -3,7 +3,7 @@
 The workflows in openmetadata/ ingest the lake bucket into a storage service named LAKE_SERVICE
 and the BigQuery project into a database service named BIGQUERY_SERVICE; keep their
 serviceName in step with these. Each lake table ("openf1/laps") becomes a container under its
-bucket's, each BigQuery table a table under <project>.<dataset>.
+bucket's, each BigQuery table a table under <project>.<dataset> (bronze.openf1__laps).
 
 lake_manifest builds the GCS connector's global manifest (one parquet entry per lake table, with
 its partition keys); lineage_edges turns OpenLineage events, whose dataset names come from
@@ -18,15 +18,16 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import NamedTuple
 
-from f1data.external_tables import LAKE_TABLES
+from f1data.external_tables import BRONZE_DATASET, LAKE_TABLES
 from f1data.lake import lake_table_of, partition_keys
 from f1data.lineage import BIGQUERY_NAMESPACE, DatasetId, lake_folder
 
 LAKE_SERVICE = "f1data_lake"
 BIGQUERY_SERVICE = "f1data_bigquery"
-# The layers ingested (openmetadata/bigquery.yaml): a dataset named after one, or <layer>_<anything>.
-# Lineage to other datasets is skipped.
-INGESTED_LAYERS = ("bronze", "silver")
+# The dbt project's one dataset (google_bigquery_dataset.layer in infra/terraform/bigquery.tf).
+SILVER_DATASET = "silver"
+# The datasets openmetadata/bigquery.yaml ingests; lineage to others is skipped.
+INGESTED_DATASETS = (BRONZE_DATASET, SILVER_DATASET)
 # OpenMetadata's column type for the lake's integer partition folders (INT64 in BigQuery).
 PARTITION_DATA_TYPE = "BIGINT"
 LINEAGE_SOURCE = "OpenLineage"
@@ -112,10 +113,6 @@ def lake_manifest(bucket: str, table_keys: Mapping[str, Sequence[str]]) -> dict:
     return {"entries": entries}
 
 
-def is_ingested_dataset(dataset: str) -> bool:
-    return any(dataset == layer or dataset.startswith(f"{layer}_") for layer in INGESTED_LAYERS)
-
-
 @dataclass(frozen=True)
 class Catalog:
     """Where the ingested entities live: resolves f1data.lineage datasets to them."""
@@ -136,7 +133,7 @@ class Catalog:
             return EntityRef(CONTAINER, lake_container_fqn(self.bucket, table, self.lake_service))
         if dataset.namespace == BIGQUERY_NAMESPACE:
             parts = dataset.name.rsplit(".", 2)
-            if len(parts) != 3 or parts[0] != self.project or not is_ingested_dataset(parts[1]):
+            if len(parts) != 3 or parts[0] != self.project or parts[1] not in INGESTED_DATASETS:
                 return None
             return EntityRef(TABLE, bigquery_table_fqn(*parts, service=self.bigquery_service))
         return None

@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from f1data.lineage import BIGQUERY_NAMESPACE
+from f1data.lineage import BIGQUERY_NAMESPACE, external_table_dataset
 from f1data.openmetadata import Catalog
 
 OM_DIR = Path(__file__).parents[1] / "openmetadata"
@@ -63,13 +63,19 @@ def complete(inputs, outputs, job="dag.task"):
 
 
 LAPS_CONTAINER = "/v1/containers/name/f1data_lake.bkt.openf1%2Flaps"
-LAPS_TABLE = "/v1/tables/name/f1data_bigquery.proj.bronze_openf1.laps"
+# What the renamed external tables report: <project>.bronze.<source>__<endpoint>.
+BRONZE_LAPS = external_table_dataset("proj", "openf1/laps").name
+LAPS_TABLE = f"/v1/tables/name/f1data_bigquery.{BRONZE_LAPS}"
+
+
+def test_bronze_name_is_the_renamed_layout():
+    assert BRONZE_LAPS == "proj.bronze.openf1__laps"
 
 
 def test_push_resolves_ids_and_puts_lineage(scripts):
     om = FakeOpenMetadata({LAPS_CONTAINER: "c1", LAPS_TABLE: "t1"})
     api = scripts.push.OpenMetadataApi(HOST + "/", "tok", urlopen=om)
-    events = lines(complete([("gs://bkt", "openf1/laps")], [(BIGQUERY_NAMESPACE, "proj.bronze_openf1.laps")]))
+    events = lines(complete([("gs://bkt", "openf1/laps")], [(BIGQUERY_NAMESPACE, BRONZE_LAPS)]))
     counts = scripts.push.push(events, Catalog("bkt", "proj"), api, out=io.StringIO())
 
     assert counts == {"edges": 1, "sent": 1, "missing": 0, "skipped_datasets": 0}
@@ -83,7 +89,7 @@ def test_push_resolves_ids_and_puts_lineage(scripts):
 def test_push_skips_edges_to_entities_not_ingested_and_looks_each_up_once(scripts):
     om = FakeOpenMetadata({LAPS_CONTAINER: "c1"})
     api = scripts.push.OpenMetadataApi(HOST, "tok", urlopen=om)
-    pair = ([("gs://bkt", "openf1/laps")], [(BIGQUERY_NAMESPACE, "proj.bronze_openf1.laps")])
+    pair = ([("gs://bkt", "openf1/laps")], [(BIGQUERY_NAMESPACE, BRONZE_LAPS)])
     out = io.StringIO()
     counts = scripts.push.push(lines(complete(*pair, job="a"), complete(*pair, job="b")), Catalog("bkt", "proj"), api, out=out)
 
@@ -109,19 +115,19 @@ def test_push_raises_on_errors_other_than_not_found(scripts):
         raise urllib.error.HTTPError(request.full_url, 401, "Unauthorized", {}, None)
 
     api = scripts.push.OpenMetadataApi(HOST, "tok", urlopen=failing)
-    events = lines(complete([("gs://bkt", "openf1/laps")], [(BIGQUERY_NAMESPACE, "proj.bronze_openf1.laps")]))
+    events = lines(complete([("gs://bkt", "openf1/laps")], [(BIGQUERY_NAMESPACE, BRONZE_LAPS)]))
     with pytest.raises(urllib.error.HTTPError):
         scripts.push.push(events, Catalog("bkt", "proj"), api, out=io.StringIO())
 
 
 def test_dry_run_sends_nothing(scripts, tmp_path, monkeypatch, capsys):
     events = tmp_path / "events.jsonl"
-    events.write_text("".join(lines(complete([("gs://bkt", "openf1/laps")], [(BIGQUERY_NAMESPACE, "proj.bronze_openf1.laps")]))))
+    events.write_text("".join(lines(complete([("gs://bkt", "openf1/laps")], [(BIGQUERY_NAMESPACE, BRONZE_LAPS)]))))
     monkeypatch.setenv("LAKE_BUCKET", "bkt")
     monkeypatch.setenv("GCP_PROJECT", "proj")
     monkeypatch.delenv("OM_BOT_JWT", raising=False)
     assert scripts.push.main([str(events), "--dry-run"]) == 0
-    assert "f1data_lake.bkt.openf1/laps -> f1data_bigquery.proj.bronze_openf1.laps" in capsys.readouterr().out
+    assert f"f1data_lake.bkt.openf1/laps -> f1data_bigquery.{BRONZE_LAPS}" in capsys.readouterr().out
 
 
 def test_manifest_from_a_gcloud_listing(scripts, tmp_path):

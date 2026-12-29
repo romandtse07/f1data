@@ -1,7 +1,7 @@
 # OpenMetadata
 
-A self-hosted OpenMetadata catalog of the lake bucket, the bronze and silver datasets and the dbt
-project, with table-level lineage from Airflow. It runs on demand from this folder: server,
+A self-hosted OpenMetadata catalog of the lake bucket, the `bronze` and `silver` datasets
+(`bronze.<source>__<endpoint>`, `silver.<domain>__<model>`) and the dbt project, with table-level lineage from Airflow. It runs on demand from this folder: server,
 PostgreSQL, OpenSearch and Fuseki (the RDF store, beta, on). Ingestion runs from the host in its
 own venv, `.venv-om`; nothing in the stack schedules it.
 
@@ -132,7 +132,7 @@ VM's own service account as the ADC source. Profiling and sample data are off: n
    ```
 
    It sends one edge per input and output of each completed task, between the entities steps 1
-   and 2 created (names from `f1data.openmetadata`), and lists what it skipped: datasets nothing
+   and 2 created (a lake table's container and its `bronze.<source>__<endpoint>` table, say) (names from `f1data.openmetadata`), and lists what it skipped: datasets nothing
    ingests (the FIA PDFs) and entities not ingested yet. Re-sending an edge is harmless.
 
 The service names in the workflows are `f1data.openmetadata.LAKE_SERVICE` and

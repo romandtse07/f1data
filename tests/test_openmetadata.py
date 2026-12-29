@@ -2,13 +2,14 @@ import json
 
 import pytest
 
-from f1data.external_tables import LAKE_TABLES
+from f1data.external_tables import BRONZE_DATASET, LAKE_TABLES, bronze_table_name
 from f1data.lineage import BIGQUERY_NAMESPACE, DatasetId
 from f1data.openmetadata import (
     BIGQUERY_SERVICE,
     CONTAINER,
     LAKE_SERVICE,
     PARTITION_DATA_TYPE,
+    SILVER_DATASET,
     TABLE,
     Catalog,
     Edge,
@@ -24,6 +25,8 @@ from f1data.openmetadata import (
 
 CATALOG = Catalog("bkt", "proj")
 LAKE = "gs://bkt"
+LAPS = bronze_table_name("openf1", "laps")
+BRONZE_LAPS = f"proj.{BRONZE_DATASET}.{LAPS}"
 
 
 def event(inputs, outputs, *, kind="COMPLETE", job="f1_openf1.extract"):
@@ -112,10 +115,11 @@ def test_manifest_refuses_unknown_tables_and_missing_keys():
 @pytest.mark.parametrize(("dataset", "expected"), [
     (DatasetId(LAKE, "openf1/laps"), container("openf1/laps")),
     (DatasetId(LAKE, "openf1/laps/year=2024/session_key=1/part-0.parquet"), container("openf1/laps")),
-    (DatasetId(BIGQUERY_NAMESPACE, "proj.bronze_openf1.laps"), table("bronze_openf1", "laps")),
-    (DatasetId(BIGQUERY_NAMESPACE, "proj.silver_strategy.stints"), table("silver_strategy", "stints")),
-    # one dataset per layer works too
-    (DatasetId(BIGQUERY_NAMESPACE, "proj.bronze.openf1__laps"), table("bronze", "openf1__laps")),
+    (DatasetId(BIGQUERY_NAMESPACE, BRONZE_LAPS), table(BRONZE_DATASET, LAPS)),
+    (DatasetId(BIGQUERY_NAMESPACE, f"proj.{BRONZE_DATASET}.{bronze_table_name('track', 'crossings')}"),
+     table(BRONZE_DATASET, bronze_table_name("track", "crossings"))),
+    (DatasetId(BIGQUERY_NAMESPACE, f"proj.{SILVER_DATASET}.strategy__stints"), table(SILVER_DATASET, "strategy__stints")),
+    (DatasetId(BIGQUERY_NAMESPACE, f"proj.{SILVER_DATASET}.stg_openf1__laps"), table(SILVER_DATASET, "stg_openf1__laps")),
 ])
 def test_catalog_resolves_ingested_datasets(dataset, expected):
     assert CATALOG.entity(dataset) == expected
@@ -124,9 +128,9 @@ def test_catalog_resolves_ingested_datasets(dataset, expected):
 @pytest.mark.parametrize("dataset", [
     DatasetId(LAKE, "fia/regulations"),  # PDFs: no manifest entry
     DatasetId("gs://other", "openf1/laps"),
-    DatasetId(BIGQUERY_NAMESPACE, "other.bronze_openf1.laps"),
+    DatasetId(BIGQUERY_NAMESPACE, f"other.{BRONZE_DATASET}.{LAPS}"),
     DatasetId(BIGQUERY_NAMESPACE, "proj.scratch.laps"),
-    DatasetId(BIGQUERY_NAMESPACE, "proj.bronzeish.laps"),
+    DatasetId(BIGQUERY_NAMESPACE, "proj.bronze_openf1.laps"),  # the layout before one dataset per layer
     DatasetId(BIGQUERY_NAMESPACE, "laps"),
     DatasetId("postgres://db", "public.x"),
 ])
@@ -137,28 +141,28 @@ def test_catalog_leaves_out_what_isnt_ingested(dataset):
 def test_catalog_uses_its_service_names():
     catalog = Catalog("bkt", "proj", lake_service="lake", bigquery_service="bq")
     assert catalog.entity(DatasetId(LAKE, "openf1/laps")) == EntityRef(CONTAINER, "lake.bkt.openf1/laps")
-    assert catalog.entity(DatasetId(BIGQUERY_NAMESPACE, "proj.bronze_openf1.laps")).fqn == "bq.proj.bronze_openf1.laps"
+    assert catalog.entity(DatasetId(BIGQUERY_NAMESPACE, BRONZE_LAPS)).fqn == f"bq.{BRONZE_LAPS}"
 
 
 def test_edges_join_every_input_to_every_output_of_complete_events():
     events = [
-        event([(LAKE, "openf1/laps")], [(BIGQUERY_NAMESPACE, "proj.bronze_openf1.laps")], kind="START"),
+        event([(LAKE, "openf1/laps")], [(BIGQUERY_NAMESPACE, BRONZE_LAPS)], kind="START"),
         event(
             [(LAKE, "openf1/laps"), (LAKE, "openf1/drivers")],
-            [(BIGQUERY_NAMESPACE, "proj.bronze_openf1.laps")],
+            [(BIGQUERY_NAMESPACE, BRONZE_LAPS)],
             job="f1_bigquery_external_tables.create",
         ),
     ]
     edges, skipped = lineage_edges(events, CATALOG)
     assert edges == [
-        Edge(container("openf1/laps"), table("bronze_openf1", "laps"), ("f1data/f1_bigquery_external_tables.create",)),
-        Edge(container("openf1/drivers"), table("bronze_openf1", "laps"), ("f1data/f1_bigquery_external_tables.create",)),
+        Edge(container("openf1/laps"), table(BRONZE_DATASET, LAPS), ("f1data/f1_bigquery_external_tables.create",)),
+        Edge(container("openf1/drivers"), table(BRONZE_DATASET, LAPS), ("f1data/f1_bigquery_external_tables.create",)),
     ]
     assert skipped == set()
 
 
 def test_edges_are_kept_once_with_every_job_that_reported_them():
-    pair = ([(LAKE, "openf1/laps/year=2024/session_key=1/part-0.parquet")], [(BIGQUERY_NAMESPACE, "proj.bronze_openf1.laps")])
+    pair = ([(LAKE, "openf1/laps/year=2024/session_key=1/part-0.parquet")], [(BIGQUERY_NAMESPACE, BRONZE_LAPS)])
     edges, _ = lineage_edges([event(*pair, job="b"), event(*pair, job="a"), event(*pair, job="a")], CATALOG)
     assert len(edges) == 1
     assert edges[0].jobs == ("f1data/a", "f1data/b")
@@ -186,7 +190,7 @@ def test_read_events_skips_blank_lines():
 
 
 def test_lineage_request_body():
-    edge = Edge(container("openf1/laps"), table("bronze_openf1", "laps"), ("f1data/a", "f1data/b"))
+    edge = Edge(container("openf1/laps"), table(BRONZE_DATASET, LAPS), ("f1data/a", "f1data/b"))
     assert lineage_request(edge, "c-id", "t-id") == {
         "edge": {
             "fromEntity": {"id": "c-id", "type": "container"},
