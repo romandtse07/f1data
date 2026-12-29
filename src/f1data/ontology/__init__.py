@@ -27,8 +27,14 @@ HERE = Path(__file__).parent
 CORE = HERE / "core.ttl"
 MAPPINGS = HERE / "mappings.ttl"
 
-F1 = Namespace("https://romandtse07.github.io/f1data/ontology/core#")
-MAP = Namespace("https://romandtse07.github.io/f1data/ontology/mapping#")
+# What the .ttl files' relative IRIs resolve against, and the only place the address is written: the
+# repo's GitHub Pages, where nothing is published yet. A constant, not a setting: IRIs are the
+# terms' identity, so changing it renames every term for whoever already loaded them.
+ONTOLOGY_BASE = "https://romandtse07.github.io/f1data/ontology/"
+F1 = Namespace(ONTOLOGY_BASE + "core#")
+MAP = Namespace(ONTOLOGY_BASE + "mapping#")
+ASSET = Namespace(ONTOLOGY_BASE + "asset/")
+CODE = Namespace(ONTOLOGY_BASE + "code/")
 # Where owlrl writes the inconsistencies it finds.
 _ERR = Namespace("http://www.daml.org/2002/03/agents/agent-ont#")
 # Each XSD datatype's base type, so a value of a derived type fits a range of its ancestor.
@@ -46,12 +52,32 @@ _BASE = {
 
 
 def load(*paths: Path | str) -> Graph:
-    """One graph of the given Turtle files; the core alone when none are given."""
+    """One graph of the given Turtle files; the core alone when none are given.
+
+    Relative IRIs in them resolve against ONTOLOGY_BASE.
+    """
     graph = Graph()
     graph.bind("f1", F1)
     for path in paths or (CORE,):
-        graph.parse(path, format="turtle")
+        graph.parse(path, format="turtle", publicID=ONTOLOGY_BASE)
     return graph
+
+
+def export(directory: Path | str) -> list[Path]:
+    """Write core.ttl and mappings.ttl into a directory with absolute IRIs, for tools such as OpenMetadata.
+
+    The files here hold relative IRIs, which another tool would resolve against wherever it read them.
+    """
+    directory = Path(directory)
+    if directory.resolve() == HERE.resolve():
+        raise ValueError("exporting here would overwrite the ontology's own files")
+    directory.mkdir(parents=True, exist_ok=True)
+    written = []
+    for source in (CORE, MAPPINGS):
+        target = directory / source.name
+        load(source).serialize(target, format="turtle", encoding="utf-8")
+        written.append(target)
+    return written
 
 
 def closure(graph: Graph) -> Graph:

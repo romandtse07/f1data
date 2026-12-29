@@ -3,12 +3,21 @@ import csv
 from pathlib import Path
 
 import pytest
-from rdflib import OWL, RDF, Graph, Namespace, URIRef
+from rdflib import OWL, RDF, Graph, URIRef
 
 from f1data.fia import decisions
-from f1data.ontology import CORE, F1, MAP, MAPPINGS, closure, inconsistencies, load
+from f1data.ontology import (
+    CODE,
+    CORE,
+    F1,
+    MAP,
+    MAPPINGS,
+    ONTOLOGY_BASE,
+    closure,
+    inconsistencies,
+    load,
+)
 
-CODE = Namespace("https://romandtse07.github.io/f1data/ontology/code/")
 SEEDS = Path(__file__).parents[2] / "dbt" / "seeds"
 # Seeds of codes (field, code, description), and what their fields' vocabularies start with.
 CODE_SEEDS = {"documents/fia_document_codes.csv": "document", "race_control/race_control_codes.csv": "race_control"}
@@ -80,8 +89,8 @@ def test_meanings_are_core_terms(mappings):
 
 
 PENALTIES = """
-@prefix f1: <https://romandtse07.github.io/f1data/ontology/core#> .
-@prefix ex: <https://romandtse07.github.io/f1data/ontology/test#> .
+@prefix f1: <core#> .
+@prefix ex: <test#> .
 ex:entry a f1:Entry . ex:team a f1:Team . ex:principal a f1:Person . ex:driver a f1:Driver .
 ex:grid a f1:GridPenalty ; f1:penalisesEntry ex:entry .
 ex:fine a f1:Fine ; f1:penalisesTeam ex:team .
@@ -92,9 +101,9 @@ ex:points a f1:PenaltyPoints ; f1:penalisesPerson ex:driver .
 
 def test_penalties_fall_on_entries_teams_and_people():
     g = load(CORE)
-    g.parse(data=PENALTIES, format="turtle")
+    g.parse(data=PENALTIES, format="turtle", publicID=ONTOLOGY_BASE)
     assert inconsistencies(g) == []
-    ex = "https://romandtse07.github.io/f1data/ontology/test#"
+    ex = ONTOLOGY_BASE + "test#"
     assert (URIRef(ex + "fine"), F1.penalises, URIRef(ex + "team")) in closure(g)
 
 
@@ -105,5 +114,5 @@ def test_penalties_fall_on_entries_teams_and_people():
 ])
 def test_wrongly_placed_penalties_are_flagged(bad):
     g = load(CORE)
-    g.parse(data=PENALTIES + bad, format="turtle")
+    g.parse(data=PENALTIES + bad, format="turtle", publicID=ONTOLOGY_BASE)
     assert any("Disjoint" in m for m in inconsistencies(g)), bad
