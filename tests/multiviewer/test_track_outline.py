@@ -105,6 +105,18 @@ def test_segments_keep_their_corners_and_tile_the_outline(track, built):
             assert row["start_m"] <= row["apex_m"] < row["end_m"]
 
 
+def test_last_segment_reaches_the_outline_end_even_if_mapped_short(track, built, monkeypatch):
+    """MultiViewer's float32 lap end can map to just under the outline's length (seen 2026-12-23, 0.5 mm):
+    segment_times then never closes the last segment, so the end is pinned whatever the mapping gives."""
+    line, segments = track
+    outline, _ = built
+    from f1data.multiviewer import track_outline
+    real = track_outline.to_outline_distance
+    monkeypatch.setattr(track_outline, "to_outline_distance", lambda m, o: real(m, o) * 0.999)
+    _, new_segments = outline_tables(outline, line, segments)
+    assert new_segments["end_m"].to_numpy()[-1] == new_segments["lap_length_m"].to_numpy()[-1]
+
+
 def test_distances_map_ends_to_ends_and_keep_order(built):
     outline, _ = built
     layout_length = outline["layout_lap_length_m"][0].as_py()

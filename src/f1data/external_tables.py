@@ -31,7 +31,7 @@ LAKE_SOURCES: dict[str, tuple[str, ...]] = {
     OPENF1: (*get_args(DimEndpoint), *FCT_ENDPOINTS),
     multiviewer.SOURCE: (LAYOUT_ENDPOINT, CROSSINGS_ENDPOINT, ALIGNMENT_ENDPOINT, OUTLINE_ENDPOINT),
     jolpica.SOURCE: tuple(JOLPICA_ENDPOINTS),
-    fia.SOURCE: (fia.PROVISIONS_ENDPOINT, fia.DOCUMENT_INDEX_ENDPOINT),
+    fia.SOURCE: (fia.PROVISIONS_ENDPOINT, fia.DOCUMENT_INDEX_ENDPOINT, fia.DECISIONS_ENDPOINT),
 }
 # Every lake table, "<source>/<endpoint>"; each gets an external table.
 LAKE_TABLES: tuple[str, ...] = tuple(lake_table(s, e) for s, endpoints in LAKE_SOURCES.items() for e in endpoints)

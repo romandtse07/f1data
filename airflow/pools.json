@@ -8,5 +8,10 @@
     "slots": 1,
     "description": "One fia.com request stream across the FIA DAGs: fia.com blocks the IP when pushed",
     "include_deferred": false
+  },
+  "vertex": {
+    "slots": 4,
+    "description": "Gemini calls on Vertex AI at once, across the DAGs: the project's quota is shared",
+    "include_deferred": false
   }
 }
