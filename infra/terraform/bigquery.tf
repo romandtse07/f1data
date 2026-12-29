@@ -23,6 +23,21 @@ resource "google_bigquery_dataset" "layer" {
     layer      = each.key
   }
 
+  # Left out, BigQuery makes whoever applies this an owner, and the organisation's policy refuses
+  # accounts from outside it. These are the other defaults; project owners still own the dataset.
+  dynamic "access" {
+    for_each = { OWNER = "projectOwners", WRITER = "projectWriters", READER = "projectReaders" }
+    content {
+      role          = access.key
+      special_group = access.value
+    }
+  }
+
+  # access only counts at creation: the grants are google_bigquery_dataset_iam_member resources.
+  lifecycle {
+    ignore_changes = [access]
+  }
+
   depends_on = [google_project_service.apis]
 }
 
