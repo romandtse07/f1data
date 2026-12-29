@@ -321,7 +321,8 @@ def test_every_models_columns_can_be_read():
 def test_the_columns_dbt_describes_are_among_those_read():
     yaml = pytest.importorskip("yaml")
     described = 0
-    for path in DBT.rglob("_*.yml"):
+    # Not all of dbt/: a build leaves folders named like these files in dbt/target.
+    for path in [p for folder in ("models", "seeds") for p in (DBT / folder).rglob("_*.yml")]:
         doc = yaml.safe_load(path.read_text(encoding="utf-8"))
         for node in [*doc.get("models", []), *doc.get("seeds", [])]:
             for column in node.get("columns", []):
