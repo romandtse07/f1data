@@ -3,7 +3,7 @@ import csv
 from pathlib import Path
 
 import pytest
-from rdflib import OWL, RDF, Graph, URIRef
+from rdflib import OWL, RDF, RDFS, Graph, Literal, URIRef
 
 from f1data.fia import decisions
 from f1data.ontology import (
@@ -111,8 +111,51 @@ def test_penalties_fall_on_entries_teams_and_people():
     "ex:fine f1:penalisesPerson ex:team .",      # a team is no person
     "ex:fine f1:penalisesEntry ex:entry .",      # one penalty, two parties
     "ex:fine a f1:PenaltyPoints .",              # two types of penalty at once
+    "ex:odd a f1:Fine ; f1:penalises ex:lap . ex:lap a f1:Lap .",    # a lap is no party
+    "ex:odd a f1:Fine ; f1:penalises ex:car . ex:car a f1:Car .",
 ])
 def test_wrongly_placed_penalties_are_flagged(bad):
     g = load(CORE)
     g.parse(data=PENALTIES + bad, format="turtle", publicID=ONTOLOGY_BASE)
     assert any("Disjoint" in m for m in inconsistencies(g)), bad
+
+
+def test_a_penalised_party_of_unknown_type_is_no_clash():
+    g = load(CORE)
+    g.parse(data=PENALTIES + "ex:odd a f1:Fine ; f1:penalises ex:someone .", format="turtle", publicID=ONTOLOGY_BASE)
+    assert inconsistencies(g) == []
+
+
+def test_penalty_types_and_who_they_are_on_fit_together(mappings):
+    # A decision's penalty has both codes: one of every pair, all in one graph.
+    g = load(CORE)
+    expanded = closure(g)
+    test = ONTOLOGY_BASE + "test#"
+    no_penalty = set()
+    for kind in decisions.PENALTY_TYPES:
+        entry = CODE[f"decision_penalty_type/{kind}"]
+        cls = mappings.value(entry, MAP.means)
+        if cls != F1.Penalty and (cls, RDFS.subClassOf, F1.Penalty) not in expanded:
+            no_penalty.add(kind)
+            continue
+        for on in decisions.PENALISED:
+            prop = mappings.value(CODE[f"decision_penalised/{on}"], MAP.means)
+            penalty = URIRef(f"{test}{kind}_{on}")
+            g.add((penalty, RDF.type, cls))
+            g.add((penalty, prop, URIRef(test + on)))
+    assert inconsistencies(g) == []
+    # The one type that is no Penalty; its note says the penalised properties don't apply.
+    assert no_penalty == {"lap_time_deleted"}
+    assert "decision_penalised" in mappings.value(CODE["decision_penalty_type/lap_time_deleted"], MAP.note)
+
+
+def test_one_deletion_can_take_two_laps(mappings):
+    # affected_laps gives a "(NEXT LAP)" deletion a lap and a next_lap.
+    g = load(CORE)
+    test = ONTOLOGY_BASE + "test#"
+    g.add((URIRef(test + "deletion"), RDF.type, F1.LapDeletion))
+    for number, role in ((5, "lap"), (6, "next_lap")):
+        lap = URIRef(f"{test}lap{number}")
+        g.add((URIRef(test + "deletion"), mappings.value(CODE[f"race_control_lap_role/{role}"], MAP.means), lap))
+        g.add((lap, F1.lapNumber, Literal(number)))
+    assert inconsistencies(g) == []

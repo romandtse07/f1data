@@ -247,7 +247,7 @@ asset:silver_staging.stg_jolpica__results.constructor_id map:columnOf asset:silv
   map:note "The effect codes of race_control_codes.csv." .
 
 <code/race_control_lap_role> a map:Vocabulary ; map:status "draft" ;
-  map:note "The lap_role codes of race_control_codes.csv: how the lap relates to the stop or the deletion." .
+  map:note "The lap_role codes of race_control_codes.csv: how the lap relates to the stop or the deletion. One deletion can have both a lap and a next_lap." .
 <code/race_control_lap_role/in_lap> map:codeOf <code/race_control_lap_role> ; map:means f1:inLap .
 <code/race_control_lap_role/out_lap> map:codeOf <code/race_control_lap_role> ; map:means f1:outLap .
 <code/race_control_lap_role/lap> map:codeOf <code/race_control_lap_role> ; map:means f1:deletesLap .
@@ -275,11 +275,11 @@ asset:silver_staging.stg_jolpica__results.constructor_id map:columnOf asset:silv
 <code/decision_penalty_type/penalty_points> map:codeOf <code/decision_penalty_type> ; map:means f1:PenaltyPoints .
 <code/decision_penalty_type/disqualification> map:codeOf <code/decision_penalty_type> ; map:means f1:Disqualification .
 <code/decision_penalty_type/lap_time_deleted> map:codeOf <code/decision_penalty_type> ; map:means f1:LapDeletion ;
-  map:note "Not a Penalty in the core, so f1:imposes doesn't fit: the decision document f1:records it." .
+  map:note "Not a Penalty in the core, so neither f1:imposes nor the decision_penalised properties fit: the decision document f1:records it, and f1:deletesLap leads to the lap and its entry." .
 <code/decision_penalty_type/other> map:codeOf <code/decision_penalty_type> ; map:means f1:Penalty .
 
 <code/decision_penalised> a map:Vocabulary ; map:status "draft" ;
-  map:note "f1data.fia.decisions PENALISED: the property from the penalty to who got it." .
+  map:note "f1data.fia.decisions PENALISED: the property from the penalty to who got it. Not for the type lap_time_deleted, which is no Penalty." .
 <code/decision_penalised/driver> map:codeOf <code/decision_penalised> ; map:means f1:penalisesEntry ;
   map:note "f1:penalisesPerson when the decision names no session, as there is no entry then." .
 <code/decision_penalised/team> map:codeOf <code/decision_penalised> ; map:means f1:penalisesTeam .

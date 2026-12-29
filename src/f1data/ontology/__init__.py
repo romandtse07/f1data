@@ -8,11 +8,12 @@ here, with owlrl, since OpenMetadata doesn't reason:
 
 OWL RL is sound but incomplete for OWL 2 DL: it catches disjointness clashes, members of
 owl:Nothing and sameAs against differentFrom/AllDifferent, but skips what needs DL reasoning
-(someValuesFrom on the right). Two more checks fill gaps owlrl leaves:
+(someValuesFrom on the right). Three more checks fill gaps owlrl leaves:
 - a functional datatype property with two distinct values on one subject (owlrl just makes
   the literals sameAs);
 - a datatype property value whose datatype isn't its rdfs:range or derived from it ("five"
   on an xsd:integer range, or xsd:float on xsd:double), or whose lexical form is ill-typed.
+- a member of a union (f1:PenalisedParty) whose types are disjoint from every class in it.
 owl:hasKey is applied by closure() itself (see there).
 A functional object property with two values only clashes when the instance data says the
 two differ (owl:AllDifferent or owl:differentFrom, as for the tyre compounds); without that,
@@ -131,6 +132,7 @@ def inconsistencies(graph: Graph) -> list[str]:
     found.update(f"{x} is a member of owl:Nothing" for x in expanded.subjects(RDF.type, OWL.Nothing))
     found.update(_functional_data_clashes(expanded))
     found.update(_data_range_clashes(expanded))
+    found.update(_union_clashes(expanded))
     return sorted(found)
 
 
@@ -153,6 +155,30 @@ def _functional_data_clashes(graph: Graph) -> list[str]:
             if len(distinct) > 1:
                 shown = ", ".join(sorted(str(v) for v in distinct.values()))
                 found.append(f"Functional property {prop} has {len(distinct)} values on {subject}: {shown}")
+    return found
+
+
+def _union_clashes(graph: Graph) -> list[str]:
+    """Members of an owl:unionOf that can be in none of its classes; one merely untyped is no clash."""
+    disjoint: dict = {}
+    for a, b in graph.subject_objects(OWL.disjointWith):
+        disjoint.setdefault(a, set()).add(b)
+        disjoint.setdefault(b, set()).add(a)
+    for node in graph.subjects(RDF.type, OWL.AllDisjointClasses):
+        for members in graph.objects(node, OWL.members):
+            classes = set(graph.items(members))
+            for cls in classes:
+                disjoint.setdefault(cls, set()).update(classes - {cls})
+    found = []
+    for union, members in graph.subject_objects(OWL.unionOf):
+        parts = list(graph.items(members))
+        # What rules each part out: anything disjoint from it or from a class above it.
+        excluded = [set().union(*(disjoint.get(c, ()) for c in {part, *graph.objects(part, RDFS.subClassOf)}))
+                    for part in parts]
+        for x in graph.subjects(RDF.type, union):
+            types = set(graph.objects(x, RDF.type))
+            if all(types & out for out in excluded):
+                found.append(f"Disjoint classes: {x} must be one of {', '.join(sorted(parts))}, but its types rule all out")
     return found
 
 

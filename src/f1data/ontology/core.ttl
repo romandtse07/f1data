@@ -350,10 +350,15 @@ f1:StewardsDecision a owl:Class ;
 
 f1:Penalty a owl:Class ;
   rdfs:subClassOf f1:Occurrence ,
-    [ a owl:Restriction ; owl:onProperty f1:penalises ; owl:someValuesFrom owl:Thing ] ;
+    [ a owl:Restriction ; owl:onProperty f1:penalises ; owl:someValuesFrom f1:PenalisedParty ] ;
   rdfs:label "penalty"@en ;
   rdfs:comment "A sanction against one entry, team or person, from a warning to disqualification."@en ;
   skos:altLabel "sanction"@en .
+
+f1:PenalisedParty a owl:Class ;
+  owl:equivalentClass [ a owl:Class ; owl:unionOf ( f1:Entry f1:Team f1:Person ) ] ;
+  rdfs:label "penalised party"@en ;
+  rdfs:comment "What a penalty can be given to: an entry, a team or a person, and nothing else."@en .
 
 f1:TimePenalty a owl:Class ;
   rdfs:subClassOf f1:Penalty ;
@@ -422,7 +427,7 @@ f1:Disqualification a owl:Class ;
 f1:LapDeletion a owl:Class ;
   rdfs:subClassOf f1:Occurrence ;
   rdfs:label "lap deletion"@en ;
-  rdfs:comment "A lap's time struck from the classification, usually for track limits; a later message can reinstate it."@en .
+  rdfs:comment "A ruling that strikes the time of a lap, or of a lap and the next, from the classification, usually for track limits; a later message can reinstate it."@en .
 
 #################################################################
 # Information
@@ -711,6 +716,7 @@ f1:imposedBy a owl:ObjectProperty , owl:FunctionalProperty ;
 
 f1:penalises a owl:ObjectProperty , owl:FunctionalProperty ;
   rdfs:domain f1:Penalty ;
+  rdfs:range f1:PenalisedParty ;
   rdfs:label "penalises"@en ;
   rdfs:comment "Who a penalty is given to; state it with the subproperty for an entry, a team or a person."@en .
 
@@ -741,11 +747,11 @@ f1:servedAt a owl:ObjectProperty , owl:FunctionalProperty ;
   rdfs:label "served at"@en ;
   rdfs:comment "The stop a time, drive-through or stop-go penalty was served at."@en .
 
-f1:deletesLap a owl:ObjectProperty , owl:FunctionalProperty ;
+f1:deletesLap a owl:ObjectProperty ;
   rdfs:domain f1:LapDeletion ;
   rdfs:range f1:Lap ;
   rdfs:label "deletes lap"@en ;
-  rdfs:comment "The lap whose time a deletion strikes."@en .
+  rdfs:comment "A lap whose time a deletion strikes; two when it also takes the next lap."@en .
 
 f1:appliesProvision a owl:ObjectProperty ;
   rdfs:domain f1:StewardsDecision ;
