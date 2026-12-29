@@ -16,8 +16,17 @@
 # A key part a table doesn't have is named with map:keyNotInTable and explained in a note;
 # rows of that table are then never merged by the key.
 #
-# map:builtFrom records what a table's rows mean in terms of their sources; run-level
-# lineage (which job read which file) belongs to OpenLineage, not here.
+# Every table has an entry: map:rowIs, or map:noClass and why. Assets are named as
+# f1data.lineage names them, without the bucket or project: bronze.<source>__<endpoint>,
+# silver.<domain>__<model>, a column after its table, a field after its repeated column, and
+# <source>/<folder> for lake files that have no table (the FIA PDFs).
+#
+# map:builtFrom records what a table's rows mean in terms of their sources, the ones that
+# matter to the meaning and not every join; run-level lineage (which job read which file)
+# belongs to OpenLineage, not here.
+#
+# tests/ontology/test_tables.py checks tables, columns, types and builtFrom against the
+# schemas and the dbt models.
 
 @prefix f1:    <core#> .
 @prefix map:   <mapping#> .
@@ -27,15 +36,15 @@
 
 <mapping> a owl:Ontology ;
   rdfs:label "F1 lake mappings"@en ;
-  rdfs:comment "Example mappings from lake tables and columns to core concepts."@en ;
+  rdfs:comment "What each lake table, its columns and its codes mean in the core."@en ;
   owl:imports <core> .
 
 map:rowIs a owl:AnnotationProperty ;
   rdfs:label "row is"@en ;
-  rdfs:comment "The core class one row of a table describes."@en .
+  rdfs:comment "The core class one row of a table, or one element of a repeated column, describes."@en .
 map:columnOf a owl:AnnotationProperty ;
   rdfs:label "column of"@en ;
-  rdfs:comment "The table a column belongs to."@en .
+  rdfs:comment "The table a column belongs to, or the repeated column a field of its elements does."@en .
 map:identifies a owl:AnnotationProperty ;
   rdfs:label "identifies"@en ;
   rdfs:comment "The core class a key column picks out one member of."@en .
@@ -51,6 +60,9 @@ map:keyNotInTable a owl:AnnotationProperty ;
 map:builtFrom a owl:AnnotationProperty ;
   rdfs:label "built from"@en ;
   rdfs:comment "A table or lake path whose data a table's rows are derived from."@en .
+map:codesFrom a owl:AnnotationProperty ;
+  rdfs:label "codes from"@en ;
+  rdfs:comment "The vocabulary a column's values are codes of."@en .
 map:Vocabulary a owl:Class ;
   rdfs:label "vocabulary"@en ;
   rdfs:comment "A closed set of codes a column takes its values from."@en .
@@ -62,7 +74,7 @@ map:means a owl:AnnotationProperty ;
   rdfs:comment "The core class of what a code marks, or the core property it stands for; the closest superclass when nothing narrower exists."@en .
 map:noClass a owl:AnnotationProperty ;
   rdfs:label "no class"@en ;
-  rdfs:comment "Why a code, or a whole vocabulary, has no core term."@en .
+  rdfs:comment "Why a table, repeated column, code or whole vocabulary has no core term."@en .
 map:status a owl:AnnotationProperty ;
   rdfs:label "status"@en ;
   rdfs:comment "draft (LLM-written, unchecked) or reviewed."@en .
@@ -70,48 +82,104 @@ map:note a owl:AnnotationProperty ;
   rdfs:label "note"@en ;
   rdfs:comment "What a reader of the mapping should know."@en .
 
-# OpenF1 laps
+# Bronze: OpenF1. Its dims keep all but the typed keys in payload (JSON), which has no columns
+# to map; the staging views below do.
 
+asset:bronze.openf1__meetings map:rowIs f1:Meeting ; map:status "draft" .
+asset:bronze.openf1__meetings.meeting_key map:columnOf asset:bronze.openf1__meetings ; map:identifies f1:Meeting .
+asset:bronze.openf1__sessions map:rowIs f1:Session ; map:status "draft" .
+asset:bronze.openf1__sessions.session_key map:columnOf asset:bronze.openf1__sessions ; map:identifies f1:Session .
+asset:bronze.openf1__drivers map:rowIs f1:Entry ; map:status "draft" .
 asset:bronze.openf1__laps map:rowIs f1:Lap ; map:status "draft" .
 asset:bronze.openf1__laps.session_key map:columnOf asset:bronze.openf1__laps ; map:identifies f1:Session .
 asset:bronze.openf1__laps.driver_number map:columnOf asset:bronze.openf1__laps ; map:identifies f1:Car ;
   map:holds f1:carNumber ; map:scopedBy f1:carSeason , f1:carOf ;
   map:note "Season from session_key's meeting, team from bronze.openf1__drivers for the session." .
-asset:bronze.openf1__laps.lap_number map:columnOf asset:bronze.openf1__laps ; map:holds f1:lapNumber .
+asset:bronze.openf1__stints map:rowIs f1:Stint ; map:status "draft" .
+asset:bronze.openf1__pit map:rowIs f1:PitStop ; map:status "draft" .
+asset:bronze.openf1__session_result map:rowIs f1:Result ; map:status "draft" .
+asset:bronze.openf1__race_control map:rowIs f1:RaceControlMessage ; map:status "draft" .
+asset:bronze.openf1__race_control.date map:columnOf asset:bronze.openf1__race_control ; map:holds f1:issuedAt .
+asset:bronze.openf1__weather map:rowIs f1:WeatherSample ; map:status "draft" .
+asset:bronze.openf1__car_data map:rowIs f1:TelemetrySample ; map:status "draft" .
+asset:bronze.openf1__location map:rowIs f1:PositionSample ; map:status "draft" .
+asset:bronze.openf1__starting_grid map:status "draft" ;
+  map:noClass "A car's grid slot; the core has only f1:gridPosition, of the Result it led to." .
+asset:bronze.openf1__championship_drivers map:status "draft" ;
+  map:noClass "Championship standings; the core has none." .
+asset:bronze.openf1__championship_teams map:status "draft" ;
+  map:noClass "Championship standings; the core has none." .
+asset:bronze.openf1__overtakes map:status "draft" ; map:noClass "The core has no overtakes." .
+asset:bronze.openf1__position map:status "draft" ;
+  map:noClass "Running order during a session; f1:position is the finishing order." .
+asset:bronze.openf1__team_radio map:status "draft" ; map:noClass "The core has no team radio." .
+asset:bronze.openf1__intervals map:status "draft" ;
+  map:noClass "Gaps between cars at an instant; the core has no gaps." .
 
-# OpenF1 stints, parsed
+# Bronze: Jolpica, keys and payload like OpenF1's
 
-asset:silver.stg_openf1__stints map:rowIs f1:Stint ; map:status "draft" ;
-  map:builtFrom asset:bronze.openf1__stints .
-asset:silver.stg_openf1__stints.compound map:columnOf asset:silver.stg_openf1__stints ;
-  map:identifies f1:TyreCompound ;
-  map:note "Nominal SOFT/MEDIUM/HARD for the meeting, not Pirelli's C-numbers; also UNKNOWN in some rows." .
-asset:silver.stg_openf1__stints.tyre_age_at_start map:columnOf asset:silver.stg_openf1__stints ;
-  map:holds f1:tyreAgeAtStart .
+asset:bronze.jolpica__races map:rowIs f1:GrandPrix ; map:status "draft" .
+asset:bronze.jolpica__races.season map:columnOf asset:bronze.jolpica__races ;
+  map:identifies f1:Season ; map:holds f1:year .
+asset:bronze.jolpica__races.round map:columnOf asset:bronze.jolpica__races ; map:holds f1:roundNumber .
+asset:bronze.jolpica__races.circuit_id map:columnOf asset:bronze.jolpica__races ; map:identifies f1:Circuit .
+asset:bronze.jolpica__results map:rowIs f1:Result ; map:status "draft" .
+asset:bronze.jolpica__qualifying map:rowIs f1:Result ; map:status "draft" ;
+  map:note "The qualifying session's result." .
+asset:bronze.jolpica__sprint map:rowIs f1:Result ; map:status "draft" ; map:note "The sprint's result." .
+asset:bronze.jolpica__driver_standings map:status "draft" ;
+  map:noClass "Championship standings; the core has none." .
+asset:bronze.jolpica__constructor_standings map:status "draft" ;
+  map:noClass "Championship standings; the core has none." .
 
-# Segments: MultiViewer's corner numbering on a centerline that may be OpenF1's
+# Bronze: track layouts. MultiViewer's corner numbering, on a centerline that may be OpenF1's
+
+asset:bronze.multiviewer__track_layout map:rowIs f1:Layout ; map:status "draft" ;
+  map:note "One row per meeting, so a layout comes back at every meeting that ran on it." .
+asset:bronze.multiviewer__track_layout.layout_year map:columnOf asset:bronze.multiviewer__track_layout ;
+  map:holds f1:layoutYear .
+asset:bronze.track__drawn_layout map:rowIs f1:Layout ; map:status "draft" ;
+  map:builtFrom asset:bronze.openf1__location , asset:bronze.openf1__laps ;
+  map:note "For circuits MultiViewer doesn't have; the corners are kept by hand." .
+asset:bronze.track__drawn_layout.layout_year map:columnOf asset:bronze.track__drawn_layout ;
+  map:holds f1:layoutYear .
+asset:bronze.track__outline map:status "draft" ;
+  map:noClass "A point of a layout's centerline; the core has the layout, not its points." ;
+  map:builtFrom asset:bronze.openf1__location , asset:bronze.track__centerline , asset:bronze.track__segments .
+asset:bronze.track__centerline map:status "draft" ;
+  map:noClass "A point of a layout's centerline; the core has the layout, not its points." ;
+  map:builtFrom asset:bronze.multiviewer__track_layout , asset:bronze.track__drawn_layout , asset:bronze.track__outline .
+asset:bronze.track__alignment map:status "draft" ;
+  map:noClass "The correction that moves a session's positions onto a centerline, a value of the method." ;
+  map:builtFrom asset:bronze.openf1__location , asset:bronze.track__centerline , asset:bronze.track__segments .
 
 asset:bronze.track__segments map:rowIs f1:TrackSegment ; map:status "draft" ;
-  map:builtFrom <asset/lake/multiviewer/track_layout> ,
-    <asset/lake/track/drawn_layout> ,
-    <asset/lake/track/outline> ;
-  map:note "Corner numbers and names from MultiViewer, or from our drawn layout where it has none; distances along track/outline's centerline (OpenF1 positions) where a meeting has one." .
+  map:builtFrom asset:bronze.multiviewer__track_layout ,
+    asset:bronze.track__drawn_layout ,
+    asset:bronze.track__outline ;
+  map:note "Corner numbers and names from MultiViewer, or from our drawn layout where it has none; distances along track/outline's centerline (OpenF1 positions) where a meeting has one. kind says corner or straight." .
 asset:bronze.track__segments.segment map:columnOf asset:bronze.track__segments ;
   map:identifies f1:TrackSegment ; map:scopedBy f1:segmentOf ;
   map:note "Unique within the layout (circuit_key, layout_year) and method." .
 asset:bronze.track__segments.start_m map:columnOf asset:bronze.track__segments ;
   map:holds f1:startDistance .
+asset:bronze.track__segments.end_m map:columnOf asset:bronze.track__segments ;
+  map:holds f1:endDistance .
 asset:bronze.track__segments.corner_number map:columnOf asset:bronze.track__segments ;
   map:holds f1:cornerNumber .
+asset:bronze.track__segments.corner_letter map:columnOf asset:bronze.track__segments ;
+  map:holds f1:cornerLetter .
+asset:bronze.track__segments.direction map:columnOf asset:bronze.track__segments ;
+  map:holds f1:direction .
 asset:bronze.track__segments.layout_year map:columnOf asset:bronze.track__segments ;
   map:identifies f1:Layout ; map:holds f1:layoutYear ; map:scopedBy f1:layoutOf ;
   map:keyNotInTable f1:layoutName ;
   map:note "Identifies the layout together with circuit_key. MultiViewer keeps one layout per circuit_key, so there is no layout name to tell two of one year apart." .
 
-# Track crossings: OpenF1 positions timed on our segments
+# Bronze: track crossings, OpenF1 positions timed on our segments
 
 asset:bronze.track__crossings map:rowIs f1:SegmentCrossing ; map:status "draft" ;
-  map:builtFrom <asset/lake/openf1/location> ,
+  map:builtFrom asset:bronze.openf1__location ,
     asset:bronze.openf1__car_data ,
     asset:bronze.track__centerline ,
     asset:bronze.track__segments ,
@@ -132,39 +200,367 @@ asset:bronze.track__crossings.speed_fit map:columnOf asset:bronze.track__crossin
 asset:bronze.track__crossings.position_fit map:columnOf asset:bronze.track__crossings ;
   map:holds f1:crossedAt .
 
-# Penalties from race control
-
-asset:silver.race_control__penalties map:rowIs f1:Penalty ; map:status "draft" ;
-  map:builtFrom asset:silver.race_control__steward_messages ;
-  map:note "penalty_type picks the Penalty subclass: see the race_control_penalty_type vocabulary." .
-asset:silver.race_control__penalties.penalty_seconds map:columnOf asset:silver.race_control__penalties ;
-  map:holds f1:penaltySeconds .
-asset:silver.race_control__penalties.driver_number map:columnOf asset:silver.race_control__penalties ;
-  map:identifies f1:Car ; map:holds f1:carNumber ; map:scopedBy f1:carSeason , f1:carOf .
-
-# FIA documents
+# Bronze: FIA documents and regulations
 
 asset:bronze.fia__document_index map:rowIs f1:FIADocument ; map:status "draft" ;
-  map:note "kind picks the subclass: see the document_kind vocabulary." .
+  map:builtFrom <asset/fia/documents> ;
+  map:note "kind picks the subclass." .
+asset:bronze.fia__document_index.document map:columnOf asset:bronze.fia__document_index ;
+  map:identifies f1:FIADocument .
 asset:bronze.fia__document_index.doc_number map:columnOf asset:bronze.fia__document_index ;
   map:holds f1:documentNumber .
-asset:bronze.fia__document_index.car map:columnOf asset:bronze.fia__document_index ;
-  map:identifies f1:Car ; map:holds f1:carNumber ; map:scopedBy f1:carSeason , f1:carOf ;
-  map:note "The car the document is f1:addressedTo; team from fia_document_cars (OpenF1 drivers at the meeting)." .
+asset:bronze.fia__document_index.title map:columnOf asset:bronze.fia__document_index ;
+  map:holds f1:title .
 asset:bronze.fia__document_index.published map:columnOf asset:bronze.fia__document_index ;
   map:holds f1:issuedAt .
+asset:bronze.fia__document_index.car map:columnOf asset:bronze.fia__document_index ;
+  map:identifies f1:Car ; map:holds f1:carNumber ; map:scopedBy f1:carSeason , f1:carOf ;
+  map:note "The car the document is f1:addressedTo; team from documents__fia_document_cars (OpenF1 drivers at the meeting)." .
+asset:bronze.fia__document_index.category map:columnOf asset:bronze.fia__document_index ;
+  map:codesFrom <code/document_category> .
+asset:bronze.fia__document_index.kind map:columnOf asset:bronze.fia__document_index ;
+  map:codesFrom <code/document_kind> .
+asset:bronze.fia__document_index.offence map:columnOf asset:bronze.fia__document_index ;
+  map:holds f1:offence ; map:codesFrom <code/document_offence> .
 
-# Jolpica results
+asset:bronze.fia__decisions map:rowIs f1:StewardsDecision ; map:status "draft" ;
+  map:builtFrom <asset/fia/documents> ;
+  map:note "What a decision document says was decided, read by a language model: the row is the decision, document the PDF that f1:records it." .
+asset:bronze.fia__decisions.document map:columnOf asset:bronze.fia__decisions ;
+  map:identifies f1:DecisionDocument ;
+  map:note "The document of bronze.fia__document_index." .
+asset:bronze.fia__decisions.outcome map:columnOf asset:bronze.fia__decisions ;
+  map:holds f1:decisionOutcome ; map:codesFrom <code/decision_outcome> .
+asset:bronze.fia__decisions.offence map:columnOf asset:bronze.fia__decisions ;
+  map:holds f1:offence ;
+  map:note "As the document words it, not the codes of bronze.fia__document_index." .
+asset:bronze.fia__decisions.parties map:columnOf asset:bronze.fia__decisions ;
+  map:noClass "The core has no parties to a decision yet." .
+asset:bronze.fia__decisions.parties.car_number map:columnOf asset:bronze.fia__decisions.parties ;
+  map:identifies f1:Car ; map:holds f1:carNumber ; map:scopedBy f1:carSeason , f1:carOf .
+asset:bronze.fia__decisions.parties.competitor map:columnOf asset:bronze.fia__decisions.parties ;
+  map:identifies f1:Team ; map:holds f1:name ; map:note "As printed, entrant names included." .
+asset:bronze.fia__decisions.parties.person map:columnOf asset:bronze.fia__decisions.parties ;
+  map:identifies f1:Person ; map:holds f1:name ; map:note "Only a person who isn't the car's driver." .
+asset:bronze.fia__decisions.parties.role map:columnOf asset:bronze.fia__decisions.parties ;
+  map:codesFrom <code/decision_party_role> .
+asset:bronze.fia__decisions.penalties map:columnOf asset:bronze.fia__decisions ;
+  map:rowIs f1:Penalty ;
+  map:note "Each one f1:imposedBy the row's decision; type picks the subclass, and lap_time_deleted is a LapDeletion, no Penalty. amount fits f1:penaltySeconds only where unit is seconds." .
+asset:bronze.fia__decisions.penalties.type map:columnOf asset:bronze.fia__decisions.penalties ;
+  map:codesFrom <code/decision_penalty_type> .
+asset:bronze.fia__decisions.penalties.unit map:columnOf asset:bronze.fia__decisions.penalties ;
+  map:codesFrom <code/decision_unit> .
+asset:bronze.fia__decisions.penalties.on map:columnOf asset:bronze.fia__decisions.penalties ;
+  map:codesFrom <code/decision_penalised> .
+asset:bronze.fia__decisions.penalties.car_number map:columnOf asset:bronze.fia__decisions.penalties ;
+  map:identifies f1:Car ; map:holds f1:carNumber ; map:scopedBy f1:carSeason , f1:carOf .
+asset:bronze.fia__decisions.citations map:columnOf asset:bronze.fia__decisions ;
+  map:noClass "A citation is a link, not a thing: f1:appliesProvision, from the decision to a provision it rests on (role basis)." .
+asset:bronze.fia__decisions.citations.regulation map:columnOf asset:bronze.fia__decisions.citations ;
+  map:codesFrom <code/decision_regulation> .
+asset:bronze.fia__decisions.citations.provision map:columnOf asset:bronze.fia__decisions.citations ;
+  map:identifies f1:Provision ; map:holds f1:provisionNumber ; map:scopedBy f1:provisionOf ;
+  map:note "The document names the regulation, not the issue." .
+asset:bronze.fia__decisions.citations.role map:columnOf asset:bronze.fia__decisions.citations ;
+  map:codesFrom <code/decision_citation_role> .
+
+asset:bronze.fia__regulation_provisions map:rowIs f1:Provision ; map:status "draft" ;
+  map:builtFrom <asset/fia/regulations> .
+asset:bronze.fia__regulation_provisions.document map:columnOf asset:bronze.fia__regulation_provisions ;
+  map:identifies f1:RegulationIssue .
+asset:bronze.fia__regulation_provisions.issue map:columnOf asset:bronze.fia__regulation_provisions ;
+  map:identifies f1:RegulationIssue ; map:holds f1:issueNumber ; map:scopedBy f1:issueOf .
+asset:bronze.fia__regulation_provisions.provision map:columnOf asset:bronze.fia__regulation_provisions ;
+  map:holds f1:provisionNumber ;
+  map:note "A document can repeat a number: occurrence tells them apart." .
+asset:bronze.fia__regulation_provisions.text map:columnOf asset:bronze.fia__regulation_provisions ;
+  map:holds f1:provisionText .
+
+# Silver: staging, bronze payloads parsed
+
+asset:silver.stg_openf1__meetings map:rowIs f1:Meeting ; map:status "draft" ;
+  map:builtFrom asset:bronze.openf1__meetings .
+asset:silver.stg_openf1__meetings.meeting_key map:columnOf asset:silver.stg_openf1__meetings ;
+  map:identifies f1:Meeting .
+asset:silver.stg_openf1__meetings.year map:columnOf asset:silver.stg_openf1__meetings ;
+  map:identifies f1:Season ; map:holds f1:year .
+asset:silver.stg_openf1__meetings.meeting_name map:columnOf asset:silver.stg_openf1__meetings ;
+  map:holds f1:name .
+asset:silver.stg_openf1__meetings.date_start map:columnOf asset:silver.stg_openf1__meetings ;
+  map:holds f1:startTime .
+asset:silver.stg_openf1__meetings.date_end map:columnOf asset:silver.stg_openf1__meetings ;
+  map:holds f1:endTime .
+asset:silver.stg_openf1__meetings.circuit_key map:columnOf asset:silver.stg_openf1__meetings ;
+  map:identifies f1:Circuit .
+asset:silver.stg_openf1__meetings.is_cancelled map:columnOf asset:silver.stg_openf1__meetings ;
+  map:holds f1:isCancelled .
+
+asset:silver.stg_openf1__sessions map:rowIs f1:Session ; map:status "draft" ;
+  map:builtFrom asset:bronze.openf1__sessions ;
+  map:note "session_name picks the subclass; session_type calls a sprint Race too." .
+asset:silver.stg_openf1__sessions.session_key map:columnOf asset:silver.stg_openf1__sessions ;
+  map:identifies f1:Session .
+asset:silver.stg_openf1__sessions.meeting_key map:columnOf asset:silver.stg_openf1__sessions ;
+  map:identifies f1:Meeting .
+asset:silver.stg_openf1__sessions.session_name map:columnOf asset:silver.stg_openf1__sessions ;
+  map:holds f1:name .
+asset:silver.stg_openf1__sessions.date_start map:columnOf asset:silver.stg_openf1__sessions ;
+  map:holds f1:startTime .
+asset:silver.stg_openf1__sessions.date_end map:columnOf asset:silver.stg_openf1__sessions ;
+  map:holds f1:endTime .
+
+asset:silver.stg_openf1__drivers map:rowIs f1:Entry ; map:status "draft" ;
+  map:builtFrom asset:bronze.openf1__drivers .
+asset:silver.stg_openf1__drivers.session_key map:columnOf asset:silver.stg_openf1__drivers ;
+  map:identifies f1:Session .
+asset:silver.stg_openf1__drivers.driver_number map:columnOf asset:silver.stg_openf1__drivers ;
+  map:identifies f1:Car ; map:holds f1:carNumber ; map:scopedBy f1:carSeason , f1:carOf .
+asset:silver.stg_openf1__drivers.name_acronym map:columnOf asset:silver.stg_openf1__drivers ;
+  map:identifies f1:Driver ; map:holds f1:nameAcronym ; map:note "Safe to match on within a session only." .
+asset:silver.stg_openf1__drivers.full_name map:columnOf asset:silver.stg_openf1__drivers ;
+  map:identifies f1:Driver ; map:holds f1:name .
+asset:silver.stg_openf1__drivers.team_name map:columnOf asset:silver.stg_openf1__drivers ;
+  map:identifies f1:Team ; map:holds f1:name ;
+  map:note "OpenF1's name for the team; Jolpica's constructor_id is another naming." .
+
+asset:silver.stg_openf1__laps map:rowIs f1:Lap ; map:status "draft" ;
+  map:builtFrom asset:bronze.openf1__laps .
+asset:silver.stg_openf1__laps.session_key map:columnOf asset:silver.stg_openf1__laps ;
+  map:identifies f1:Session .
+asset:silver.stg_openf1__laps.driver_number map:columnOf asset:silver.stg_openf1__laps ;
+  map:identifies f1:Car ; map:holds f1:carNumber ; map:scopedBy f1:carSeason , f1:carOf .
+asset:silver.stg_openf1__laps.lap_number map:columnOf asset:silver.stg_openf1__laps ; map:holds f1:lapNumber .
+asset:silver.stg_openf1__laps.date_start map:columnOf asset:silver.stg_openf1__laps ; map:holds f1:startTime .
+asset:silver.stg_openf1__laps.lap_duration map:columnOf asset:silver.stg_openf1__laps ; map:holds f1:lapDuration .
+
+asset:silver.stg_openf1__stints map:rowIs f1:Stint ; map:status "draft" ;
+  map:builtFrom asset:bronze.openf1__stints .
+asset:silver.stg_openf1__stints.session_key map:columnOf asset:silver.stg_openf1__stints ;
+  map:identifies f1:Session .
+asset:silver.stg_openf1__stints.driver_number map:columnOf asset:silver.stg_openf1__stints ;
+  map:identifies f1:Car ; map:holds f1:carNumber ; map:scopedBy f1:carSeason , f1:carOf .
+asset:silver.stg_openf1__stints.stint_number map:columnOf asset:silver.stg_openf1__stints ;
+  map:holds f1:stintNumber .
+asset:silver.stg_openf1__stints.compound map:columnOf asset:silver.stg_openf1__stints ;
+  map:identifies f1:TyreCompound ;
+  map:note "Nominal SOFT/MEDIUM/HARD for the meeting, not Pirelli's C-numbers; also UNKNOWN in some rows." .
+asset:silver.stg_openf1__stints.tyre_age_at_start map:columnOf asset:silver.stg_openf1__stints ;
+  map:holds f1:tyreAgeAtStart .
+
+asset:silver.stg_openf1__pit map:rowIs f1:PitStop ; map:status "draft" ;
+  map:builtFrom asset:bronze.openf1__pit ; map:note "In a race, lap_number is the f1:inLap." .
+asset:silver.stg_openf1__pit.stop_duration map:columnOf asset:silver.stg_openf1__pit ; map:holds f1:stopDuration .
+
+asset:silver.stg_openf1__race_control map:rowIs f1:RaceControlMessage ; map:status "draft" ;
+  map:builtFrom asset:bronze.openf1__race_control .
+asset:silver.stg_openf1__race_control.session_key map:columnOf asset:silver.stg_openf1__race_control ;
+  map:identifies f1:Session .
+asset:silver.stg_openf1__race_control.date map:columnOf asset:silver.stg_openf1__race_control ;
+  map:holds f1:issuedAt .
+asset:silver.stg_openf1__race_control.message map:columnOf asset:silver.stg_openf1__race_control ;
+  map:holds f1:messageText .
+
+asset:silver.stg_openf1__weather map:rowIs f1:WeatherSample ; map:status "draft" ;
+  map:builtFrom asset:bronze.openf1__weather .
+asset:silver.stg_openf1__intervals map:status "draft" ;
+  map:noClass "Gaps between cars at an instant; the core has no gaps." .
+
+asset:silver.stg_jolpica__races map:rowIs f1:GrandPrix ; map:status "draft" ;
+  map:builtFrom asset:bronze.jolpica__races .
+asset:silver.stg_jolpica__races.season map:columnOf asset:silver.stg_jolpica__races ;
+  map:identifies f1:Season ; map:holds f1:year .
+asset:silver.stg_jolpica__races.round map:columnOf asset:silver.stg_jolpica__races ; map:holds f1:roundNumber .
+asset:silver.stg_jolpica__races.race_name map:columnOf asset:silver.stg_jolpica__races ; map:holds f1:name .
+asset:silver.stg_jolpica__races.circuit_id map:columnOf asset:silver.stg_jolpica__races ;
+  map:identifies f1:Circuit .
 
 asset:silver.stg_jolpica__results map:rowIs f1:Result ; map:status "draft" ;
   map:builtFrom asset:bronze.jolpica__results ;
   map:note "One row per race entry; the race session is implied by season and round." .
-asset:silver.stg_jolpica__results.grid map:columnOf asset:silver.stg_jolpica__results ;
-  map:holds f1:gridPosition .
-asset:silver.stg_jolpica__results.points map:columnOf asset:silver.stg_jolpica__results ;
-  map:holds f1:points .
+asset:silver.stg_jolpica__results.driver_id map:columnOf asset:silver.stg_jolpica__results ;
+  map:identifies f1:Driver .
 asset:silver.stg_jolpica__results.constructor_id map:columnOf asset:silver.stg_jolpica__results ;
   map:identifies f1:Team .
+asset:silver.stg_jolpica__results.grid map:columnOf asset:silver.stg_jolpica__results ;
+  map:holds f1:gridPosition .
+asset:silver.stg_jolpica__results.position map:columnOf asset:silver.stg_jolpica__results ;
+  map:holds f1:position .
+asset:silver.stg_jolpica__results.points map:columnOf asset:silver.stg_jolpica__results ;
+  map:holds f1:points .
+asset:silver.stg_jolpica__results.status map:columnOf asset:silver.stg_jolpica__results ;
+  map:holds f1:resultStatus .
+
+asset:silver.stg_jolpica__qualifying map:rowIs f1:Result ; map:status "draft" ;
+  map:builtFrom asset:bronze.jolpica__qualifying ;
+  map:note "The qualifying session's result, before grid penalties." .
+asset:silver.stg_jolpica__qualifying.driver_id map:columnOf asset:silver.stg_jolpica__qualifying ;
+  map:identifies f1:Driver .
+asset:silver.stg_jolpica__qualifying.constructor_id map:columnOf asset:silver.stg_jolpica__qualifying ;
+  map:identifies f1:Team .
+asset:silver.stg_jolpica__qualifying.position map:columnOf asset:silver.stg_jolpica__qualifying ;
+  map:holds f1:position .
+
+# Silver: race control
+
+asset:silver.race_control__steward_messages map:rowIs f1:RaceControlMessage ; map:status "draft" ;
+  map:builtFrom asset:bronze.openf1__race_control ;
+  map:note "kind says what the message f1:records." .
+asset:silver.race_control__steward_messages.message_id map:columnOf asset:silver.race_control__steward_messages ;
+  map:identifies f1:RaceControlMessage .
+asset:silver.race_control__steward_messages.session_key map:columnOf asset:silver.race_control__steward_messages ;
+  map:identifies f1:Session .
+asset:silver.race_control__steward_messages.kind map:columnOf asset:silver.race_control__steward_messages ;
+  map:codesFrom <code/race_control_kind> .
+asset:silver.race_control__steward_messages.incident_status map:columnOf asset:silver.race_control__steward_messages ;
+  map:codesFrom <code/race_control_incident_status> .
+asset:silver.race_control__steward_messages.penalty_type map:columnOf asset:silver.race_control__steward_messages ;
+  map:codesFrom <code/race_control_penalty_type> .
+
+asset:silver.race_control__penalties map:rowIs f1:Penalty ; map:status "draft" ;
+  map:builtFrom asset:silver.race_control__steward_messages ;
+  map:note "penalty_type picks the Penalty subclass." .
+asset:silver.race_control__penalties.penalty_id map:columnOf asset:silver.race_control__penalties ;
+  map:identifies f1:Penalty .
+asset:silver.race_control__penalties.session_key map:columnOf asset:silver.race_control__penalties ;
+  map:identifies f1:Session .
+asset:silver.race_control__penalties.penalty_seconds map:columnOf asset:silver.race_control__penalties ;
+  map:holds f1:penaltySeconds .
+asset:silver.race_control__penalties.driver_number map:columnOf asset:silver.race_control__penalties ;
+  map:identifies f1:Car ; map:holds f1:carNumber ; map:scopedBy f1:carSeason , f1:carOf .
+asset:silver.race_control__penalties.reason map:columnOf asset:silver.race_control__penalties ;
+  map:holds f1:offence .
+asset:silver.race_control__penalties.penalty_type map:columnOf asset:silver.race_control__penalties ;
+  map:codesFrom <code/race_control_penalty_type> .
+asset:silver.race_control__penalties.served_how map:columnOf asset:silver.race_control__penalties ;
+  map:codesFrom <code/race_control_served_how> .
+
+asset:silver.race_control__affected_laps map:status "draft" ;
+  map:noClass "Links a lap to the penalty served on it or the deletion that struck it; lap_role says by which property." ;
+  map:builtFrom asset:silver.race_control__penalties , asset:silver.race_control__steward_messages .
+asset:silver.race_control__affected_laps.lap_number map:columnOf asset:silver.race_control__affected_laps ;
+  map:identifies f1:Lap ; map:holds f1:lapNumber ; map:scopedBy f1:ofEntry .
+asset:silver.race_control__affected_laps.effect map:columnOf asset:silver.race_control__affected_laps ;
+  map:codesFrom <code/race_control_effect> .
+asset:silver.race_control__affected_laps.lap_role map:columnOf asset:silver.race_control__affected_laps ;
+  map:codesFrom <code/race_control_lap_role> .
+
+# Silver: FIA documents
+
+asset:silver.documents__fia_documents map:rowIs f1:FIADocument ; map:status "draft" ;
+  map:builtFrom asset:bronze.fia__document_index ;
+  map:note "kind picks the subclass; meeting and session are matched by name and date." .
+asset:silver.documents__fia_documents.document map:columnOf asset:silver.documents__fia_documents ;
+  map:identifies f1:FIADocument .
+asset:silver.documents__fia_documents.meeting_key map:columnOf asset:silver.documents__fia_documents ;
+  map:identifies f1:Meeting ; map:note "The meeting the document is f1:aboutMeeting." .
+asset:silver.documents__fia_documents.session_key map:columnOf asset:silver.documents__fia_documents ;
+  map:identifies f1:Session ; map:note "The session the document is f1:aboutSession, where the title names one." .
+asset:silver.documents__fia_documents.category map:columnOf asset:silver.documents__fia_documents ;
+  map:codesFrom <code/document_category> .
+asset:silver.documents__fia_documents.kind map:columnOf asset:silver.documents__fia_documents ;
+  map:codesFrom <code/document_kind> .
+asset:silver.documents__fia_documents.offence map:columnOf asset:silver.documents__fia_documents ;
+  map:holds f1:offence ; map:codesFrom <code/document_offence> .
+asset:silver.documents__fia_document_cars map:status "draft" ;
+  map:noClass "Links a document to a car it names: f1:namesCar, or f1:addressedTo where is_addressed." ;
+  map:builtFrom asset:silver.documents__fia_documents , asset:silver.stg_openf1__drivers .
+asset:silver.documents__fia_document_cars.car_number map:columnOf asset:silver.documents__fia_document_cars ;
+  map:identifies f1:Car ; map:holds f1:carNumber ; map:scopedBy f1:carSeason , f1:carOf .
+
+# Silver: race history
+
+asset:silver.history__calendar map:rowIs f1:GrandPrix ; map:status "draft" ;
+  map:builtFrom asset:silver.stg_jolpica__races , asset:silver.stg_openf1__meetings ;
+  map:note "Run or not; OpenF1's meetings for a season Jolpica doesn't list yet." .
+asset:silver.history__races map:rowIs f1:RaceSession ; map:status "draft" ;
+  map:builtFrom asset:silver.stg_jolpica__races , asset:silver.stg_jolpica__results ;
+  map:note "Races run, the Indianapolis 500 left out." .
+asset:silver.history__next_race map:rowIs f1:GrandPrix ; map:status "draft" ;
+  map:builtFrom asset:silver.history__calendar .
+asset:silver.history__driver_race map:rowIs f1:Result ; map:status "draft" ;
+  map:builtFrom asset:silver.stg_jolpica__results , asset:silver.history__races ;
+  map:note "A driver's race result, with career counts up to it." .
+asset:silver.history__driver_race_scenarios map:status "draft" ;
+  map:noClass "A result that hasn't happened, worked out for next_race." .
+asset:silver.history__scenario_facts map:status "draft" ;
+  map:noClass "Statistics about results that haven't happened." .
+asset:silver.history__scenario_reasons map:status "draft" ;
+  map:noClass "Scores of how plausible a scenario is, a value of the model." .
+asset:silver.history__stat_facts map:status "draft" ; map:noClass "Statistics about results." .
+asset:silver.history__crofty_lines map:status "draft" ; map:noClass "Statistics put into sentences." .
+asset:silver.history__team_tiers map:status "draft" ;
+  map:noClass "A team's tier before a race, a value of the model." .
+
+# Silver: strategy
+
+asset:silver.strategy__stint_laps map:rowIs f1:Lap ; map:status "draft" ;
+  map:builtFrom asset:silver.stg_openf1__laps , asset:silver.stg_openf1__stints ,
+    asset:silver.stg_openf1__intervals , asset:silver.stg_openf1__weather , asset:silver.strategy__lap_telemetry .
+asset:silver.strategy__lap_telemetry map:rowIs f1:Lap ; map:status "draft" ;
+  map:builtFrom asset:silver.stg_openf1__laps , asset:bronze.openf1__car_data ;
+  map:note "How a lap was driven, summed up from its telemetry samples." .
+asset:silver.strategy__lap_telemetry.lap_number map:columnOf asset:silver.strategy__lap_telemetry ;
+  map:holds f1:lapNumber .
+asset:silver.strategy__neutralised_laps map:status "draft" ;
+  map:noClass "A lap number of a race across the field, where an f1:Lap is one entry's; is_neutralised is read from pace, not from an f1:Neutralisation." .
+asset:silver.strategy__pit_loss map:rowIs f1:PitStop ; map:status "draft" ;
+  map:builtFrom asset:silver.stg_openf1__pit , asset:silver.strategy__stint_laps , asset:silver.strategy__neutralised_laps ;
+  map:note "Stops that changed tyres, with what each cost." .
+
+# Silver: track position
+
+asset:silver.track_position__track_crossings map:rowIs f1:SegmentCrossing ; map:status "draft" ;
+  map:builtFrom asset:bronze.track__crossings , asset:silver.stg_openf1__laps .
+asset:silver.track_position__track_crossings.session_key map:columnOf asset:silver.track_position__track_crossings ;
+  map:identifies f1:Session .
+asset:silver.track_position__track_crossings.driver_number map:columnOf asset:silver.track_position__track_crossings ;
+  map:identifies f1:Car ; map:holds f1:carNumber ; map:scopedBy f1:carSeason , f1:carOf .
+asset:silver.track_position__track_crossings.lap_number map:columnOf asset:silver.track_position__track_crossings ;
+  map:identifies f1:Lap ; map:holds f1:lapNumber ; map:scopedBy f1:ofEntry ;
+  map:note "The lap the crossing is f1:onLap." .
+asset:silver.track_position__track_crossings.segment map:columnOf asset:silver.track_position__track_crossings ;
+  map:identifies f1:TrackSegment ; map:scopedBy f1:segmentOf .
+asset:silver.track_position__track_crossings.at_m map:columnOf asset:silver.track_position__track_crossings ;
+  map:holds f1:atDistance .
+asset:silver.track_position__track_crossings.linear map:columnOf asset:silver.track_position__track_crossings ;
+  map:holds f1:crossedAt .
+asset:silver.track_position__track_crossings.speed_fit map:columnOf asset:silver.track_position__track_crossings ;
+  map:holds f1:crossedAt .
+asset:silver.track_position__track_crossings.position_fit map:columnOf asset:silver.track_position__track_crossings ;
+  map:holds f1:crossedAt .
+asset:silver.track_position__segment_times map:status "draft" ;
+  map:noClass "One car's time through a segment on a lap; the core has the crossings either end." ;
+  map:builtFrom asset:silver.track_position__track_crossings , asset:bronze.track__segments , asset:bronze.openf1__car_data .
+asset:silver.track_position__corner_classes map:rowIs f1:Corner ; map:status "draft" ;
+  map:builtFrom asset:silver.track_position__segment_times ;
+  map:note "A corner at one meeting, classed by the speed the field took it at." .
+asset:silver.track_position__session_quality map:rowIs f1:Session ; map:status "draft" ;
+  map:builtFrom asset:silver.track_position__segment_times , asset:bronze.openf1__location ;
+  map:note "How far to trust a session's crossings and segment times." .
+asset:silver.track_position__session_quality.session_key map:columnOf asset:silver.track_position__session_quality ;
+  map:identifies f1:Session .
+
+# Silver: seeds, kept by hand
+
+asset:silver.track_position__corner_names map:rowIs f1:Corner ; map:status "draft" ;
+  map:note "A corner over a span of layout years, so one row can name the corner of several layouts." .
+asset:silver.track_position__corner_names.corner_number map:columnOf asset:silver.track_position__corner_names ;
+  map:holds f1:cornerNumber .
+asset:silver.track_position__corner_names.corner_letter map:columnOf asset:silver.track_position__corner_names ;
+  map:holds f1:cornerLetter .
+asset:silver.track_position__corner_names.name map:columnOf asset:silver.track_position__corner_names ;
+  map:holds f1:name .
+asset:silver.documents__fia_document_codes map:status "draft" ;
+  map:noClass "Describes codes; the document vocabularies below say what each means." .
+asset:silver.race_control__race_control_codes map:status "draft" ;
+  map:noClass "Describes codes; the race_control vocabularies below say what each means." .
+asset:silver.history__crofty_metrics map:status "draft" ; map:noClass "Definitions of statistics." .
+asset:silver.history__nationality_countries map:status "draft" ;
+  map:noClass "Matches a nationality to a country; the core has no countries." .
+asset:silver.history__team_tier_overrides map:status "draft" ;
+  map:noClass "A team's tier set by hand, a value of the model." .
+asset:silver.history__tier_scores map:status "draft" ; map:noClass "Weights of the model." .
 
 # Vocabularies: what each code of a closed vocabulary means in the core
 #

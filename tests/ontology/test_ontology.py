@@ -108,7 +108,7 @@ def test_mappings_point_to_core_terms(core):
         for target in mappings.objects(None, prop):
             assert target in known, f"{prop} -> {target}"
     for column, table in mappings.subject_objects(MAP.columnOf):
-        assert (table, MAP.rowIs, None) in mappings, f"{column}: table {table} has no rowIs"
+        assert any((table, p, None) in mappings for p in (MAP.rowIs, MAP.noClass)), f"{column}: {table} has no entry"
 
 
 def test_track_crossings_mapping_names_its_openf1_sources():
