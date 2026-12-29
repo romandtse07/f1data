@@ -6,12 +6,12 @@ Miami, Yas Marina, 2026-12-20), positions in those stretches fall off the line a
 boundaries go untimed. So the feed's own path becomes the centerline:
 
     outline, gaps = build_outline(location, centerline, segments, alignment, session_key=9673)
-    name = lake_name(multiviewer.SOURCE, OUTLINE_ENDPOINT, 2024, meeting_key=1233)
+    name = lake_name(track.SOURCE, OUTLINE_ENDPOINT, 2024, meeting_key=1233)
     line, segs = outline_tables(outline, centerline, segments)   # for any meeting of that layout
 
 How:
 1. Every driver's moving positions (MIN_MPS or faster, no held repeats), placed on the
-   meeting's MultiViewer centerline (track_position.match_to_centerline, after `alignment`).
+   meeting's MultiViewer centerline (position.match_to_centerline, after `alignment`).
 2. Their median x and y per BIN_M of MultiViewer distance, smoothed (SMOOTH_M) and resampled
    every STEP_M: a path in the feed's own frame, with its own distances from MultiViewer's start.
 3. Each point keeps the MultiViewer distance it came from (layout_s_m), so segment boundaries,
@@ -20,23 +20,23 @@ How:
 Positions are ordered by MultiViewer's outline, so it has to be roughly right (within
 MATCH_OFF_M); a stretch with too few positions (MAX_THIN_RUN_M) fails the build rather than
 cut a corner. METHOD names this algorithm in track_centerline and track_segments, beside
-track_segments.METHOD. Meetings without an outline get MultiViewer's geometry under METHOD
+segments.METHOD. Meetings without an outline get MultiViewer's geometry under METHOD
 (fallback_tables), so every meeting has one.
 """
 import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 
-from f1data.multiviewer.track_alignment import layout_id
-from f1data.multiviewer.track_position import (
+from f1data.track.alignment import layout_id
+from f1data.track.position import (
     alignment_gaps,
     apply_alignment,
     match_to_centerline,
     racing_samples,
 )
-from f1data.multiviewer.track_segments import CENTERLINE_SCHEMA, SEGMENTS_SCHEMA
+from f1data.track.segments import CENTERLINE_SCHEMA, SEGMENTS_SCHEMA
 
-OUTLINE_ENDPOINT = "track_outline"
+OUTLINE_ENDPOINT = "outline"
 # Names the algorithm and its constants; bump on any change that moves the outline.
 METHOD = "telemetry-v1"
 
@@ -57,7 +57,7 @@ SMOOTH_M = 3.0
 STEP_M = 1.0
 
 OUTLINE_SCHEMA = pa.schema([
-    # The layout the outline was built against (track_alignment.layout_id of its MultiViewer centerline).
+    # The layout the outline was built against (alignment.layout_id of its MultiViewer centerline).
     ("circuit_key", pa.int32()),
     ("layout_year", pa.int16()),
     ("layout_id", pa.string()),
@@ -133,9 +133,9 @@ def build_outline(
     """The outline of one session's positions (OUTLINE_SCHEMA), and how far its racing positions sit from it.
 
     location: date, driver_number, x, y (OpenF1, decimetres), every driver: a race.
-    centerline, segments: the meeting's MultiViewer rows (track_segments.METHOD). alignment: what
-    puts these positions in the centerline's frame (track_alignment.session_alignment).
-    The gaps are track_position.alignment_gaps of the session's racing positions: (median, worst
+    centerline, segments: the meeting's MultiViewer rows (segments.METHOD). alignment: what
+    puts these positions in the centerline's frame (alignment.session_alignment).
+    The gaps are position.alignment_gaps of the session's racing positions: (median, worst
     stretch, share on track). Raises ValueError where positions are too few to follow the track.
     """
     line = centerline.sort_by("point")

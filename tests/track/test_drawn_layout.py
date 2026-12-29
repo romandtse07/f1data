@@ -4,15 +4,16 @@ import numpy as np
 import pytest
 from test_track_crossings import SPEED, START, drive, stadium_row
 
-from f1data.multiviewer.drawn_layout import (
+from f1data.multiviewer.track_layout import layout_table
+from f1data.track.drawn_layout import (
     DRAWN_SOURCE,
     corners_for,
     drawn_corners,
     drawn_layout,
     seed_lap,
+    with_drawn,
 )
-from f1data.multiviewer.track_layout import layout_table
-from f1data.multiviewer.track_segments import centerline_table, segments_table
+from f1data.track.segments import centerline_table, segments_table
 
 DRIVERS = list(range(1, 9))
 # The stadium's two bends, as a hand-kept corner list would place them (metres, OpenF1's frame).
@@ -100,3 +101,9 @@ def test_corners_for_picks_the_layout_year_in_force():
     assert [c["layout_year"] for c in corners_for(corners, 2027)] == [2026]
     assert [c["layout_year"] for c in corners_for(corners, 2028)] == [2028]
     assert [c["layout_year"] for c in corners_for(corners, 2025)] == [2026]
+
+
+def test_multiviewers_layout_wins_over_a_drawn_one():
+    ours, theirs = {"meeting_key": 1, "payload": "drawn"}, {"meeting_key": 1, "payload": "MultiViewer"}
+    other = {"meeting_key": 2, "payload": "drawn"}
+    assert with_drawn([theirs], [ours, other]) == [theirs, other]

@@ -8,7 +8,7 @@ import time
 import numpy as np
 from common import Session, iso_secs
 
-from f1data.multiviewer.track_position import crossing_times
+from f1data.track.position import crossing_times
 
 
 def main(data_dir: str, session_key: str) -> None:

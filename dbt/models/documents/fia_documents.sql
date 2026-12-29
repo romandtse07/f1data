@@ -1,4 +1,4 @@
--- Every FIA season document, classified from its title (bronze_fia.document_index), placed at
+-- Every FIA season document, classified from its title (bronze.fia__document_index), placed at
 -- its OpenF1 meeting and, where the title names one session, that session.
 with documents as (
   select

@@ -11,7 +11,7 @@ MultiViewer's format, written where MultiViewer's would go, so the rest runs unc
 How:
 1. A seed: one clean, fast lap of one car, from its date_start (the timing line) for its
    lap_duration (seed_lap). Too sparse alone, but enough to put every car's positions in order.
-2. The outline of every car's positions along it (track_outline.build_outline): the path
+2. The outline of every car's positions along it (outline.build_outline): the path
    the feed is snapped to, every metre.
 3. The corners: drawn_corners.csv, kept by hand per circuit and layout_year. Numbers come
    from the FIA circuit map, positions (OpenF1's frame, metres) from the curvature of a
@@ -27,9 +27,11 @@ from importlib.resources import files
 import numpy as np
 import pyarrow as pa
 
-from f1data.multiviewer.track_outline import build_outline
-from f1data.multiviewer.track_segments import centerline
+from f1data.track.outline import build_outline
+from f1data.track.segments import centerline
 
+# Its table next to MultiViewer's own (multiviewer/track_layout), with the same columns.
+DRAWN_LAYOUT_ENDPOINT = "drawn_layout"
 DRAWN_SOURCE = "f1data telemetry"
 # Hand-kept corners per circuit and layout_year: corner_number, corner_letter, x_m, y_m, source.
 CORNERS_FILE = "drawn_corners.csv"
@@ -46,7 +48,7 @@ CORNER_OFF_M = 15.0
 def drawn_corners() -> dict[int, list[dict]]:
     """circuit_key: its corners from CORNERS_FILE (layout_year, corner_number, corner_letter, x_m, y_m, source)."""
     out = {}
-    with (files("f1data.multiviewer") / CORNERS_FILE).open(encoding="utf-8", newline="") as f:
+    with (files("f1data.track") / CORNERS_FILE).open(encoding="utf-8", newline="") as f:
         for r in csv.DictReader(f):
             out.setdefault(int(r["circuit_key"]), []).append({
                 "layout_year": int(r["layout_year"]), "corner_number": int(r["corner_number"]),
@@ -133,3 +135,9 @@ def drawn_layout(location: pa.Table, laps: list[dict], corners: list[dict], *, s
         "source": DRAWN_SOURCE,
         "sessionKey": session_key,
     }
+
+
+def with_drawn(layouts: list[dict], drawn: list[dict]) -> list[dict]:
+    """MultiViewer's layout rows, plus the drawn ones of meetings it has none for."""
+    have = {r["meeting_key"] for r in layouts}
+    return [*layouts, *(r for r in drawn if r["meeting_key"] not in have)]

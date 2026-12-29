@@ -2,7 +2,7 @@
 ## BigQuery external tables
 
 Makes sure each lake table (<source>/<endpoint>) has its external table,
-bronze_<source>.<endpoint>, reading its Parquet files in place. Runs whenever an
+bronze.<source>__<endpoint>, reading its Parquet files in place. Runs whenever an
 extract DAG publishes a lake asset, and checks only the tables that run wrote files for.
 
 Triggered by hand, it checks the `tables` given (e.g. "openf1/laps"), or every lake table.
@@ -16,11 +16,12 @@ from include.lake_assets import (
     FIA_LAKE_DOCUMENT_INDEX,
     FIA_LAKE_REGULATION_PROVISIONS,
     JOLPICA_LAKE_HISTORY,
-    MULTIVIEWER_LAKE_TRACK_CROSSINGS,
     MULTIVIEWER_LAKE_TRACK_LAYOUT,
-    MULTIVIEWER_LAKE_TRACK_OUTLINE,
     OPENF1_LAKE_DIMS,
     OPENF1_LAKE_FACTS,
+    TRACK_LAKE_CROSSINGS,
+    TRACK_LAKE_DRAWN_LAYOUT,
+    TRACK_LAKE_OUTLINE,
     tables_from_events,
 )
 
@@ -48,8 +49,8 @@ def ensure_external_table(table, params=None):
 @dag(
     doc_md=__doc__,
     dag_id="f1_bigquery_external_tables",
-    schedule=(OPENF1_LAKE_DIMS | OPENF1_LAKE_FACTS | MULTIVIEWER_LAKE_TRACK_LAYOUT
-              | MULTIVIEWER_LAKE_TRACK_CROSSINGS | MULTIVIEWER_LAKE_TRACK_OUTLINE
+    schedule=(OPENF1_LAKE_DIMS | OPENF1_LAKE_FACTS | MULTIVIEWER_LAKE_TRACK_LAYOUT | TRACK_LAKE_DRAWN_LAYOUT
+              | TRACK_LAKE_CROSSINGS | TRACK_LAKE_OUTLINE
               | JOLPICA_LAKE_HISTORY | FIA_LAKE_REGULATION_PROVISIONS
               | FIA_LAKE_DOCUMENT_INDEX | FIA_LAKE_DECISIONS),
     default_args={"retries": 2},

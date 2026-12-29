@@ -6,43 +6,16 @@ profile: f1data
 model-paths: ["models"]
 clean-targets: ["target", "dbt_packages"]
 
-# Each model folder names its domain: it builds into silver_<+schema>
-# (macros/generate_schema_name.sql). Keep the domains in step with silver_domains in
-# infra/terraform/bigquery.tf.
+# Each folder under models/ and seeds/ is a domain and prefixes its tables: silver.<domain>__<model>
+# (macros/generate_alias_name.sql).
 models:
   f1data:
-    +materialized: view
+    +materialized: table
     staging:
-      +schema: staging
-    track_position:
-      +schema: track_position
-      +materialized: table
-    race_control:
-      +schema: race_control
-      +materialized: table
-    documents:
-      +schema: documents
-      +materialized: table
-    history:
-      +schema: history
-      +materialized: table
-    strategy:
-      +schema: strategy
-      +materialized: table
-
-seeds:
-  f1data:
-    track_position:
-      +schema: track_position
-    race_control:
-      +schema: race_control
-    documents:
-      +schema: documents
-    history:
-      +schema: history
+      +materialized: view
 
 vars:
-  # The method (track_outline.METHOD or track_segments.METHOD) whose crossings and segments the models read.
+  # The method (outline.METHOD or segments.METHOD) whose crossings and segments the models read.
   centerline_method: telemetry-v1
   # A lap whose speed_fit segments sum further than this from its lap_duration isn't clean
   # (segment_times.is_clean_lap): leave it out of averages (README, "How far to trust segment_times").

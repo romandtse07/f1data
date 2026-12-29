@@ -113,7 +113,7 @@ def test_mappings_point_to_core_terms(core):
 
 def test_track_crossings_mapping_names_its_openf1_sources():
     mappings = load(MAPPINGS)
-    table = URIRef(ONTOLOGY_BASE + "asset/bronze_multiviewer.track_crossings")
+    table = URIRef(ONTOLOGY_BASE + "asset/bronze.track__crossings")
     sources = {str(s) for s in mappings.objects(table, MAP.builtFrom)}
     assert any("openf1" in s for s in sources)
     assert (table, MAP.rowIs, F1.SegmentCrossing) in mappings

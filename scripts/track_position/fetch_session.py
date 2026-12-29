@@ -3,7 +3,7 @@
     python scripts/track_position/fetch_session.py DATA_DIR YEAR MEETING_KEY SESSION_KEY [SESSION_KEY ...]
 
 Writes DATA_DIR/laps.parquet, centerline.csv, and location_<sk>.parquet and car_data_<sk>.parquet
-per session, from the raw bucket and bronze_multiviewer.track_centerline. Project and bucket
+per session, from the raw bucket and bronze.track__centerline. Project and bucket
 come from airflow/.env in the main checkout (AIRFLOW_VAR_GCP_PROJECT, AIRFLOW_VAR_RAW_BUCKET),
 so run sync-airflow-env.ps1 first. Uses the host's gcloud and bq.
 """
@@ -44,7 +44,7 @@ def main(out: str, year: str, meeting_key: str, *session_keys: str) -> None:
             run("gcloud", "storage", "cp", f"{lake}/{endpoint}/year={year}/session_key={sk}/part-0.parquet",
                 str(d / f"{endpoint}_{sk}.parquet"))
     sql = (f"SELECT point, s_m, x_m, y_m, heading_rad, lap_length_m "
-           f"FROM `{project}.bronze_multiviewer.track_centerline` WHERE meeting_key = {int(meeting_key)} ORDER BY point")
+           f"FROM `{project}.bronze.track__centerline` WHERE meeting_key = {int(meeting_key)} ORDER BY point")
     with open(d / "centerline.csv", "w") as f:
         run("bq", "--quiet", f"--location={location}", "query", "--use_legacy_sql=false", "--format=csv",
             "--max_rows=100000", sql, stdout=f)

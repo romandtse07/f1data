@@ -72,97 +72,98 @@ map:note a owl:AnnotationProperty ;
 
 # OpenF1 laps
 
-asset:bronze_openf1.laps map:rowIs f1:Lap ; map:status "draft" .
-asset:bronze_openf1.laps.session_key map:columnOf asset:bronze_openf1.laps ; map:identifies f1:Session .
-asset:bronze_openf1.laps.driver_number map:columnOf asset:bronze_openf1.laps ; map:identifies f1:Car ;
+asset:bronze.openf1__laps map:rowIs f1:Lap ; map:status "draft" .
+asset:bronze.openf1__laps.session_key map:columnOf asset:bronze.openf1__laps ; map:identifies f1:Session .
+asset:bronze.openf1__laps.driver_number map:columnOf asset:bronze.openf1__laps ; map:identifies f1:Car ;
   map:holds f1:carNumber ; map:scopedBy f1:carSeason , f1:carOf ;
-  map:note "Season from session_key's meeting, team from bronze_openf1.drivers for the session." .
-asset:bronze_openf1.laps.lap_number map:columnOf asset:bronze_openf1.laps ; map:holds f1:lapNumber .
+  map:note "Season from session_key's meeting, team from bronze.openf1__drivers for the session." .
+asset:bronze.openf1__laps.lap_number map:columnOf asset:bronze.openf1__laps ; map:holds f1:lapNumber .
 
 # OpenF1 stints, parsed
 
-asset:silver_staging.stg_openf1__stints map:rowIs f1:Stint ; map:status "draft" ;
-  map:builtFrom asset:bronze_openf1.stints .
-asset:silver_staging.stg_openf1__stints.compound map:columnOf asset:silver_staging.stg_openf1__stints ;
+asset:silver.stg_openf1__stints map:rowIs f1:Stint ; map:status "draft" ;
+  map:builtFrom asset:bronze.openf1__stints .
+asset:silver.stg_openf1__stints.compound map:columnOf asset:silver.stg_openf1__stints ;
   map:identifies f1:TyreCompound ;
   map:note "Nominal SOFT/MEDIUM/HARD for the meeting, not Pirelli's C-numbers; also UNKNOWN in some rows." .
-asset:silver_staging.stg_openf1__stints.tyre_age_at_start map:columnOf asset:silver_staging.stg_openf1__stints ;
+asset:silver.stg_openf1__stints.tyre_age_at_start map:columnOf asset:silver.stg_openf1__stints ;
   map:holds f1:tyreAgeAtStart .
 
 # Segments: MultiViewer's corner numbering on a centerline that may be OpenF1's
 
-asset:bronze_multiviewer.track_segments map:rowIs f1:TrackSegment ; map:status "draft" ;
+asset:bronze.track__segments map:rowIs f1:TrackSegment ; map:status "draft" ;
   map:builtFrom <asset/lake/multiviewer/track_layout> ,
-    <asset/lake/multiviewer/track_outline> ;
-  map:note "Corner numbers and names from MultiViewer; distances along track_outline's centerline (OpenF1 positions) where a meeting has one." .
-asset:bronze_multiviewer.track_segments.segment map:columnOf asset:bronze_multiviewer.track_segments ;
+    <asset/lake/track/drawn_layout> ,
+    <asset/lake/track/outline> ;
+  map:note "Corner numbers and names from MultiViewer, or from our drawn layout where it has none; distances along track/outline's centerline (OpenF1 positions) where a meeting has one." .
+asset:bronze.track__segments.segment map:columnOf asset:bronze.track__segments ;
   map:identifies f1:TrackSegment ; map:scopedBy f1:segmentOf ;
   map:note "Unique within the layout (circuit_key, layout_year) and method." .
-asset:bronze_multiviewer.track_segments.start_m map:columnOf asset:bronze_multiviewer.track_segments ;
+asset:bronze.track__segments.start_m map:columnOf asset:bronze.track__segments ;
   map:holds f1:startDistance .
-asset:bronze_multiviewer.track_segments.corner_number map:columnOf asset:bronze_multiviewer.track_segments ;
+asset:bronze.track__segments.corner_number map:columnOf asset:bronze.track__segments ;
   map:holds f1:cornerNumber .
-asset:bronze_multiviewer.track_segments.layout_year map:columnOf asset:bronze_multiviewer.track_segments ;
+asset:bronze.track__segments.layout_year map:columnOf asset:bronze.track__segments ;
   map:identifies f1:Layout ; map:holds f1:layoutYear ; map:scopedBy f1:layoutOf ;
   map:keyNotInTable f1:layoutName ;
   map:note "Identifies the layout together with circuit_key. MultiViewer keeps one layout per circuit_key, so there is no layout name to tell two of one year apart." .
 
-# Track crossings: OpenF1 data, though it sits in bronze_multiviewer
+# Track crossings: OpenF1 positions timed on our segments
 
-asset:bronze_multiviewer.track_crossings map:rowIs f1:SegmentCrossing ; map:status "draft" ;
+asset:bronze.track__crossings map:rowIs f1:SegmentCrossing ; map:status "draft" ;
   map:builtFrom <asset/lake/openf1/location> ,
-    asset:bronze_openf1.car_data ,
-    asset:bronze_multiviewer.track_centerline ,
-    asset:bronze_multiviewer.track_segments ,
-    asset:bronze_multiviewer.track_alignment ;
-  map:note "Every timing is from OpenF1 location (and car_data for speed_fit), placed on a centerline: MultiViewer contributes only the segment boundaries and their numbering, and not even the centerline where track_outline built one from OpenF1 positions." .
-asset:bronze_multiviewer.track_crossings.session_key map:columnOf asset:bronze_multiviewer.track_crossings ;
+    asset:bronze.openf1__car_data ,
+    asset:bronze.track__centerline ,
+    asset:bronze.track__segments ,
+    asset:bronze.track__alignment ;
+  map:note "Every timing is from OpenF1 location (and car_data for speed_fit), placed on a centerline: MultiViewer contributes only the segment boundaries and their numbering, and not even the centerline where track/outline built one from OpenF1 positions." .
+asset:bronze.track__crossings.session_key map:columnOf asset:bronze.track__crossings ;
   map:identifies f1:Session .
-asset:bronze_multiviewer.track_crossings.driver_number map:columnOf asset:bronze_multiviewer.track_crossings ;
+asset:bronze.track__crossings.driver_number map:columnOf asset:bronze.track__crossings ;
   map:identifies f1:Car ; map:holds f1:carNumber ; map:scopedBy f1:carSeason , f1:carOf .
-asset:bronze_multiviewer.track_crossings.segment map:columnOf asset:bronze_multiviewer.track_crossings ;
+asset:bronze.track__crossings.segment map:columnOf asset:bronze.track__crossings ;
   map:identifies f1:TrackSegment ; map:scopedBy f1:segmentOf .
-asset:bronze_multiviewer.track_crossings.at_m map:columnOf asset:bronze_multiviewer.track_crossings ;
+asset:bronze.track__crossings.at_m map:columnOf asset:bronze.track__crossings ;
   map:holds f1:atDistance .
-asset:bronze_multiviewer.track_crossings.linear map:columnOf asset:bronze_multiviewer.track_crossings ;
+asset:bronze.track__crossings.linear map:columnOf asset:bronze.track__crossings ;
   map:holds f1:crossedAt .
-asset:bronze_multiviewer.track_crossings.speed_fit map:columnOf asset:bronze_multiviewer.track_crossings ;
+asset:bronze.track__crossings.speed_fit map:columnOf asset:bronze.track__crossings ;
   map:holds f1:crossedAt .
-asset:bronze_multiviewer.track_crossings.position_fit map:columnOf asset:bronze_multiviewer.track_crossings ;
+asset:bronze.track__crossings.position_fit map:columnOf asset:bronze.track__crossings ;
   map:holds f1:crossedAt .
 
 # Penalties from race control
 
-asset:silver_race_control.penalties map:rowIs f1:Penalty ; map:status "draft" ;
-  map:builtFrom asset:silver_race_control.steward_messages ;
+asset:silver.race_control__penalties map:rowIs f1:Penalty ; map:status "draft" ;
+  map:builtFrom asset:silver.race_control__steward_messages ;
   map:note "penalty_type picks the Penalty subclass: see the race_control_penalty_type vocabulary." .
-asset:silver_race_control.penalties.penalty_seconds map:columnOf asset:silver_race_control.penalties ;
+asset:silver.race_control__penalties.penalty_seconds map:columnOf asset:silver.race_control__penalties ;
   map:holds f1:penaltySeconds .
-asset:silver_race_control.penalties.driver_number map:columnOf asset:silver_race_control.penalties ;
+asset:silver.race_control__penalties.driver_number map:columnOf asset:silver.race_control__penalties ;
   map:identifies f1:Car ; map:holds f1:carNumber ; map:scopedBy f1:carSeason , f1:carOf .
 
 # FIA documents
 
-asset:bronze_fia.document_index map:rowIs f1:FIADocument ; map:status "draft" ;
+asset:bronze.fia__document_index map:rowIs f1:FIADocument ; map:status "draft" ;
   map:note "kind picks the subclass: see the document_kind vocabulary." .
-asset:bronze_fia.document_index.doc_number map:columnOf asset:bronze_fia.document_index ;
+asset:bronze.fia__document_index.doc_number map:columnOf asset:bronze.fia__document_index ;
   map:holds f1:documentNumber .
-asset:bronze_fia.document_index.car map:columnOf asset:bronze_fia.document_index ;
+asset:bronze.fia__document_index.car map:columnOf asset:bronze.fia__document_index ;
   map:identifies f1:Car ; map:holds f1:carNumber ; map:scopedBy f1:carSeason , f1:carOf ;
   map:note "The car the document is f1:addressedTo; team from fia_document_cars (OpenF1 drivers at the meeting)." .
-asset:bronze_fia.document_index.published map:columnOf asset:bronze_fia.document_index ;
+asset:bronze.fia__document_index.published map:columnOf asset:bronze.fia__document_index ;
   map:holds f1:issuedAt .
 
 # Jolpica results
 
-asset:silver_staging.stg_jolpica__results map:rowIs f1:Result ; map:status "draft" ;
-  map:builtFrom asset:bronze_jolpica.results ;
+asset:silver.stg_jolpica__results map:rowIs f1:Result ; map:status "draft" ;
+  map:builtFrom asset:bronze.jolpica__results ;
   map:note "One row per race entry; the race session is implied by season and round." .
-asset:silver_staging.stg_jolpica__results.grid map:columnOf asset:silver_staging.stg_jolpica__results ;
+asset:silver.stg_jolpica__results.grid map:columnOf asset:silver.stg_jolpica__results ;
   map:holds f1:gridPosition .
-asset:silver_staging.stg_jolpica__results.points map:columnOf asset:silver_staging.stg_jolpica__results ;
+asset:silver.stg_jolpica__results.points map:columnOf asset:silver.stg_jolpica__results ;
   map:holds f1:points .
-asset:silver_staging.stg_jolpica__results.constructor_id map:columnOf asset:silver_staging.stg_jolpica__results ;
+asset:silver.stg_jolpica__results.constructor_id map:columnOf asset:silver.stg_jolpica__results ;
   map:identifies f1:Team .
 
 # Vocabularies: what each code of a closed vocabulary means in the core

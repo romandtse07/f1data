@@ -7,7 +7,7 @@ orange, green) kept: f1data.fia.articles. One Parquet file per PDF, written once
 
     fia/regulation_provisions/year=<season>/<the PDF's name>.parquet
 
-bronze_fia.regulation_provisions reads them in place; f1_bigquery_external_tables makes it.
+bronze.fia__regulation_provisions reads them in place; f1_bigquery_external_tables makes it.
 
 Reads the bucket only: **no request to fia.com**, so it's outside the `fia` pool and its pace.
 
@@ -37,17 +37,6 @@ from pathlib import Path
 
 from airflow.sdk import Param, dag, get_current_context, task
 from airflow.sdk.exceptions import AirflowFailException
-from include.gcloud_lake import (
-    bucket_names,
-    download,
-    lake_files_metadata,
-    write_and_upload,
-)
-from include.lake_assets import (
-    FIA_LAKE_REGULATION_PROVISIONS,
-    FIA_REGULATIONS,
-    publish_lake_update,
-)
 
 from f1data import fia
 from f1data.fia.articles import (
@@ -60,6 +49,17 @@ from f1data.fia.articles import (
 )
 from f1data.fia.regulations import lake_prefix
 from f1data.lake import lake_table, partition_values
+from include.gcloud_lake import (
+    bucket_names,
+    download,
+    lake_files_metadata,
+    write_and_upload,
+)
+from include.lake_assets import (
+    FIA_LAKE_REGULATION_PROVISIONS,
+    FIA_REGULATIONS,
+    publish_lake_update,
+)
 
 MAX_FILES = 50
 # PDFs parsed at once; each is one CPU-bound process.

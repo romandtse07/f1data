@@ -33,7 +33,7 @@ segments as (
     t.start_m,
     t.end_m,
     if(t.end_m >= t.lap_length_m, 1, t.segment + 1) as end_segment
-  from {{ source('multiviewer', 'track_segments') }} as t
+  from {{ source('track', 'segments') }} as t
   left join {{ ref('corner_names') }} as n
     on n.circuit_key = t.circuit_key
     and n.corner_number = t.corner_number
@@ -146,7 +146,7 @@ lap_checks as (
   from runs as r
   inner join (
     select meeting_key, count(*) as segments
-    from {{ source('multiviewer', 'track_segments') }}
+    from {{ source('track', 'segments') }}
     where method = '{{ var('centerline_method') }}'
     group by 1
   ) as g using (meeting_key)

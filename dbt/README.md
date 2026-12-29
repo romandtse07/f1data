@@ -1,10 +1,10 @@
 # dbt
 
-Silver models over the bronze datasets, built into one dataset per subject area,
-`silver_<domain>`: each model folder names its domain with `+schema` in `dbt_project.yml`, and
-`macros/generate_schema_name.sql` routes it there. The datasets come from tofu (`silver_domains`
-in `infra/terraform/bigquery.tf`): dbt can't create datasets, so a new domain is added there
-first, then applied. A model folder without a domain fails to build.
+Silver models over the bronze tables, built into the `silver` dataset. A model's folder is its
+domain and prefixes its table: `models/strategy/stint_laps.sql` is `silver.strategy__stint_laps`
+(`macros/generate_alias_name.sql`), while `ref()` takes the plain name. Staging models keep
+their own names (`silver.stg_openf1__laps`). A new domain is a new folder, nothing else; a
+model outside one fails to build.
 
 ## Setup
 
@@ -16,16 +16,16 @@ dbt has its own venv, so its dependencies stay out of `.venv`. From the repo roo
 ```
 
 dbt runs as its own service account, impersonated from the host's gcloud login
-(`gcloud auth application-default login`); no key file. The account reads the bronze datasets
-and the lake files under them, and writes only to the silver datasets (`infra/terraform/dbt-iam.tf`).
+(`gcloud auth application-default login`); no key file. The account reads bronze
+and the lake files under them, and writes only to silver (`infra/terraform/dbt-iam.tf`).
 The profile (`profiles.yml`, here) reads:
 
 - `GCP_PROJECT`: tofu output `project_id`
 - `DBT_SERVICE_ACCOUNT`: tofu output `dbt_sa_email`
 - optionally `BQ_LOCATION` (tofu output `bronze_location`); default in `profiles.yml`
 
-The dataset prefix, `silver`, is fixed in `profiles.yml`: the dbt account can write only to the
-`silver_<domain>` datasets, so there's no scratch prefix to point it at.
+The dataset, `silver`, is fixed in `profiles.yml`: it is the only one the dbt account can write
+to, so there's no scratch dataset to point it at.
 
 Run from this folder:
 
@@ -38,8 +38,8 @@ $env:DBT_SERVICE_ACCOUNT = tofu "-chdir=../infra/terraform" output "-var-file=pr
 
 ## Models
 
-The crossings themselves are computed in Airflow (the multiviewer_track_crossings DAG) into
-`bronze_multiviewer.track_crossings`; the models here are SQL over it and rebuild whole.
+The crossings themselves are computed in Airflow (the track_crossings DAG) into
+`bronze.track__crossings`; the models here are SQL over it and rebuild whole.
 
 - `track_crossings`: every boundary pass per session, driver and lap, for the
   `centerline_method` var. A lap runs from its own s = 0 pass (the one at its date_start, or
@@ -67,7 +67,7 @@ The crossings themselves are computed in Airflow (the multiviewer_track_crossing
   add new ones; the `corner_names_layout_changed` test warns (without failing the build) when a
   newer layout year's corners differ from the one the rows were checked against.
 
-- Strategy (`silver_strategy`): `stint_laps` is every race, sprint and practice lap in a known
+- Strategy (`silver.strategy__*`): `stint_laps` is every race, sprint and practice lap in a known
   tyre stint, with tyre age, the gap to the car ahead, weather, `lap_telemetry` (how much of the
   lap was flat out or lift-and-coast, from car_data) and `is_green` for laps a degradation fit
   can use; `neutralised_laps` finds SC, VSC and red-flag laps by the field's pace; `pit_loss` is
@@ -83,7 +83,7 @@ crossing is timed on its own, so error doesn't build up over a lap: a lap's erro
 crossings', like one segment's. Findings (2026-12-21, speed_fit, ~178k laps):
 
 - **Use speed_fit, or position_fit; not linear.** Single lap median error 15 ms, p95 110 ms
-  (`lap_error`). The accuracy notes in `src/f1data/multiviewer/track_position.md` find about
+  (`lap_error`). The accuracy notes in `src/f1data/track/position.md` find about
   the same per crossing through corners as at the line.
 - **Drop laps off by more than 0.1 s** (summed segments vs `lap_duration`, about 1 lap in 20)
   before averaging. Their error is partly shared with nearby cars (`nearby_cars`) but not
@@ -96,9 +96,9 @@ crossings', like one segment's. Findings (2026-12-21, speed_fit, ~178k laps):
   per segment (`corner_deltas`). Ranked by crossings, qualifying pairs under 0.05 s apart
   swap a quarter of the time, 0.05-0.1 s about 2%, beyond that under 1% (`qualifying_order`).
 - Not checked here: segment-level bias (no official time per corner) and wet sessions
-  (worse, per `track_position.md`).
+  (worse, per `position.md`).
 
-Race control (`silver_race_control`), from OpenF1's race control messages, read from their text:
+Race control (`silver.race_control__*`), from OpenF1's race control messages, read from their text:
 
 - `steward_messages`: every message about an incident, a penalty or a lap's time, classified
   (`kind`, `incident_status`, `penalty_type`), with its reason, location and the cars it names.
@@ -112,7 +112,7 @@ Race control (`silver_race_control`), from OpenF1's race control messages, read 
 - `affected_laps`: the laps a decision touched: a serving stop's in-lap and out-lap (slower for
   it), and laps whose time was deleted (still in the laps data, but not counted).
 
-FIA documents (`silver_documents`), from `bronze_fia.document_index`: every season document in
+FIA documents (`silver.documents__*`), from `bronze.fia__document_index`: every season document in
 the lake, classified from its title in Python (`f1data.fia.document_index`, the
 `fia_document_index` DAG), not here.
 
@@ -123,7 +123,7 @@ the lake, classified from its title in Python (`f1data.fia.document_index`, the
 - `fia_document_codes` (a seed, `seeds/documents/`): the codes in category, kind and offence.
   It repeats the vocabularies in `f1data.fia.document_index`, and a unit test keeps the two the same.
 
-Race history (`silver_history`), from Jolpica (`bronze_jolpica`, back to 1950): "Crofty" lines,
+Race history (`silver.history__*`), from Jolpica (`bronze.jolpica__*`, back to 1950): "Crofty" lines,
 the obscure "first since" stats a commentator reads out.
 
 - `races`: every championship race run, numbered in order (`race_seq`); the Indianapolis 500
@@ -144,7 +144,7 @@ the obscure "first since" stats a commentator reads out.
   `crofty_if_race` var to replay it), `driver_race_scenarios` (each driver's next row if they
   win, make the podium, score, retire or just start) and `scenario_facts`, read out in
   `crofty_lines` with a `scenario` against real history only. The drivers and grid come from
-  qualifying once it's in `bronze_jolpica`; the history DAG has no schedule, so trigger it after
+  qualifying once it's in `bronze.jolpica__qualifying`; the history DAG has no schedule, so trigger it after
   qualifying. `analyses/history/crofty_ifs.sql` lists them.
 - `nationality_countries` (a seed): a driver nationality and its country, for home wins; a
   test fails on a nationality it lacks.

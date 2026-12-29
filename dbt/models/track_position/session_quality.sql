@@ -1,7 +1,7 @@
 -- How far to trust each session's crossings and segment times: how often its position feed
 -- went quiet while the cars were moving, and how well its laps' segments add up to lap_duration.
 -- One row per session with positions and a segmented layout (crossings' scope), timed or not;
--- pending until multiviewer_track_crossings has been through it. Reports join here to label or leave out sessions.
+-- pending until track_crossings has been through it. Reports join here to label or leave out sessions.
 with positions as (
   select session_key, driver_number, date as sampled_at, x, y
   from {{ source('openf1', 'location') }}
@@ -64,10 +64,10 @@ feed as (
   group by session_key
 ),
 
--- Sessions multiviewer_track_crossings has been through (it writes an alignment for each).
+-- Sessions track_crossings has been through (it writes an alignment for each).
 processed as (
   select distinct session_key
-  from {{ source('multiviewer', 'track_alignment') }}
+  from {{ source('track', 'alignment') }}
   where method = '{{ var("centerline_method") }}'
 ),
 
@@ -104,7 +104,7 @@ in_scope as (
   select distinct p.session_key, s.meeting_key
   from (select distinct session_key from positions) as p
   inner join {{ ref('stg_openf1__sessions') }} as s using (session_key)
-  inner join {{ source('multiviewer', 'track_segments') }} as g
+  inner join {{ source('track', 'segments') }} as g
     on g.meeting_key = s.meeting_key and g.method = '{{ var("centerline_method") }}'
 ),
 

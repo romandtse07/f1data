@@ -3,12 +3,12 @@
 OpenF1 positions are snapped to a path of their own, which for some circuits sits in a
 different frame from MultiViewer's outline: a shift of metres to tens of metres and a
 fraction of a degree (Suzuka 2023-24 ~31 m, Shanghai ~4 m, checked 2026-12-20). Off by
-that much, positions fall outside track_position.ON_TRACK_M or onto the wrong part of
+that much, positions fall outside position.ON_TRACK_M or onto the wrong part of
 the track. One row per session says what was applied:
 
     layout = layout_id(centerline)
     alignment, row = session_alignment(location, centerline, segments, prior, session_key=9496, meeting_key=1232)
-    name = lake_name(multiviewer.SOURCE, ALIGNMENT_ENDPOINT, 2024, session_key=9496)
+    name = lake_name(track.SOURCE, ALIGNMENT_ENDPOINT, 2024, session_key=9496)
 
 `prior` is earlier rows of this table for the same circuit and layout_id. A correction is
 tied to the layout it was fitted against: layout_id fingerprints the centerline's geometry,
@@ -17,12 +17,12 @@ inherits an old one. The decision, per session:
 1. Start from the fitted correction of the nearest session before this one (else after
    it), preferring ones that left their session aligned; none if there isn't one.
 2. If the positions are aligned with it (below), keep it.
-3. Otherwise fit afresh (track_position.fit_alignment) and take the fit if it is aligned,
+3. Otherwise fit afresh (position.fit_alignment) and take the fit if it is aligned,
    or ALIGN_IMPROVE_M nearer (median) with no fewer positions on track; so a discrepancy is patched
    in the session it is noticed in, and later sessions start from that patch.
 Sessions computed at the same time don't see each other's fits: each fits its own until
 one of them is in the table.
-Only positions at racing speed count (track_position.racing_samples): the pit lane, a parallel
+Only positions at racing speed count (position.racing_samples): the pit lane, a parallel
 path, would otherwise pass for the track in a session spent mostly in it (qualifying).
 `aligned` is false when even the chosen correction leaves the positions further than ALIGNED_M
 off overall, or STRETCH_ALIGNED_M off over some stretch of the lap: a layout whose shape
@@ -35,17 +35,17 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 
-from f1data.multiviewer.track_position import (
+from f1data.track.position import (
     alignment_gaps,
     fit_alignment,
     racing_samples,
 )
 
-ALIGNMENT_ENDPOINT = "track_alignment"
+ALIGNMENT_ENDPOINT = "alignment"
 
 # Positions this near the line (median) need no correction. In frame, a snapped feed sits ~0.1 m off.
 ALIGNED_M = 1.0
-# No stretch of the lap (track_position.STRETCH_M) may sit further off than this; in frame the worst is under 1 m.
+# No stretch of the lap (position.STRETCH_M) may sit further off than this; in frame the worst is under 1 m.
 STRETCH_ALIGNED_M = 3.0
 # A fresh fit replaces the starting correction only if it brings the positions this much nearer.
 ALIGN_IMPROVE_M = 0.25
@@ -65,11 +65,11 @@ ALIGNMENT_SCHEMA = pa.schema([
     # none, carried or fitted; and the session the correction was fitted on (null for none).
     ("origin", pa.string()),
     ("fitted_session_key", pa.int32()),
-    # Applied to positions in metres: rotate about the origin by rotation_rad, then shift (track_position.apply_alignment).
+    # Applied to positions in metres: rotate about the origin by rotation_rad, then shift (position.apply_alignment).
     ("dx_m", pa.float64()),
     ("dy_m", pa.float64()),
     ("rotation_rad", pa.float64()),
-    # Distance of racing positions from the line (track_position.alignment_gaps): median uncorrected,
+    # Distance of racing positions from the line (position.alignment_gaps): median uncorrected,
     # median corrected, the worst stretch's median corrected, and the share within ON_TRACK_M corrected;
     # null with too few positions.
     ("raw_gap_m", pa.float64()),
@@ -102,7 +102,7 @@ def layout_id(centerline: pa.Table) -> str:
 
 
 def layout_ids(centerline: pa.Table) -> dict[int, str]:
-    """meeting_key: layout_id for every meeting in rows of bronze_multiviewer.track_centerline (one method)."""
+    """meeting_key: layout_id for every meeting in rows of bronze.track__centerline (one method)."""
     line = centerline.sort_by([("meeting_key", "ascending"), ("point", "ascending")])
     meetings = line["meeting_key"].to_numpy(zero_copy_only=False)
     if not len(meetings):
@@ -127,7 +127,7 @@ def starting_correction(prior: list[dict], session_key: int) -> dict | None:
 def choose_alignment(x, y, cx, cy, cs, ch, prior: list[dict], session_key: int) -> dict:
     """The correction for one session: origin, fitted_session_key, dx_m, dy_m, rotation_rad, the gaps, aligned.
 
-    x, y: the session's racing positions (track_position.racing_samples), metres.
+    x, y: the session's racing positions (position.racing_samples), metres.
     prior: earlier rows of this table for the same circuit and layout_id (any order).
     """
     raw_gap, _, _ = alignment_gaps(x, y, cx, cy, cs, ch)
@@ -193,7 +193,7 @@ def session_alignment(
 
 
 def _racing_positions(location: pa.Table):
-    """Every car's racing positions (track_position.racing_samples) in metres, as x, y."""
+    """Every car's racing positions (position.racing_samples) in metres, as x, y."""
     loc = location.filter(pc.and_(pc.is_valid(location["date"]), pc.is_valid(location["driver_number"])))
     loc = loc.sort_by([("driver_number", "ascending"), ("date", "ascending")])
     driver = loc["driver_number"].to_numpy(zero_copy_only=False)

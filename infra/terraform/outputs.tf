@@ -12,19 +12,9 @@ output "project_id" {
   value = var.project_id
 }
 
-output "bronze_datasets" {
-  description = "BigQuery datasets holding the bronze external tables, by lake source"
-  value       = { for source, ds in google_bigquery_dataset.bronze : source => ds.dataset_id }
-}
-
 output "bronze_location" {
-  description = "Location the bronze datasets and their jobs run in"
+  description = "Location the BigQuery datasets and their jobs run in"
   value       = local.bq_location
-}
-
-output "silver_datasets" {
-  description = "BigQuery datasets the dbt project builds into, by domain"
-  value       = { for domain, ds in google_bigquery_dataset.silver_domain : domain => ds.dataset_id }
 }
 
 output "dbt_sa_email" {

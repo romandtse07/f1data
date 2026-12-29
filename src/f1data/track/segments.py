@@ -5,10 +5,10 @@ Every metre of the lap falls in exactly one segment, so per-lap analysis can sum
     segments = track_segments(json.loads(row["payload"]))   # row: a track_layout record
     table = segments_table(row)
 
-Airflow writes them to bronze_multiviewer.track_segments, a native BigQuery table
+Airflow writes them to bronze.track__segments, a native BigQuery table
 rebuilt from all layouts each run; it isn't a lake table. Alongside it goes the smoothed
 centerline the distances are measured along (centerline_table), to
-bronze_multiviewer.track_centerline, so telemetry can be placed on the same scale.
+bronze.track__centerline, so telemetry can be placed on the same scale.
 
 MultiViewer's numbered corners decide which corners there are and their names; the
 outline's curvature decides where each starts and ends. Everything between two corners
@@ -39,8 +39,8 @@ from dataclasses import dataclass
 import numpy as np
 import pyarrow as pa
 
-SEGMENTS_ENDPOINT = "track_segments"
-CENTERLINE_ENDPOINT = "track_centerline"
+SEGMENTS_ENDPOINT = "segments"
+CENTERLINE_ENDPOINT = "centerline"
 # Names the algorithm and its constants; bump on any change that moves boundaries.
 METHOD = "curvature-v1"
 

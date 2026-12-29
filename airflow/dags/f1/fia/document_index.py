@@ -8,7 +8,7 @@ One file per season:
 
     fia/document_index/year=<season>/part-0.parquet
 
-bronze_fia.document_index reads them in place; f1_bigquery_external_tables makes it.
+bronze.fia__document_index reads them in place; f1_bigquery_external_tables makes it.
 
 Reads the bucket listing only: **no request to fia.com**, and no PDF is opened.
 
@@ -24,13 +24,13 @@ import hashlib
 import json
 
 from airflow.sdk import Param, dag, task
-from include.gcloud_lake import bucket_metadata, lake_files_metadata, write_and_upload
-from include.lake_assets import FIA_DOCUMENTS, FIA_LAKE_DOCUMENT_INDEX, publish_lake_update
 
 from f1data import fia
 from f1data.fia.document_index import index_lake_name, index_rows, to_table
 from f1data.fia.documents import lake_prefix
 from f1data.lake import lake_table
+from include.gcloud_lake import bucket_metadata, lake_files_metadata, write_and_upload
+from include.lake_assets import FIA_DOCUMENTS, FIA_LAKE_DOCUMENT_INDEX, publish_lake_update
 
 
 @task(inlets=[FIA_DOCUMENTS])

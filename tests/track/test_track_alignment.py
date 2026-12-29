@@ -6,7 +6,7 @@ import pyarrow.compute as pc
 import pytest
 from test_track_crossings import drive, stadium_row
 
-from f1data.multiviewer.track_alignment import (
+from f1data.track.alignment import (
     ALIGNED_M,
     ALIGNMENT_SCHEMA,
     CARRIED,
@@ -20,14 +20,14 @@ from f1data.multiviewer.track_alignment import (
     session_alignment,
     starting_correction,
 )
-from f1data.multiviewer.track_crossings import session_crossings
-from f1data.multiviewer.track_position import (
+from f1data.track.crossings import session_crossings
+from f1data.track.position import (
     alignment_gaps,
     apply_alignment,
     fit_alignment,
     racing_samples,
 )
-from f1data.multiviewer.track_segments import centerline_table, segments_table
+from f1data.track.segments import centerline_table, segments_table
 
 # What puts the feed on the centerline, as fitted: rotate, then shift.
 OFF = (-8.9, 30.0, np.radians(0.4))

@@ -21,8 +21,8 @@ def lake(table):
     return DatasetId(LAKE, table)
 
 
-def bronze(dataset, table):
-    return DatasetId(BIGQUERY_NAMESPACE, f"proj.{dataset}.{table}")
+def bronze(source, table):
+    return DatasetId(BIGQUERY_NAMESPACE, f"proj.bronze.{source}__{table}")
 
 
 @pytest.fixture(scope="module")
@@ -112,7 +112,7 @@ def to_openlineage(monkeypatch):
 def test_asset_uri_round_trips_through_the_provider_converters(include, to_openlineage):
     from airflow.sdk import Asset
 
-    for dataset in (lake("openf1/laps"), bronze("bronze_openf1", "laps")):
+    for dataset in (lake("openf1/laps"), bronze("openf1", "laps")):
         info = SimpleNamespace(asset=Asset(uri=include.lineage.asset_uri(dataset)), context=None)
         assert to_openlineage([info]) == {dataset}
 
@@ -124,28 +124,28 @@ def test_reports_come_from_table_lineage_not_gcshook(include, collector):
 
 
 def test_track_crossings_mixed_lake_and_bronze(include, collector, to_openlineage):
-    """What compute_crossings (dags/f1/multiviewer/track_crossings.py) calls, in its order."""
+    """What compute_crossings (dags/f1/track/crossings.py) calls, in its order."""
     lake_mod, bronze_mod = include.lake, include.bronze
     lake_mod.read_lake_file("openf1/location/year=2024/session_key=9000/part-0.parquet", ["x"])
-    bronze_mod.bronze_table("multiviewer", "track_centerline", ["x"], meeting_key=1, method="m")
-    bronze_mod.bronze_table("multiviewer", "track_segments", ["x"], meeting_key=1, method="m")
-    bronze_mod.bronze_table("multiviewer", "track_alignment", ["x"], circuit_key=1, layout_id="l")
+    bronze_mod.bronze_table("track", "centerline", ["x"], meeting_key=1, method="m")
+    bronze_mod.bronze_table("track", "segments", ["x"], meeting_key=1, method="m")
+    bronze_mod.bronze_table("track", "alignment", ["x"], circuit_key=1, layout_id="l")
     lake_mod.read_lake_file("openf1/car_data/year=2024/session_key=9000/part-0.parquet", ["x"])
     table = pa.table({"x": [1]})
-    lake_mod.write_and_upload(table, "multiviewer/track_crossings/year=2024/session_key=9000/part-0.parquet")
-    lake_mod.write_and_upload(table, "multiviewer/track_alignment/year=2024/session_key=9000/part-0.parquet")
+    lake_mod.write_and_upload(table, "track/crossings/year=2024/session_key=9000/part-0.parquet")
+    lake_mod.write_and_upload(table, "track/alignment/year=2024/session_key=9000/part-0.parquet")
 
     collected = collector.collected_assets
     assert to_openlineage(collected.inputs) == {
         lake("openf1/location"),
         lake("openf1/car_data"),
-        bronze("bronze_multiviewer", "track_centerline"),
-        bronze("bronze_multiviewer", "track_segments"),
-        bronze("bronze_multiviewer", "track_alignment"),
+        bronze("track", "centerline"),
+        bronze("track", "segments"),
+        bronze("track", "alignment"),
     }
     assert to_openlineage(collected.outputs) == {
-        lake("multiviewer/track_crossings"),
-        lake("multiviewer/track_alignment"),
+        lake("track/crossings"),
+        lake("track/alignment"),
     }
 
 
@@ -179,10 +179,10 @@ def test_non_lake_uploads_and_downloads_report_their_folder(include, collector, 
 
 def test_replace_bronze_table_is_an_output(include, collector):
     include.bronze.bronze_rows("multiviewer", "track_layout", ["x"])
-    include.bronze.replace_bronze_table("multiviewer", "track_segments", pa.table({"x": [1]}))
-    assert [i.asset.uri for i in collector.collected_assets.inputs] == ["bigquery://proj/bronze_multiviewer/track_layout"]
+    include.bronze.replace_bronze_table("track", "segments", pa.table({"x": [1]}))
+    assert [i.asset.uri for i in collector.collected_assets.inputs] == ["bigquery://proj/bronze/multiviewer__track_layout"]
     assert [i.asset.uri for i in collector.collected_assets.outputs] == [
-        "bigquery://proj/bronze_multiviewer/track_segments"
+        "bigquery://proj/bronze/track__segments"
     ]
 
 
@@ -190,7 +190,7 @@ def test_external_table_reads_the_lake_table_and_writes_its_bronze_table(include
     monkeypatch.setattr(FakeGCSHook, "blobs", ("openf1/laps/year=2024/meeting_key=1229/part-0.parquet",))
     assert include.external.create_external_table("openf1/laps")
     assert [i.asset.uri for i in collector.collected_assets.inputs] == ["gs://bkt/openf1/laps"]
-    assert [i.asset.uri for i in collector.collected_assets.outputs] == ["bigquery://proj/bronze_openf1/laps"]
+    assert [i.asset.uri for i in collector.collected_assets.outputs] == ["bigquery://proj/bronze/openf1__laps"]
 
 
 def test_skipped_external_table_writes_nothing(include, collector):
@@ -287,7 +287,7 @@ def test_variable_lookups_after_the_step_cant_fail_it(include, variables_down_af
     collector = variables_down_after_write
     variables = include.bronze.Variable
     calls = [  # (call, whether a listing is its step: create_external_table's listing only precedes its job)
-        (lambda: include.bronze.replace_bronze_table("multiviewer", "track_segments", pa.table({"x": [1]})), False),
+        (lambda: include.bronze.replace_bronze_table("track", "segments", pa.table({"x": [1]})), False),
         (lambda: include.bronze.bronze_rows("multiviewer", "track_layout", ["x"]), False),
         (lambda: include.bronze.bronze_table("multiviewer", "track_layout", ["x"], meeting_key=1), False),
         (lambda: include.external.create_external_table("openf1/laps"), False),
@@ -301,7 +301,7 @@ def test_variable_lookups_after_the_step_cant_fail_it(include, variables_down_af
         call()
         assert variables.is_down
     assert {i.asset.uri for i in collector.collected_assets.outputs} == {
-        "bigquery://proj/bronze_multiviewer/track_segments", "bigquery://proj/bronze_openf1/laps", "gs://bkt/openf1/laps",
+        "bigquery://proj/bronze/track__segments", "bigquery://proj/bronze/openf1__laps", "gs://bkt/openf1/laps",
     }
 
 

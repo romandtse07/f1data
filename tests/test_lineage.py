@@ -40,11 +40,11 @@ def test_lake_dataset():
 
 
 def test_bigquery_datasets():
-    assert bigquery_dataset("proj", "silver_x", "t") == DatasetId(BIGQUERY_NAMESPACE, "proj.silver_x.t")
-    assert bronze_table_dataset("proj", "multiviewer", "track_segments") == DatasetId(
-        BIGQUERY_NAMESPACE, "proj.bronze_multiviewer.track_segments"
+    assert bigquery_dataset("proj", "silver", "x__t") == DatasetId(BIGQUERY_NAMESPACE, "proj.silver.x__t")
+    assert bronze_table_dataset("proj", "track", "segments") == DatasetId(
+        BIGQUERY_NAMESPACE, "proj.bronze.track__segments"
     )
-    assert external_table_dataset("proj", "openf1/laps") == DatasetId(BIGQUERY_NAMESPACE, "proj.bronze_openf1.laps")
+    assert external_table_dataset("proj", "openf1/laps") == DatasetId(BIGQUERY_NAMESPACE, "proj.bronze.openf1__laps")
 
 
 def test_bronze_of_an_unknown_source_fails():
