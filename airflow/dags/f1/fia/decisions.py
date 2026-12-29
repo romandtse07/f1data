@@ -39,7 +39,12 @@ from airflow.providers.google.cloud.hooks.gcs import GCSHook
 from airflow.sdk import Param, Variable, conf, dag, get_current_context, task
 from airflow.sdk.exceptions import AirflowFailException
 from google.auth.transport.requests import AuthorizedSession
-from include.gcloud_lake import bucket_metadata, lake_files_metadata, write_and_upload
+from include.gcloud_lake import (
+    bucket_metadata,
+    lake_files_metadata,
+    read_object,
+    write_and_upload,
+)
 from include.lake_assets import FIA_DOCUMENTS, FIA_LAKE_DECISIONS, publish_lake_update
 
 from f1data import fia
@@ -140,9 +145,8 @@ def _named(documents: list[str], decisions: list[tuple[int, str]]) -> list[str]:
 @task(map_index_template="{{ label }}", pool="vertex", inlets=[FIA_DOCUMENTS])
 def read_decision(name):
     get_current_context()["label"] = name.rsplit("/", 1)[-1]
-    hook = GCSHook()
-    pdf = hook.download(Variable.get("raw_bucket"), name)
-    session = AuthorizedSession(hook.get_credentials())
+    pdf = read_object(name)
+    session = AuthorizedSession(GCSHook().get_credentials())
     try:
         response = extract(session, pdf, project=Variable.get("gcp_project"))
         row = to_row(name, response)
