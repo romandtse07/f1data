@@ -56,6 +56,7 @@ class FakeGCSHook:
         blob = SimpleNamespace(
             upload_from_filename=lambda filename, **kw: None,
             download_to_filename=lambda filename, **kw: pq.write_table(pa.table({"x": [1]}), filename),
+            download_as_bytes=lambda **kw: b"%PDF",
         )
         return SimpleNamespace(
             bucket=lambda name: SimpleNamespace(blob=lambda name: blob),
@@ -302,3 +303,10 @@ def test_variable_lookups_after_the_step_cant_fail_it(include, variables_down_af
     assert {i.asset.uri for i in collector.collected_assets.outputs} == {
         "bigquery://proj/bronze_multiviewer/track_segments", "bigquery://proj/bronze_openf1/laps", "gs://bkt/openf1/laps",
     }
+
+
+def test_read_object_returns_bytes_and_reports_the_folder(include, collector):
+    """What fia_decisions' read_decision reads a PDF with; FakeGCSHook.download would fail the test."""
+    assert include.lake.read_object("fia/documents/year=2024/event=bahrain_grand_prix/doc.pdf") == b"%PDF"
+    assert [i.asset.uri for i in collector.collected_assets.inputs] == ["gs://bkt/fia/documents"]
+    assert not collector.collected_assets.outputs

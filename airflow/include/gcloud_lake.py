@@ -102,6 +102,14 @@ def download(name: str, path: Path) -> Path:
     return path
 
 
+def read_object(name: str) -> bytes:
+    """The raw bucket's object `name` (no gs:// prefix), as bytes, e.g. a PDF under fia/documents/."""
+    bucket = Variable.get("raw_bucket")
+    data = _bucket(bucket).blob(name).download_as_bytes()
+    report_input(lake_dataset, bucket, name)
+    return data
+
+
 def read_lake_file(name: str, columns: list[str] | None = None) -> pa.Table:
     """A lake file (lake_name path, no gs:// prefix) from the raw bucket, as a table of these columns."""
     with tempfile.TemporaryDirectory() as tmp:
