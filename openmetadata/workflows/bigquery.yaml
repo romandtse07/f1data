@@ -1,0 +1,43 @@
+# BigQuery metadata (the bronze and silver datasets) into the f1data_bigquery service
+# (f1data.openmetadata.BIGQUERY_SERVICE). Run from openmetadata/ with .venv-om (README.md):
+#   ..\.venv-om\Scripts\metadata ingest -c workflows\bigquery.yaml
+# No key file: ADC (the host's gcloud login) impersonates OM_SERVICE_ACCOUNT, which can read
+# metadata and run INFORMATION_SCHEMA queries, nothing else (infra/terraform/openmetadata-iam.tf).
+source:
+  type: bigquery
+  serviceName: f1data_bigquery
+  serviceConnection:
+    config:
+      type: BigQuery
+      credentials:
+        gcpConfig:
+          type: gcp_adc
+          projectId: ${GCP_PROJECT}
+        gcpImpersonateServiceAccount:
+          impersonateServiceAccount: ${OM_SERVICE_ACCOUNT}
+      # INFORMATION_SCHEMA queries go to this location: the datasets' (tofu output bronze_location).
+      usageLocation: ${BQ_LOCATION}
+      # Policy tags need Data Catalog access; there are none.
+      includePolicyTags: false
+  sourceConfig:
+    config:
+      type: DatabaseMetadata
+      # The layers in f1data.openmetadata.INGESTED_LAYERS: one dataset each, or one per source/domain.
+      schemaFilterPattern:
+        includes:
+          - ^(bronze|silver)(_.*)?$
+      includeViews: true
+      includeDDL: true
+      includeTags: false
+      includeStoredProcedures: false
+      markDeletedTables: true
+sink:
+  type: metadata-rest
+  config: {}
+workflowConfig:
+  loggerLevel: INFO
+  openMetadataServerConfig:
+    hostPort: ${OM_HOST_PORT}
+    authProvider: openmetadata
+    securityConfig:
+      jwtToken: ${OM_BOT_JWT}

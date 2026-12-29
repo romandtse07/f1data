@@ -1,0 +1,159 @@
+# OpenMetadata, started on demand: server, PostgreSQL, OpenSearch and Fuseki (RDF on).
+# Adapted from the release's docker/docker-compose-quickstart/docker-compose-postgres.yml and
+# docker-compose-fuseki.yml; versions and sizing are in README.md. No bundled ingestion
+# container: workflows run from .venv-om on the host.
+#
+#   docker compose up -d     (from this folder; secrets come from .env, see .env.example)
+#   docker compose stop
+name: f1data-openmetadata
+
+x-server-env: &server-env
+  OPENMETADATA_CLUSTER_NAME: f1data
+  LOG_LEVEL: ${OM_LOG_LEVEL:-INFO}
+  OPENMETADATA_HEAP_OPTS: ${OM_HEAP_OPTS:--Xms512m -Xmx1g}
+
+  # Basic auth. The admin (login admin@open-metadata.org) gets OM_ADMIN_PASSWORD when the user is
+  # first created; later changes go through the UI.
+  AUTHENTICATION_PROVIDER: basic
+  AUTHENTICATION_ENABLE_SELF_SIGNUP: "false"
+  AUTHORIZER_ADMIN_PRINCIPALS: "[admin:${OM_ADMIN_PASSWORD:?set OM_ADMIN_PASSWORD in .env}]"
+  AUTHORIZER_PRINCIPAL_DOMAIN: open-metadata.org
+  AUTHENTICATION_PUBLIC_KEYS: "[http://localhost:8585/api/v1/system/config/jwks]"
+  # Our own signing key (keys/, gitignored), not the one baked into the image.
+  RSA_PUBLIC_KEY_FILE_PATH: /opt/openmetadata/keys/public_key.der
+  RSA_PRIVATE_KEY_FILE_PATH: /opt/openmetadata/keys/private_key.der
+  JWT_KEY_ID: ${OM_JWT_KEY_ID:?set OM_JWT_KEY_ID in .env}
+  FERNET_KEY: ${OM_FERNET_KEY:?set OM_FERNET_KEY in .env}
+
+  DB_DRIVER_CLASS: org.postgresql.Driver
+  DB_SCHEME: postgresql
+  DB_PARAMS: sslmode=disable
+  DB_HOST: postgresql
+  DB_PORT: 5432
+  DB_USER: openmetadata_user
+  DB_USER_PASSWORD: ${OM_DB_PASSWORD:?set OM_DB_PASSWORD in .env}
+  OM_DATABASE: openmetadata_db
+
+  SEARCH_TYPE: opensearch
+  ELASTICSEARCH_HOST: opensearch
+  ELASTICSEARCH_PORT: 9200
+  ELASTICSEARCH_SCHEME: http
+
+  # Workflows run outside the server (README "Ingestion"), so it schedules nothing.
+  PIPELINE_SERVICE_CLIENT_ENABLED: "false"
+  PIPELINE_SERVICE_CLIENT_CLASS_NAME: org.openmetadata.service.clients.pipeline.noop.NoopClient
+  SERVER_HOST_API_URL: http://openmetadata-server:8585/api
+
+  # RDF (beta) into Fuseki. Reasoning runs in f1data, not here.
+  RDF_ENABLED: "true"
+  RDF_STORAGE_TYPE: FUSEKI
+  RDF_ENDPOINT: http://fuseki:3030/openmetadata
+  RDF_DATASET: openmetadata
+  RDF_REMOTE_USERNAME: admin
+  RDF_REMOTE_PASSWORD: ${FUSEKI_ADMIN_PASSWORD:?set FUSEKI_ADMIN_PASSWORD in .env}
+
+services:
+  postgresql:
+    image: postgres:15.20-alpine
+    restart: ${OM_RESTART:-on-failure}
+    command: "--work_mem=10MB --shared_buffers=128MB"
+    environment:
+      POSTGRES_USER: openmetadata_user
+      POSTGRES_PASSWORD: ${OM_DB_PASSWORD:?set OM_DB_PASSWORD in .env}
+      POSTGRES_DB: openmetadata_db
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U openmetadata_user -d openmetadata_db"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+    mem_limit: 512m
+
+  opensearch:
+    image: opensearchproject/opensearch:3.4.0
+    restart: ${OM_RESTART:-on-failure}
+    environment:
+      - discovery.type=single-node
+      - OPENSEARCH_JAVA_OPTS=${OPENSEARCH_JAVA_OPTS:--Xms512m -Xmx512m}
+      - DISABLE_SECURITY_PLUGIN=true
+      - DISABLE_INSTALL_DEMO_CONFIG=true
+      - indices.query.bool.max_clause_count=4096
+      - cluster.routing.allocation.disk.threshold_enabled=false
+    volumes:
+      - search-data:/usr/share/opensearch/data
+    healthcheck:
+      test: "curl -s http://localhost:9200/_cluster/health | grep -qE '\"status\":\"(green|yellow)\"' || exit 1"
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 30s
+    mem_limit: 1g
+
+  fuseki:
+    # Pinned to the immutable <version>-<commit> tag the release pins (FusekiTestImage.DEFAULT_IMAGE).
+    image: openmetadata/fuseki:6.3.0-9e53975
+    restart: ${OM_RESTART:-on-failure}
+    environment:
+      - ADMIN_PASSWORD=${FUSEKI_ADMIN_PASSWORD:?set FUSEKI_ADMIN_PASSWORD in .env}
+      - FUSEKI_DATASETS=openmetadata,openmetadata_a,openmetadata_b
+      - FUSEKI_UNION_DEFAULT_GRAPH=true
+      - FUSEKI_QUERY_TIMEOUT_MS=50000
+      - FUSEKI_UPDATE_TIMEOUT_MS=50000
+      - OPENMETADATA_EXTENSION_ENABLED=true
+      - FUSEKI_HEAP=${FUSEKI_HEAP:-512m}
+    ports:
+      - "${OM_BIND:-127.0.0.1}:3030:3030"
+    volumes:
+      - fuseki-store:/fuseki
+    healthcheck:
+      test: ["CMD", "/healthcheck.sh"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 40s
+    mem_limit: 1g
+
+  execute-migrate-all:
+    image: docker.getcollate.io/openmetadata/server:2.1.2
+    command: "./bootstrap/openmetadata-ops.sh migrate"
+    environment:
+      <<: *server-env
+    volumes:
+      - ./keys:/opt/openmetadata/keys:ro
+    depends_on:
+      postgresql:
+        condition: service_healthy
+      opensearch:
+        condition: service_healthy
+      fuseki:
+        condition: service_healthy
+    mem_limit: 1536m
+
+  openmetadata-server:
+    image: docker.getcollate.io/openmetadata/server:2.1.2
+    restart: ${OM_RESTART:-on-failure}
+    environment:
+      <<: *server-env
+    volumes:
+      - ./keys:/opt/openmetadata/keys:ro
+    ports:
+      - "${OM_BIND:-127.0.0.1}:8585:8585"
+      - "${OM_BIND:-127.0.0.1}:8586:8586"
+    depends_on:
+      execute-migrate-all:
+        condition: service_completed_successfully
+      fuseki:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8586/healthcheck"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 60s
+    mem_limit: 1792m
+
+volumes:
+  db-data:
+  search-data:
+  fuseki-store:

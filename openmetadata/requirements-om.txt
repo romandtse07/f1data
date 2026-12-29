@@ -1,0 +1,3 @@
+# .venv-om: OpenMetadata's ingestion CLI (`metadata`), matching the server image in
+# docker-compose.yml. Move both together.
+openmetadata-ingestion[bigquery,gcs,dbt]==2.1.2.0

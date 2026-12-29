@@ -1,0 +1,34 @@
+# The lake bucket into the f1data_lake storage service (f1data.openmetadata.LAKE_SERVICE): one
+# container per lake table, columns read from a sample parquet file. Which prefixes are tables
+# comes from the manifest write_lake_manifest.py writes (README.md). Run from openmetadata/:
+#   ..\.venv-om\Scripts\metadata ingest -c workflows\gcs.yaml
+# No key file: ADC impersonates OM_SERVICE_ACCOUNT, a read-only viewer of the bucket.
+source:
+  type: gcs
+  serviceName: f1data_lake
+  serviceConnection:
+    config:
+      type: GCS
+      credentials:
+        gcpConfig:
+          type: gcp_adc
+          projectId: ${GCP_PROJECT}
+        gcpImpersonateServiceAccount:
+          impersonateServiceAccount: ${OM_SERVICE_ACCOUNT}
+      bucketNames:
+        - ${LAKE_BUCKET}
+  sourceConfig:
+    config:
+      type: StorageMetadata
+      storageMetadataConfigSource:
+        manifestFilePath: generated/lake_manifest.json
+sink:
+  type: metadata-rest
+  config: {}
+workflowConfig:
+  loggerLevel: INFO
+  openMetadataServerConfig:
+    hostPort: ${OM_HOST_PORT}
+    authProvider: openmetadata
+    securityConfig:
+      jwtToken: ${OM_BOT_JWT}

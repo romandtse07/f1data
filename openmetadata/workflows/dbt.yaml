@@ -1,0 +1,27 @@
+# dbt models, tests and lineage onto the tables bigquery.yaml ingested (same service), from the
+# artifacts of the last dbt run in dbt/target. Run from openmetadata/ after `dbt build` (or
+# `dbt docs generate` for catalog.json):
+#   ..\.venv-om\Scripts\metadata ingest -c workflows\dbt.yaml
+source:
+  type: dbt
+  serviceName: f1data_bigquery
+  sourceConfig:
+    config:
+      type: DBT
+      dbtConfigSource:
+        dbtConfigType: local
+        dbtManifestFilePath: ../dbt/target/manifest.json
+        dbtCatalogFilePath: ../dbt/target/catalog.json
+        dbtRunResultsFilePath: ../dbt/target/run_results.json
+      dbtUpdateDescriptions: true
+      includeTags: true
+sink:
+  type: metadata-rest
+  config: {}
+workflowConfig:
+  loggerLevel: INFO
+  openMetadataServerConfig:
+    hostPort: ${OM_HOST_PORT}
+    authProvider: openmetadata
+    securityConfig:
+      jwtToken: ${OM_BOT_JWT}
