@@ -1,65 +1,85 @@
+# Every bronze table is in one dataset, named <source>__<endpoint> (f1data.external_tables).
 sources:
   - name: openf1
-    schema: bronze_openf1
+    schema: bronze
     description: External tables over the OpenF1 lake (f1data.external_tables).
     tables:
       - name: laps
+        identifier: openf1__laps
         description: One row per lap; typed keys, the rest in payload (JSON).
       - name: race_control
+        identifier: openf1__race_control
         description: One row per race control message; typed keys, the rest in payload (JSON).
       - name: pit
+        identifier: openf1__pit
         description: One row per pit stop; typed keys, the rest in payload (JSON).
       - name: stints
+        identifier: openf1__stints
         description: One row per tyre stint; typed keys, the rest in payload (JSON).
       - name: sessions
+        identifier: openf1__sessions
         description: One row per session; typed keys, the rest in payload (JSON).
       - name: drivers
+        identifier: openf1__drivers
         description: One row per driver and session; typed keys, the rest in payload (JSON).
       - name: meetings
+        identifier: openf1__meetings
         description: One row per meeting; typed keys, the rest in payload (JSON).
       - name: car_data
+        identifier: openf1__car_data
         description: Car telemetry samples (a few per second) per session and driver, typed columns; speed is wheel speed, km/h.
       - name: location
+        identifier: openf1__location
         description: Car positions (a few per second) per session and driver, x/y/z in the feed's frame (decimetres), date a timestamp.
       - name: weather
+        identifier: openf1__weather
         description: Weather samples (about one a minute) per session; typed keys, the rest in payload (JSON).
       - name: intervals
+        identifier: openf1__intervals
         description: Gaps to the leader and to the car ahead (a few seconds apart) per race session and driver, typed columns.
 
-  - name: multiviewer
-    schema: bronze_multiviewer
-    description: MultiViewer layouts, and the tables the multiviewer_track_segments DAG derives from them.
+  - name: track
+    schema: bronze
+    description: What we compute about the track, from MultiViewer's layouts and OpenF1 positions (f1data.track).
     tables:
-      - name: track_segments
+      - name: segments
+        identifier: track__segments
         description: Corners and straights per meeting, start_m and end_m along the centerline.
-      - name: track_alignment
-        description: One row per session the multiviewer_track_crossings DAG has been through, per method; the alignment it used.
-      - name: track_crossings
+      - name: alignment
+        identifier: track__alignment
+        description: One row per session the track_crossings DAG has been through, per method; the alignment it used.
+      - name: crossings
+        identifier: track__crossings
         description: >
           Every pass of a segment's start per session and driver, timed three ways
-          (multiviewer_track_crossings DAG, f1data.multiviewer.track_crossings).
+          (track_crossings DAG, f1data.track.crossings).
 
   - name: fia
-    schema: bronze_fia
+    schema: bronze
     description: Tables read from the FIA PDFs in the lake (fia/regulations/..., fia/documents/...).
     tables:
       - name: document_index
+        identifier: fia__document_index
         description: >
           One row per season document PDF (stewards' decisions, classifications, notes...), from the
           metadata fia_documents_download keeps on it, classified from its title (f1data.fia.document_index).
       - name: regulation_provisions
+        identifier: fia__regulation_provisions
         description: >
           One row per numbered provision of each regulation PDF (f1data.fia.articles):
           text in force, struck text, governance, references and comments kept apart,
           with every styled run of text in spans.
 
   - name: jolpica
-    schema: bronze_jolpica
+    schema: bronze
     description: Jolpica's Ergast-compatible race history, one file per season (f1data.jolpica.history).
     tables:
       - name: races
+        identifier: jolpica__races
         description: One row per round on the calendar, run or not; typed keys, the rest in payload (JSON).
       - name: results
+        identifier: jolpica__results
         description: One row per race entry; typed keys, the rest in payload (JSON), every value a string.
       - name: qualifying
+        identifier: jolpica__qualifying
         description: One row per qualifying entry; typed keys, the rest in payload (JSON).

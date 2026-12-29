@@ -6,7 +6,7 @@ import numpy as np
 import pyarrow.csv as pc
 import pyarrow.parquet as pq
 
-from f1data.multiviewer.track_position import match_to_centerline
+from f1data.track.position import match_to_centerline
 
 
 def secs(col) -> np.ndarray:

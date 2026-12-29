@@ -4,7 +4,7 @@
 
 One driver's samples from one session, in time order: t in seconds, x and y in metres
 (OpenF1 location is decimetres: divide by 10). The centerline is a meeting's rows of
-bronze_multiviewer.track_centerline in `point` order: x_m, y_m, s_m, heading_rad, and
+bronze.track__centerline in `point` order: x_m, y_m, s_m, heading_rad, and
 lap_length_m. The result's s is on the same scale as track_segments' start_m and end_m.
 
 Self-contained on purpose: numpy only, no f1data imports, so this file can run as is
@@ -40,7 +40,7 @@ integrated over time, to the positions within ±FIT_WINDOW_S (a scale and a shif
 ~15 ms when dry, worse when tyres slip. position_fit fits a quadratic to the positions
 alone: ~20 ms dry, less affected by rain.
 
-What the feed supports (snapped positions, timing accuracy, sector lines): track_position.md.
+What the feed supports (snapped positions, timing accuracy, sector lines): position.md.
 """
 import numpy as np
 

@@ -5,7 +5,7 @@ Source: Jolpica (api.jolpi.ca, the Ergast successor), **not OpenF1**. Its rate l
 its own, so tasks stay out of the openf1 pool.
 
 Pulls race history season by season, back to 1950, and writes one file per endpoint
-per season: jolpica/<endpoint>/year=YYYY/part-0.parquet (bronze_jolpica.<endpoint>).
+per season: jolpica/<endpoint>/year=YYYY/part-0.parquet (bronze.jolpica__<endpoint>).
 Endpoints: races, results, qualifying, sprint, driver_standings and constructor_standings
 (final standings only).
 

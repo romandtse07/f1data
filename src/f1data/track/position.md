@@ -1,9 +1,9 @@
 # Track position: what the data supports
 
 Findings from placing OpenF1 `location` samples on the MultiViewer centerline
-([track_position.py](track_position.py)) and timing them against OpenF1 `laps`.
+([position.py](position.py)) and timing them against OpenF1 `laps`.
 Measured 2026-12-14 on 2024 sessions: Bahrain (quali 9468, race 9472), Spa (9570, 9574),
-COTA (9608, 9617). Centerline: `bronze_multiviewer.track_centerline`, method `curvature-v1`.
+COTA (9608, 9617). Centerline: `bronze.track__centerline`, method `curvature-v1`.
 
 ## Positions are snapped: no driving lines
 
@@ -22,7 +22,7 @@ COTA (9608, 9617). Centerline: `bronze_multiviewer.track_centerline`, method `cu
   drivers still agree with each other to 0.1-0.4 m. Off by that much, samples fall outside
   `ON_TRACK_M` (no line passes at all) or onto the wrong leg. `fit_alignment` finds the shift
   and rotation (point-to-line ICP); after it Suzuka sits 0.25-0.34 m off, Shanghai 1.2-1.8 m
-  (its outline's shape differs, not only its frame). track_alignment.py picks and records the
+  (its outline's shape differs, not only its frame). alignment.py picks and records the
   correction per session. Only positions at racing speed (`racing_samples`) count: in
   qualifying most positions are in the pit lane, which a fit on all of them slides the
   track onto (Bahrain 9468: median 15 m off before filtering, 0.10 m after).

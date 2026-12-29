@@ -18,12 +18,14 @@ OPENF1_LAKE_FACTS = Asset(name="openf1_lake_facts")
 OPENF1_LAKE_MEETINGS = Asset(name="openf1_lake_meetings")
 # MultiViewer (not OpenF1) track layouts, one file per meeting.
 MULTIVIEWER_LAKE_TRACK_LAYOUT = Asset(name="multiviewer_lake_track_layout")
-# bronze_multiviewer.track_segments and .track_centerline, rebuilt together from the layouts (native tables, not lake).
-MULTIVIEWER_TRACK_SEGMENTS = Asset(name="multiviewer_track_segments")
+# Layouts we draw from telemetry for circuits MultiViewer has none for, one file per meeting.
+TRACK_LAKE_DRAWN_LAYOUT = Asset(name="track_lake_drawn_layout")
+# bronze.track__segments and .track__centerline, rebuilt together from the layouts (native tables, not lake).
+TRACK_SEGMENTS = Asset(name="track_segments")
 # Centerlines built from a race's OpenF1 positions, one per circuit, MultiViewer layout and season.
-MULTIVIEWER_LAKE_TRACK_OUTLINE = Asset(name="multiviewer_lake_track_outline")
+TRACK_LAKE_OUTLINE = Asset(name="track_lake_outline")
 # Boundary passes per session, from OpenF1 telemetry placed on the MultiViewer centerline.
-MULTIVIEWER_LAKE_TRACK_CROSSINGS = Asset(name="multiviewer_lake_track_crossings")
+TRACK_LAKE_CROSSINGS = Asset(name="track_lake_crossings")
 # FIA regulation PDFs, as published (files, not a lake table): a new one can be read into provisions.
 FIA_REGULATIONS = Asset(name="fia_regulations")
 # One provisions file per regulation PDF (f1data.fia.articles).

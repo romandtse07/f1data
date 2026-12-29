@@ -1,11 +1,11 @@
 # f1data
 
-An extract package (`src/f1data`, one subpackage per source: `openf1`, `jolpica`, `multiviewer`, `fia`), Astro Airflow DAGs (`airflow/`, one folder per source) and GCS/BigQuery infrastructure in OpenTofu (`infra/`). Developed on Windows.
+An extract package (`src/f1data`, one subpackage per source: `openf1`, `jolpica`, `multiviewer`, `fia`, and `track` for what we compute about the track), Astro Airflow DAGs (`airflow/`, one folder per source) and GCS/BigQuery infrastructure in OpenTofu (`infra/`). Developed on Windows.
 
 ## Where code goes
 - `src/f1data`: APIs, schemas, the parquet format and the lake layout. It must not import Airflow. Source-specific code goes in `src/f1data/<source>/`; only what every source shares sits at the top. A new kind of document for a source reuses that source's HTTP helper.
 - `airflow/dags`, `airflow/include`: orchestration only (how much to pull per task, temp directories, uploads).
-- `dbt/`: SQL models over the bronze datasets, built into the `silver_<domain>` datasets; setup and how to run it in `dbt/README.md`.
+- `dbt/`: SQL models over `bronze` (`<source>__<endpoint>` tables), built into `silver` as `<domain>__<model>`; setup and how to run it in `dbt/README.md`.
 
 ## Wiring that bites
 - The DAGs import `f1data` from `src/`, mounted into the containers by `airflow/docker-compose.override.yml`, so `src/` changes need no rebuild. A new `f1data` dependency also goes in `airflow/requirements.txt`.

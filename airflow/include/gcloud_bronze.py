@@ -1,7 +1,7 @@
-"""Read rows out of the bronze BigQuery datasets, and write the few native tables Airflow computes there.
+"""Read rows out of the bronze BigQuery dataset, and write the few native tables Airflow computes there.
 
 Bronze is mostly external tables over the lake. A native table here is one Airflow derives
-from those (e.g. bronze_multiviewer.track_segments) and replaces whole on each run.
+from those (e.g. bronze.track__segments) and replaces whole on each run.
 Each read or write reports its table as the task's lineage (include.lineage). The project is
 read before the job, so nothing after it (a Variable lookup can fail) can fail a step that's done.
 Only runs the jobs; what the values mean (e.g. f1data.openf1.extract.dim_records for payloads) is f1data's.
@@ -17,7 +17,7 @@ from airflow.sdk import Variable
 from google.cloud import bigquery
 from include.lineage import report_input, report_output
 
-from f1data.external_tables import bronze_dataset
+from f1data.external_tables import BRONZE_DATASET, bronze_table_name
 from f1data.lineage import bronze_table_dataset
 
 log = logging.getLogger(__name__)
@@ -30,11 +30,11 @@ def _client() -> bigquery.Client:
 
 
 def _table_id(project: str, source: str, table: str) -> str:
-    return f"{project}.{bronze_dataset(source)}.{table}"
+    return f"{project}.{BRONZE_DATASET}.{bronze_table_name(source, table)}"
 
 
 def bronze_rows(source: str, table: str, columns: list[str]) -> list[dict]:
-    """Every row of a bronze table, bronze_<source>.<table>, as dicts of these columns."""
+    """Every row of a bronze table, bronze.<source>__<table>, as dicts of these columns."""
     project = Variable.get("gcp_project")
     sql = f"SELECT {', '.join(f'`{c}`' for c in columns)} FROM `{_table_id(project, source, table)}`"
     rows = [dict(row.items()) for row in _client().query(sql).result()]
@@ -57,12 +57,12 @@ def bronze_table(source: str, table: str, columns: list[str], **equals: int | st
 
 
 def bronze_column(source: str, table: str, column: str) -> list:
-    """Every row's value of one column of a bronze table, bronze_<source>.<table>."""
+    """Every row's value of one column of a bronze table, bronze.<source>__<table>."""
     return [row[column] for row in bronze_rows(source, table, [column])]
 
 
 def replace_bronze_table(source: str, table: str, rows: pa.Table) -> int:
-    """Replace native table bronze_<source>.<table> with these rows, schema included; return the row count.
+    """Replace native table bronze.<source>__<table> with these rows, schema included; return the row count.
 
     One load job with WRITE_TRUNCATE: readers see the old table or the new one, never a mix.
     """

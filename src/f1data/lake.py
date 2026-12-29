@@ -7,8 +7,8 @@ Every file sits under its source, then its endpoint:
 A table whose rows come one source file at a time (a regulation PDF's provisions) can name
 its own files instead (file_name), so each one is written once and never rewritten.
 
-The source is the same name everywhere: the lake's root folder, the bronze dataset
-(bronze_<source>, see f1data.external_tables) and the dbt source. A "lake table" is
+The source is the same name everywhere: the lake's root folder, the bronze tables' prefix
+(bronze.<source>__<endpoint>, see f1data.external_tables) and the dbt source. A "lake table" is
 the "<source>/<endpoint>" prefix, e.g. "openf1/laps": one BigQuery table each.
 
 Writes to a local path only. Where that path lives (temp dir, bucket) is the caller's call:

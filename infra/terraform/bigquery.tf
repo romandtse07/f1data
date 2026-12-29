@@ -1,24 +1,26 @@
-# Bronze: one dataset per lake source, bronze_<source>, holding external tables over
-# that source's Parquet in the raw bucket (gs://<bucket>/<source>/<endpoint>/...).
-# The tables themselves are created by the f1_bigquery_external_tables DAG
-# (DDL from f1data.external_tables), not here.
-# Keep this list in step with f1data.external_tables.LAKE_SOURCES.
+# One dataset per layer. The tables in them are named by what they belong to, so a new source
+# or domain needs nothing here:
+# - bronze.<source>__<endpoint>: external tables over the raw bucket's Parquet
+#   (gs://<bucket>/<source>/<endpoint>/...), created by the f1_bigquery_external_tables DAG (DDL
+#   from f1data.external_tables), and the few native tables other DAGs write.
+# - silver.<domain>__<model>: the dbt project's models (dbt/), named after their folder.
 locals {
-  lake_sources = toset(["openf1", "multiviewer", "jolpica", "fia"])
-  bq_location  = "us-central1" # same as the raw bucket: external tables must sit with their data
+  bq_location = "us-central1" # same as the raw bucket: external tables must sit with their data
 }
 
-resource "google_bigquery_dataset" "bronze" {
-  for_each = local.lake_sources
+resource "google_bigquery_dataset" "layer" {
+  for_each = {
+    bronze = { managed_by = "airflow", description = "External tables over the raw Parquet lake and native tables, made by Airflow, <source>__<endpoint>" }
+    silver = { managed_by = "dbt", description = "Models built by the dbt project in dbt/ from bronze, <domain>__<model>" }
+  }
 
-  dataset_id  = "bronze_${each.key}"
-  description = "External tables over the raw ${each.key} Parquet lake, created by the Airflow f1_bigquery_external_tables DAG"
-  location    = local.bq_location
+  dataset_id  = each.key
+  description = each.value.description
+  location    = local.bq_location # one for both: a query can't span locations
 
   labels = {
-    managed_by = "airflow"
-    layer      = "bronze"
-    source     = each.key
+    managed_by = each.value.managed_by
+    layer      = each.key
   }
 
   depends_on = [google_project_service.apis]
@@ -31,35 +33,9 @@ resource "google_project_iam_member" "airflow_bq_job_user" {
   member  = "serviceAccount:${google_service_account.airflow_service_acct.email}"
 }
 
-# Create and replace tables in each bronze dataset
-resource "google_bigquery_dataset_iam_member" "airflow_bronze_editor" {
-  for_each = google_bigquery_dataset.bronze
-
-  dataset_id = each.value.dataset_id
+# Create and replace tables in bronze
+resource "google_bigquery_dataset_iam_member" "airflow_bronze" {
+  dataset_id = google_bigquery_dataset.layer["bronze"].dataset_id
   role       = "roles/bigquery.dataEditor"
   member     = "serviceAccount:${google_service_account.airflow_service_acct.email}"
-}
-
-# Silver: the dbt project's models (dbt/), built from the bronze datasets, one dataset per
-# subject area (silver_<domain>), not per source. dbt routes each model folder to its domain
-# (+schema in dbt/dbt_project.yml); it can't create datasets, so a new domain is added here.
-locals {
-  # race_control is made ahead of its first model (penalties).
-  silver_domains = toset(["staging", "track_position", "race_control", "documents", "history", "strategy"])
-}
-
-resource "google_bigquery_dataset" "silver_domain" {
-  for_each = local.silver_domains
-
-  dataset_id  = "silver_${each.key}"
-  description = "${each.key} models built by the dbt project in dbt/ from the bronze datasets"
-  location    = local.bq_location # with bronze: a query can't span locations
-
-  labels = {
-    managed_by = "dbt"
-    layer      = "silver"
-    domain     = each.key
-  }
-
-  depends_on = [google_project_service.apis]
 }

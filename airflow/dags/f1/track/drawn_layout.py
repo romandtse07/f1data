@@ -1,22 +1,23 @@
 """
-## MultiViewer drawn layouts
+## Drawn track layouts
 
 For circuits MultiViewer has no layout for, draws one from a race's OpenF1 positions and the
-corners kept by hand in f1data/multiviewer/drawn_corners.csv (f1data.multiviewer.drawn_layout),
-and writes it where MultiViewer's would go: multiviewer/track_layout/year=YYYY/meeting_key=N/part-0.parquet.
+corners kept by hand in f1data/track/drawn_corners.csv (f1data.track.drawn_layout),
+and writes it with the same columns as MultiViewer's: track/drawn_layout/year=YYYY/meeting_key=N/part-0.parquet
+(bronze.track__drawn_layout in BigQuery).
 Its payload says `source: f1data telemetry`; the file's metadata says the session drawn from and
-a fingerprint of the corners. From there multiviewer_track_segments, _track_outline and
-_track_crossings treat it like any layout.
+a fingerprint of the corners. track_segments reads both tables, so from there
+it is treated like any layout.
 
-A meeting is drawn when its circuit has corners in the file and it has no layout file, or a drawn
-one that is out of date: drawn from another race than it would be now, or from other corners.
-MultiViewer's own layout files are never touched (and once a drawn file exists, the layout
-extract stops asking MultiViewer for that meeting). Drawn from the meeting's own race, else the
+A meeting is drawn when its circuit has corners in the file, MultiViewer has no layout for it, and
+its drawn one is missing or out of date: drawn from another race than it would be now, or from
+other corners. Once MultiViewer has a layout, track_segments uses that and the drawn one is left
+as is. Drawn from the meeting's own race, else the
 latest earlier race at the circuit; a meeting with neither waits.
 - `meeting_keys`: draw these meetings again even if up to date
 
 Runs after any f1_fact_extract run that wrote files (a race's positions) and any f1_dim_extract
-run that wrote meetings, and by hand. Publishes multiviewer_lake_track_layout when it writes files.
+run that wrote meetings, and by hand. Publishes track_lake_drawn_layout when it writes files.
 """
 
 import hashlib
@@ -31,23 +32,24 @@ from include.gcloud_lake import (
     write_and_upload,
 )
 from include.lake_assets import (
-    MULTIVIEWER_LAKE_TRACK_LAYOUT,
     OPENF1_LAKE_FACTS,
     OPENF1_LAKE_MEETINGS,
+    TRACK_LAKE_DRAWN_LAYOUT,
     publish_lake_update,
 )
 
-from f1data import multiviewer
+from f1data import multiviewer, track
 from f1data.lake import lake_name, lake_table, partition_values
-from f1data.multiviewer.drawn_layout import (
+from f1data.multiviewer.track_layout import LAYOUT_ENDPOINT, layout_table
+from f1data.openf1 import SOURCE as OPENF1
+from f1data.openf1.extract import PAYLOAD_COLUMN, dim_records
+from f1data.track.drawn_layout import (
+    DRAWN_LAYOUT_ENDPOINT,
     DRAWN_SOURCE,
     corners_for,
     drawn_corners,
     drawn_layout,
 )
-from f1data.multiviewer.track_layout import LAYOUT_ENDPOINT, layout_table
-from f1data.openf1 import SOURCE as OPENF1
-from f1data.openf1.extract import PAYLOAD_COLUMN, dim_records
 
 _LOCATION_COLUMNS = ["date", "driver_number", "x", "y"]
 _RACE = "Race"
@@ -74,8 +76,9 @@ def select_drawings(params=None):
         if payload.get("session_name") == _RACE and r["session_key"] in location:
             races.append({"session_key": r["session_key"], "meeting_key": r["meeting_key"], "year": r["year"],
                           "circuit_key": payload.get("circuit_key"), "date_start": payload.get("date_start") or ""})
-    layouts = {partition_values(n).get("meeting_key"): m
-               for n, m in lake_files_metadata(lake_table(multiviewer.SOURCE, LAYOUT_ENDPOINT)).items()}
+    official = {partition_values(n).get("meeting_key") for n in lake_files(lake_table(multiviewer.SOURCE, LAYOUT_ENDPOINT))}
+    drawn = {partition_values(n).get("meeting_key"): m
+             for n, m in lake_files_metadata(lake_table(track.SOURCE, DRAWN_LAYOUT_ENDPOINT)).items()}
     forced = {int(k) for k in params["meeting_keys"] or []}
     unknown = forced - {m["meeting_key"] for m in meetings}
     if unknown:
@@ -90,11 +93,10 @@ def select_drawings(params=None):
         if source is None:
             print(f"meeting {key} (circuit {circuit}): no race with positions to draw from yet")
             continue
-        existing = layouts.get(key)
-        if existing is not None and existing.get("source") != DRAWN_SOURCE:
-            continue  # MultiViewer's own
+        if key in official:
+            continue  # MultiViewer has its own
         want = _metadata(source["session_key"], corners_for(corners[circuit], m["year"]))
-        if existing == want and key not in forced:
+        if drawn.get(key) == want and key not in forced:
             continue
         todo.append({"meeting_key": key, "year": m["year"], "circuit_key": circuit,
                      "session_key": source["session_key"], "session_year": source["year"]})
@@ -112,14 +114,14 @@ def draw(meeting):
     layout = drawn_layout(location, laps, corners, session_key=session, circuit_key=circuit)
     print(f"meeting {key}: {len(layout['x'])} points, {len(layout['corners'])} corners, layout_year {layout['year']}")
     table = layout_table({"meeting_key": key, "circuit_key": circuit}, layout)
-    name = lake_name(multiviewer.SOURCE, LAYOUT_ENDPOINT, meeting["year"], meeting_key=key)
+    name = lake_name(track.SOURCE, DRAWN_LAYOUT_ENDPOINT, meeting["year"], meeting_key=key)
     return [write_and_upload(table, name, metadata=_metadata(session, corners))]
 
 
 # all_done: publish what did upload even if some meetings failed.
-@task(outlets=[MULTIVIEWER_LAKE_TRACK_LAYOUT], trigger_rule="all_done")
+@task(outlets=[TRACK_LAKE_DRAWN_LAYOUT], trigger_rule="all_done")
 def publish_lake_update_task(uploads, outlet_events=None):
-    return publish_lake_update(MULTIVIEWER_LAKE_TRACK_LAYOUT, uploads, outlet_events)
+    return publish_lake_update(TRACK_LAKE_DRAWN_LAYOUT, uploads, outlet_events)
 
 
 @task
@@ -129,19 +131,19 @@ def all_drawn(uploads):
 
 @dag(
     doc_md=__doc__,
-    dag_id="multiviewer_drawn_layout",
+    dag_id="track_drawn_layout",
     schedule=OPENF1_LAKE_FACTS | OPENF1_LAKE_MEETINGS,
     default_args={"retries": 2},
-    tags=["f1", "multiviewer"],
+    tags=["f1", "track"],
     max_active_runs=1,
     params={
         "meeting_keys": Param(None, type=["array", "null"], description="Draw these meetings again even if up to date"),
     },
 )
-def multiviewer_drawn_layout():
+def track_drawn_layout():
     uploads = draw.expand(meeting=select_drawings())
     publish_lake_update_task(uploads)
     all_drawn(uploads)
 
 
-multiviewer_drawn_layout()
+track_drawn_layout()

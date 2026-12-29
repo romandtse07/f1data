@@ -1,5 +1,5 @@
 -- Each pass of a segment boundary per session, driver and lap, timed three ways. The passes
--- come from bronze_multiviewer.track_crossings (computed in Airflow); this assigns laps.
+-- come from bronze.track__crossings (computed in Airflow); this assigns laps.
 
 -- A lap's own pass of s = 0 is one within this of its date_start: the outline's start is
 -- a few metres off the timing line, and laps are far longer than this.
@@ -12,7 +12,7 @@
 
 with recursive crossings as (
   select session_key, meeting_key, driver_number, method, segment, at_m, linear, speed_fit, position_fit
-  from {{ source('multiviewer', 'track_crossings') }}
+  from {{ source('track', 'crossings') }}
   where method = '{{ var('centerline_method') }}'
 ),
 

@@ -1,15 +1,15 @@
 """Every pass of a segment boundary in one session, per driver, timed three ways.
 
 One session's OpenF1 location and car_data (as read from their lake files) and its
-meeting's centerline and segments (bronze_multiviewer.track_centerline and .track_segments,
+meeting's centerline and segments (bronze.track__centerline and .track__segments,
 one method) go in; one row per pass comes out:
 
     table = session_crossings(location, car_data, centerline, segments, session_key=9472, meeting_key=1229)
-    name = lake_name(multiviewer.SOURCE, CROSSINGS_ENDPOINT, 2024, session_key=9472)
+    name = lake_name(track.SOURCE, CROSSINGS_ENDPOINT, 2024, session_key=9472)
 
 The boundaries are the segments' starts, so `segment` names the corner or straight a pass
 enters. Placing and timing are track_position's (match_to_centerline, crossing_times); see
-track_position.md for the methods. Laps are assigned downstream (dbt), from OpenF1 laps.
+position.md for the methods. Laps are assigned downstream (dbt), from OpenF1 laps.
 Positions are first moved into the centerline's frame by `alignment` (track_alignment
 chooses it), where the feed's frame differs.
 """
@@ -17,13 +17,13 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 
-from f1data.multiviewer.track_position import (
+from f1data.track.position import (
     apply_alignment,
     crossing_times,
     match_to_centerline,
 )
 
-CROSSINGS_ENDPOINT = "track_crossings"
+CROSSINGS_ENDPOINT = "crossings"
 
 _TS = pa.timestamp("us", tz="UTC")
 CROSSINGS_SCHEMA = pa.schema([
@@ -37,7 +37,7 @@ CROSSINGS_SCHEMA = pa.schema([
     # The segment whose start this is, and that start, metres along the lap.
     ("segment", pa.int16()),
     ("at_m", pa.float64()),
-    # When the car passed it: three estimates (track_position.crossing_times); the fits can be null.
+    # When the car passed it: three estimates (position.crossing_times); the fits can be null.
     ("linear", _TS),
     ("speed_fit", _TS),
     ("position_fit", _TS),
@@ -98,7 +98,7 @@ def session_crossings(
     location: date, driver_number, x, y (OpenF1, decimetres); car_data: date, driver_number,
     speed (km/h), or None if the session has none; centerline and segments: the meeting's rows of their bronze tables, one method.
     A driver with no car_data still gets passes, without speed_fit. alignment: (dx_m, dy_m,
-    rotation_rad) applied to the positions first (track_position.apply_alignment).
+    rotation_rad) applied to the positions first (position.apply_alignment).
     """
     method = _one(centerline, "method", "centerline")
     if _one(segments, "method", "segments") != method:

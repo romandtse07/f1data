@@ -4,9 +4,9 @@ import pyarrow.compute as pc
 import pytest
 from test_track_crossings import drive, stadium_row
 
-from f1data.multiviewer.track_alignment import IDENTITY, layout_id
-from f1data.multiviewer.track_crossings import session_crossings
-from f1data.multiviewer.track_outline import (
+from f1data.track.alignment import IDENTITY, layout_id
+from f1data.track.crossings import session_crossings
+from f1data.track.outline import (
     METHOD,
     OUTLINE_SCHEMA,
     build_outline,
@@ -17,8 +17,8 @@ from f1data.multiviewer.track_outline import (
     outline_tables,
     to_outline_distance,
 )
-from f1data.multiviewer.track_position import alignment_gaps
-from f1data.multiviewer.track_segments import (
+from f1data.track.position import alignment_gaps
+from f1data.track.segments import (
     CENTERLINE_SCHEMA,
     SEGMENTS_SCHEMA,
     centerline_table,
@@ -110,9 +110,9 @@ def test_last_segment_reaches_the_outline_end_even_if_mapped_short(track, built,
     segment_times then never closes the last segment, so the end is pinned whatever the mapping gives."""
     line, segments = track
     outline, _ = built
-    from f1data.multiviewer import track_outline
-    real = track_outline.to_outline_distance
-    monkeypatch.setattr(track_outline, "to_outline_distance", lambda m, o: real(m, o) * 0.999)
+    from f1data.track import outline as outline_module
+    real = outline_module.to_outline_distance
+    monkeypatch.setattr(outline_module, "to_outline_distance", lambda m, o: real(m, o) * 0.999)
     _, new_segments = outline_tables(outline, line, segments)
     assert new_segments["end_m"].to_numpy()[-1] == new_segments["lap_length_m"].to_numpy()[-1]
 

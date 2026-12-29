@@ -3,12 +3,12 @@ import math
 import numpy as np
 import pytest
 
-from f1data.multiviewer.track_position import (
+from f1data.track.position import (
     MAX_OFFSET_M,
     crossing_times,
     match_to_centerline,
 )
-from f1data.multiviewer.track_segments import centerline
+from f1data.track.segments import centerline
 
 RATE_HZ = 3.7  # about OpenF1 location's
 

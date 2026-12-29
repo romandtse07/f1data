@@ -5,8 +5,8 @@ import pyarrow as pa
 import pyarrow.compute as pc
 import pytest
 
-from f1data.multiviewer.track_crossings import CROSSINGS_SCHEMA, session_crossings
-from f1data.multiviewer.track_segments import centerline_table, segments_table
+from f1data.track.crossings import CROSSINGS_SCHEMA, session_crossings
+from f1data.track.segments import centerline_table, segments_table
 
 START = datetime(2024, 3, 2, 15, 0, tzinfo=UTC)
 SPEED = 50.0  # m/s

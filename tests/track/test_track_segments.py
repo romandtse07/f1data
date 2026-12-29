@@ -5,7 +5,7 @@ import math
 import numpy as np
 import pytest
 
-from f1data.multiviewer.track_segments import (
+from f1data.track.segments import (
     CENTERLINE_SCHEMA,
     CORNER,
     METHOD,

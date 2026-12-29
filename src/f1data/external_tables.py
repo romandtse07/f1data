@@ -1,8 +1,7 @@
 """DDL for external tables: one per lake table, reading its Parquet files in the lake in place.
 
-Each source gets its own bronze dataset, bronze_<source>, and each of its endpoints a
-table of the same name in it: openf1/laps/... in the lake is bronze_openf1.laps.
-infra/terraform/bigquery.tf creates the datasets; keep its source list in step with LAKE_SOURCES.
+They all sit in one dataset, BRONZE_DATASET, named <source>__<endpoint>: openf1/laps/... in
+the lake is bronze.openf1__laps. infra/terraform/bigquery.tf creates the dataset.
 
 Each destination has one SQL template under f1data/sql/<destination>/, filled in
 per table. Nothing here runs the SQL; the caller does:
@@ -15,21 +14,25 @@ from importlib.resources import files
 from string import Template
 from typing import get_args
 
-from f1data import fia, jolpica, multiviewer
+from f1data import fia, jolpica, multiviewer, track
 from f1data.jolpica.history import ENDPOINTS as JOLPICA_ENDPOINTS
 from f1data.lake import lake_table, split_lake_table
-from f1data.multiviewer.track_alignment import ALIGNMENT_ENDPOINT
-from f1data.multiviewer.track_crossings import CROSSINGS_ENDPOINT
 from f1data.multiviewer.track_layout import LAYOUT_ENDPOINT
-from f1data.multiviewer.track_outline import OUTLINE_ENDPOINT
 from f1data.openf1 import SOURCE as OPENF1
 from f1data.openf1.api import DimEndpoint
 from f1data.openf1.extract import FCT_ENDPOINTS
+from f1data.track.alignment import ALIGNMENT_ENDPOINT
+from f1data.track.crossings import CROSSINGS_ENDPOINT
+from f1data.track.drawn_layout import DRAWN_LAYOUT_ENDPOINT
+from f1data.track.outline import OUTLINE_ENDPOINT
 
+# The one dataset every bronze table is in, external or native.
+BRONZE_DATASET = "bronze"
 # Every source and the endpoints it holds in the lake.
 LAKE_SOURCES: dict[str, tuple[str, ...]] = {
     OPENF1: (*get_args(DimEndpoint), *FCT_ENDPOINTS),
-    multiviewer.SOURCE: (LAYOUT_ENDPOINT, CROSSINGS_ENDPOINT, ALIGNMENT_ENDPOINT, OUTLINE_ENDPOINT),
+    multiviewer.SOURCE: (LAYOUT_ENDPOINT,),
+    track.SOURCE: (DRAWN_LAYOUT_ENDPOINT, OUTLINE_ENDPOINT, ALIGNMENT_ENDPOINT, CROSSINGS_ENDPOINT),
     jolpica.SOURCE: tuple(JOLPICA_ENDPOINTS),
     fia.SOURCE: (fia.PROVISIONS_ENDPOINT, fia.DOCUMENT_INDEX_ENDPOINT, fia.DECISIONS_ENDPOINT),
 }
@@ -41,11 +44,11 @@ _PARTITION_KEYS = {"year", "meeting_key", "session_key"}
 _SQL = files("f1data") / "sql"
 
 
-def bronze_dataset(source: str) -> str:
-    """The BigQuery dataset a source's external tables live in."""
+def bronze_table_name(source: str, endpoint: str) -> str:
+    """The name of a source's table in BRONZE_DATASET, <source>__<endpoint>: ("openf1", "laps") is openf1__laps."""
     if source not in LAKE_SOURCES:
         raise ValueError(f"unknown source {source!r}; expected one of {list(LAKE_SOURCES)}")
-    return f"bronze_{source}"
+    return f"{source}__{endpoint}"
 
 
 def bigquery_external_table_ddl(
@@ -56,7 +59,7 @@ def bigquery_external_table_ddl(
         bucket: str,
         replace: bool = False,
     ) -> str:
-    """CREATE statement for a lake table's ("openf1/laps") external table, bronze_<source>.<endpoint>.
+    """CREATE statement for a lake table's ("openf1/laps") external table, bronze.<source>__<endpoint>.
 
     partition_keys are the endpoint's folder keys in path order (lake.partition_keys of
     any of its files). They're listed explicitly: meeting_key and session_key are also
@@ -74,7 +77,7 @@ def bigquery_external_table_ddl(
     create = "CREATE OR REPLACE EXTERNAL TABLE" if replace else "CREATE EXTERNAL TABLE IF NOT EXISTS"
     template = Template((_SQL / "bigquery" / "external_table.sql").read_text(encoding="utf-8"))
     return template.substitute(
-        create=create, project=project, dataset=bronze_dataset(source), table=endpoint, bucket=bucket,
+        create=create, project=project, dataset=BRONZE_DATASET, table=bronze_table_name(source, endpoint), bucket=bucket,
         prefix=table,
         partition_columns=", ".join(f"{k} INT64" for k in partition_keys),
     )

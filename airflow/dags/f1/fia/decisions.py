@@ -7,7 +7,7 @@ articles cited (f1data.fia.decisions). One Parquet file per PDF, written once:
 
     fia/decisions/year=<season>/<the PDF's name>.parquet
 
-bronze_fia.decisions reads them in place; f1_bigquery_external_tables makes it.
+bronze.fia__decisions reads them in place; f1_bigquery_external_tables makes it.
 
 Reads the bucket and calls Vertex AI: **no request to fia.com**. Each PDF is one billed Gemini call,
 so a run only reads PDFs that have no file yet.

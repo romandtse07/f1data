@@ -12,7 +12,7 @@ Bucket and project are the caller's; nothing here runs or reports anything.
 """
 from typing import NamedTuple
 
-from f1data.external_tables import bronze_dataset
+from f1data.external_tables import BRONZE_DATASET, bronze_table_name
 from f1data.lake import lake_table, lake_table_of, split_lake_table
 
 BIGQUERY_NAMESPACE = "bigquery"
@@ -50,11 +50,11 @@ def bigquery_dataset(project: str, dataset: str, table: str) -> DatasetId:
 
 
 def bronze_table_dataset(project: str, source: str, table: str) -> DatasetId:
-    """bronze_<source>.<table>: an external table over the lake or a native one Airflow writes."""
-    return bigquery_dataset(project, bronze_dataset(source), table)
+    """bronze.<source>__<table>: an external table over the lake or a native one Airflow writes."""
+    return bigquery_dataset(project, BRONZE_DATASET, bronze_table_name(source, table))
 
 
 def external_table_dataset(project: str, table: str) -> DatasetId:
-    """The bronze external table a lake table ("openf1/laps") is read through: bronze_openf1.laps."""
+    """The bronze external table a lake table ("openf1/laps") is read through: bronze.openf1__laps."""
     source, endpoint = split_lake_table(table)
     return bronze_table_dataset(project, source, endpoint)

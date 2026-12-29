@@ -7,9 +7,9 @@ so fetches stay out of the openf1 pool and run a few at a time.
 Pulls each meeting's track layout (outline, corners, marshal sectors) from the
 `circuit_info_url` on OpenF1's meetings, and writes one file per meeting:
 multiviewer/track_layout/year=YYYY/meeting_key=N/part-0.parquet
-(bronze_multiviewer.track_layout in BigQuery).
+(bronze.multiviewer__track_layout in BigQuery).
 
-The meeting list is read from bronze_openf1.meetings in BigQuery, so OpenF1 isn't called.
+The meeting list is read from bronze.openf1__meetings in BigQuery, so OpenF1 isn't called.
 By default only meetings with no layout file yet are pulled. To pull again:
 - `meeting_keys`: re-pull just these meetings
 - `refetch_all`: re-pull every meeting in scope
@@ -21,8 +21,8 @@ that DAG's `trigger_track_layout` param turns this off), and by hand.
 
 MultiViewer serves one reference layout per circuit, usually from an older season
 (`layout_year` shows which), so a re-pull rarely changes anything. Circuits it doesn't
-know yet get a 404 and no file, so each run tries them again; where multiviewer_drawn_layout has
-drawn one from telemetry instead, the file exists and the meeting isn't asked for again.
+know yet get a 404 and no file, so each run tries them again; track_drawn_layout draws those
+it can from telemetry meanwhile, into a table of its own.
 
 Publishes multiviewer_lake_track_layout when it writes files, so the BigQuery external table gets made.
 """

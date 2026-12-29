@@ -12,13 +12,13 @@ with corners as (
     circuit_key,
     layout_year,
     string_agg(concat(label, left(direction, 1)), ' ' order by segment) as corners
-  from {{ source('multiviewer', 'track_segments') }}
+  from {{ source('track', 'segments') }}
   where method = '{{ var('centerline_method') }}'
     and kind = 'corner'
     -- One meeting per layout year: every meeting of a layout year has the same corners.
     and meeting_key in (
       select min(meeting_key)
-      from {{ source('multiviewer', 'track_segments') }}
+      from {{ source('track', 'segments') }}
       group by circuit_key, layout_year
     )
   group by 1, 2
