@@ -32,7 +32,7 @@ f1:Occurrence a owl:Class ;
 
 f1:Participant a owl:Class ;
   rdfs:label "participant"@en ;
-  rdfs:comment "A person or organisation that competes: a driver or a team."@en .
+  rdfs:comment "A person or organisation that takes part: a driver, someone else on a team, or a team."@en .
 
 f1:TrackElement a owl:Class ;
   rdfs:label "track element"@en ;
@@ -198,9 +198,14 @@ f1:PitLane a owl:Class ;
 # Who competes
 #################################################################
 
-f1:Driver a owl:Class ;
+f1:Person a owl:Class ;
   rdfs:subClassOf f1:Participant ;
   owl:disjointWith f1:Team ;
+  rdfs:label "person"@en ;
+  rdfs:comment "A named person who takes part: a driver, or someone else on a team, such as its principal."@en .
+
+f1:Driver a owl:Class ;
+  rdfs:subClassOf f1:Person ;
   rdfs:label "driver"@en ;
   rdfs:comment "A person who drives a car in sessions."@en .
 
@@ -344,9 +349,9 @@ f1:StewardsDecision a owl:Class ;
 
 f1:Penalty a owl:Class ;
   rdfs:subClassOf f1:Occurrence ,
-    [ a owl:Restriction ; owl:onProperty f1:penalises ; owl:someValuesFrom f1:Entry ] ;
+    [ a owl:Restriction ; owl:onProperty f1:penalises ; owl:someValuesFrom owl:Thing ] ;
   rdfs:label "penalty"@en ;
-  rdfs:comment "A sanction against one car, from a warning to disqualification."@en ;
+  rdfs:comment "A sanction against one entry, team or person, from a warning to disqualification."@en ;
   skos:altLabel "sanction"@en .
 
 f1:TimePenalty a owl:Class ;
@@ -369,10 +374,33 @@ f1:GridPenalty a owl:Class ;
   rdfs:label "grid penalty"@en ;
   rdfs:comment "Places dropped on the grid of a coming race or sprint."@en .
 
+f1:PitLaneStartPenalty a owl:Class ;
+  rdfs:subClassOf f1:Penalty ;
+  rdfs:label "pit-lane start penalty"@en ;
+  rdfs:comment "The car starts a race or sprint from the pit lane."@en ;
+  skos:altLabel "pit lane start"@en .
+
+f1:BackOfGridPenalty a owl:Class ;
+  rdfs:subClassOf f1:Penalty ;
+  rdfs:label "back-of-grid penalty"@en ;
+  rdfs:comment "The car starts a race or sprint from the back of the grid, however many places that costs."@en ;
+  skos:altLabel "back of grid"@en .
+
+f1:Fine a owl:Class ;
+  rdfs:subClassOf f1:Penalty ;
+  rdfs:label "fine"@en ;
+  rdfs:comment "A sum of money to pay, usually by the team."@en .
+
+f1:PenaltyPoints a owl:Class ;
+  rdfs:subClassOf f1:Penalty ;
+  rdfs:label "penalty points"@en ;
+  rdfs:comment "Points put on a driver's licence; enough of them suspend it. Not championship points."@en ;
+  skos:altLabel "licence points"@en .
+
 f1:Reprimand a owl:Class ;
   rdfs:subClassOf f1:Penalty ;
   rdfs:label "reprimand"@en ;
-  rdfs:comment "Recorded against the driver; costs no time, but enough of them make a grid penalty."@en .
+  rdfs:comment "Recorded against a driver or another person; costs no time, but enough of a driver's make a grid penalty."@en .
 
 f1:Warning a owl:Class ;
   rdfs:subClassOf f1:Penalty ;
@@ -387,6 +415,7 @@ f1:Disqualification a owl:Class ;
 
 [] a owl:AllDisjointClasses ;
   owl:members ( f1:TimePenalty f1:DriveThroughPenalty f1:StopGoPenalty f1:GridPenalty
+                f1:PitLaneStartPenalty f1:BackOfGridPenalty f1:Fine f1:PenaltyPoints
                 f1:Reprimand f1:Warning f1:Disqualification ) .
 
 f1:LapDeletion a owl:Class ;
@@ -681,9 +710,29 @@ f1:imposedBy a owl:ObjectProperty , owl:FunctionalProperty ;
 
 f1:penalises a owl:ObjectProperty , owl:FunctionalProperty ;
   rdfs:domain f1:Penalty ;
-  rdfs:range f1:Entry ;
   rdfs:label "penalises"@en ;
-  rdfs:comment "The entry a penalty is given to."@en .
+  rdfs:comment "Who a penalty is given to; state it with the subproperty for an entry, a team or a person."@en .
+
+f1:penalisesEntry a owl:ObjectProperty , owl:FunctionalProperty ;
+  rdfs:subPropertyOf f1:penalises ;
+  rdfs:domain f1:Penalty ;
+  rdfs:range f1:Entry ;
+  rdfs:label "penalises entry"@en ;
+  rdfs:comment "The entry a penalty is given to: a driver and car in a session."@en .
+
+f1:penalisesTeam a owl:ObjectProperty , owl:FunctionalProperty ;
+  rdfs:subPropertyOf f1:penalises ;
+  rdfs:domain f1:Penalty ;
+  rdfs:range f1:Team ;
+  rdfs:label "penalises team"@en ;
+  rdfs:comment "The team a penalty is given to, such as a fine for an unsafe release."@en .
+
+f1:penalisesPerson a owl:ObjectProperty , owl:FunctionalProperty ;
+  rdfs:subPropertyOf f1:penalises ;
+  rdfs:domain f1:Penalty ;
+  rdfs:range f1:Person ;
+  rdfs:label "penalises person"@en ;
+  rdfs:comment "The person a penalty is given to: a team member, or a driver when no session is involved."@en .
 
 f1:servedAt a owl:ObjectProperty , owl:FunctionalProperty ;
   rdfs:domain f1:Penalty ;
@@ -965,6 +1014,12 @@ f1:incidentStatus a owl:DatatypeProperty ;
   rdfs:range xsd:string ;
   rdfs:label "incident status"@en ;
   rdfs:comment "Where an incident stands with the stewards: noted, under investigation, no further action."@en .
+
+f1:decisionOutcome a owl:DatatypeProperty , owl:FunctionalProperty ;
+  rdfs:domain f1:StewardsDecision ;
+  rdfs:range xsd:string ;
+  rdfs:label "decision outcome"@en ;
+  rdfs:comment "How a stewards' decision came out: a penalty, no further action, a protest dismissed or upheld."@en .
 
 f1:messageText a owl:DatatypeProperty , owl:FunctionalProperty ;
   rdfs:domain f1:RaceControlMessage ;

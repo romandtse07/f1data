@@ -51,6 +51,18 @@ map:keyNotInTable a owl:AnnotationProperty ;
 map:builtFrom a owl:AnnotationProperty ;
   rdfs:label "built from"@en ;
   rdfs:comment "A table or lake path whose data a table's rows are derived from."@en .
+map:Vocabulary a owl:Class ;
+  rdfs:label "vocabulary"@en ;
+  rdfs:comment "A closed set of codes a column takes its values from."@en .
+map:codeOf a owl:AnnotationProperty ;
+  rdfs:label "code of"@en ;
+  rdfs:comment "The vocabulary a code belongs to."@en .
+map:means a owl:AnnotationProperty ;
+  rdfs:label "means"@en ;
+  rdfs:comment "The core class of what a code marks, or the core property it stands for; the closest superclass when nothing narrower exists."@en .
+map:noClass a owl:AnnotationProperty ;
+  rdfs:label "no class"@en ;
+  rdfs:comment "Why a code, or a whole vocabulary, has no core term."@en .
 map:status a owl:AnnotationProperty ;
   rdfs:label "status"@en ;
   rdfs:comment "draft (LLM-written, unchecked) or reviewed."@en .
@@ -123,7 +135,7 @@ asset:bronze_multiviewer.track_crossings.position_fit map:columnOf asset:bronze_
 
 asset:silver_race_control.penalties map:rowIs f1:Penalty ; map:status "draft" ;
   map:builtFrom asset:silver_race_control.steward_messages ;
-  map:note "penalty_type picks the Penalty subclass (time, drive_through, stop_go, reprimand, warning, black_flag/disqualified)." .
+  map:note "penalty_type picks the Penalty subclass: see the race_control_penalty_type vocabulary." .
 asset:silver_race_control.penalties.penalty_seconds map:columnOf asset:silver_race_control.penalties ;
   map:holds f1:penaltySeconds .
 asset:silver_race_control.penalties.driver_number map:columnOf asset:silver_race_control.penalties ;
@@ -132,7 +144,7 @@ asset:silver_race_control.penalties.driver_number map:columnOf asset:silver_race
 # FIA documents
 
 asset:bronze_fia.document_index map:rowIs f1:FIADocument ; map:status "draft" ;
-  map:note "kind picks the subclass: summons, infringement (InfringementDecision), decision (any other DecisionDocument); classification and starting_grid are ClassificationDocument." .
+  map:note "kind picks the subclass: see the document_kind vocabulary." .
 asset:bronze_fia.document_index.doc_number map:columnOf asset:bronze_fia.document_index ;
   map:holds f1:documentNumber .
 asset:bronze_fia.document_index.car map:columnOf asset:bronze_fia.document_index ;
@@ -152,3 +164,135 @@ asset:silver_staging.stg_jolpica__results.points map:columnOf asset:silver_stagi
   map:holds f1:points .
 asset:silver_staging.stg_jolpica__results.constructor_id map:columnOf asset:silver_staging.stg_jolpica__results ;
   map:identifies f1:Team .
+
+# Vocabularies: what each code of a closed vocabulary means in the core
+#
+# A vocabulary whose codes are plain values says so once, for all of them: map:holds the
+# property they are values of, or map:noClass and why. Otherwise each code has an entry of
+# its own, with map:means a core term or map:noClass and why. tests/ontology/test_vocabularies.py
+# compares the codes with the code and the seeds, so a new or renamed one fails until it's here.
+
+<https://example.org/f1/code/document_category> a map:Vocabulary ; map:status "draft" ;
+  map:noClass "Groups of kinds; the kind picks the class." ;
+  map:note "The category codes of fia_document_codes.csv (f1data.fia.document_index CATEGORIES)." .
+
+<https://example.org/f1/code/document_kind> a map:Vocabulary ; map:status "draft" ;
+  map:note "The kind codes of fia_document_codes.csv (f1data.fia.document_index KINDS). FIADocument where the core has nothing narrower." .
+<https://example.org/f1/code/document_kind/summons> map:codeOf <https://example.org/f1/code/document_kind> ; map:means f1:Summons .
+<https://example.org/f1/code/document_kind/infringement> map:codeOf <https://example.org/f1/code/document_kind> ; map:means f1:InfringementDecision .
+<https://example.org/f1/code/document_kind/decision> map:codeOf <https://example.org/f1/code/document_kind> ; map:means f1:DecisionDocument .
+<https://example.org/f1/code/document_kind/hearing> map:codeOf <https://example.org/f1/code/document_kind> ; map:means f1:StewardsDocument .
+<https://example.org/f1/code/document_kind/stewards_note> map:codeOf <https://example.org/f1/code/document_kind> ; map:means f1:StewardsDocument .
+<https://example.org/f1/code/document_kind/classification> map:codeOf <https://example.org/f1/code/document_kind> ; map:means f1:ClassificationDocument .
+<https://example.org/f1/code/document_kind/starting_grid> map:codeOf <https://example.org/f1/code/document_kind> ; map:means f1:ClassificationDocument .
+<https://example.org/f1/code/document_kind/deleted_laps> map:codeOf <https://example.org/f1/code/document_kind> ; map:means f1:FIADocument .
+<https://example.org/f1/code/document_kind/championship_points> map:codeOf <https://example.org/f1/code/document_kind> ; map:means f1:FIADocument .
+<https://example.org/f1/code/document_kind/scrutineering> map:codeOf <https://example.org/f1/code/document_kind> ; map:means f1:FIADocument .
+<https://example.org/f1/code/document_kind/parc_ferme> map:codeOf <https://example.org/f1/code/document_kind> ; map:means f1:FIADocument .
+<https://example.org/f1/code/document_kind/components> map:codeOf <https://example.org/f1/code/document_kind> ; map:means f1:FIADocument .
+<https://example.org/f1/code/document_kind/post_race_checks> map:codeOf <https://example.org/f1/code/document_kind> ; map:means f1:FIADocument .
+<https://example.org/f1/code/document_kind/technical_report> map:codeOf <https://example.org/f1/code/document_kind> ; map:means f1:FIADocument .
+<https://example.org/f1/code/document_kind/tyres> map:codeOf <https://example.org/f1/code/document_kind> ; map:means f1:FIADocument .
+<https://example.org/f1/code/document_kind/event_notes> map:codeOf <https://example.org/f1/code/document_kind> ; map:means f1:FIADocument .
+<https://example.org/f1/code/document_kind/race_director_note> map:codeOf <https://example.org/f1/code/document_kind> ; map:means f1:FIADocument .
+<https://example.org/f1/code/document_kind/safety_car_times> map:codeOf <https://example.org/f1/code/document_kind> ; map:means f1:FIADocument .
+<https://example.org/f1/code/document_kind/procedure> map:codeOf <https://example.org/f1/code/document_kind> ; map:means f1:FIADocument .
+<https://example.org/f1/code/document_kind/drivers_meeting> map:codeOf <https://example.org/f1/code/document_kind> ; map:means f1:FIADocument .
+<https://example.org/f1/code/document_kind/timetable> map:codeOf <https://example.org/f1/code/document_kind> ; map:means f1:FIADocument .
+<https://example.org/f1/code/document_kind/hazard_declaration> map:codeOf <https://example.org/f1/code/document_kind> ; map:means f1:FIADocument .
+<https://example.org/f1/code/document_kind/entry_list> map:codeOf <https://example.org/f1/code/document_kind> ; map:means f1:FIADocument .
+<https://example.org/f1/code/document_kind/competition_visa> map:codeOf <https://example.org/f1/code/document_kind> ; map:means f1:FIADocument .
+<https://example.org/f1/code/document_kind/driver_change> map:codeOf <https://example.org/f1/code/document_kind> ; map:means f1:FIADocument .
+<https://example.org/f1/code/document_kind/power_unit_information> map:codeOf <https://example.org/f1/code/document_kind> ; map:means f1:FIADocument .
+<https://example.org/f1/code/document_kind/car_presentation> map:codeOf <https://example.org/f1/code/document_kind> ; map:means f1:FIADocument .
+<https://example.org/f1/code/document_kind/other> map:codeOf <https://example.org/f1/code/document_kind> ; map:means f1:FIADocument .
+
+<https://example.org/f1/code/document_offence> a map:Vocabulary ; map:status "draft" ;
+  map:holds f1:offence ;
+  map:note "The offence codes of fia_document_codes.csv (f1data.fia.document_index OFFENCES)." .
+
+<https://example.org/f1/code/race_control_kind> a map:Vocabulary ; map:status "draft" ;
+  map:note "The kind codes of race_control_codes.csv: what a steward message records." .
+<https://example.org/f1/code/race_control_kind/incident> map:codeOf <https://example.org/f1/code/race_control_kind> ; map:means f1:Incident .
+<https://example.org/f1/code/race_control_kind/penalty> map:codeOf <https://example.org/f1/code/race_control_kind> ; map:means f1:Penalty .
+<https://example.org/f1/code/race_control_kind/penalty_served> map:codeOf <https://example.org/f1/code/race_control_kind> ; map:means f1:servedAt ;
+  map:note "Links a penalty given earlier to the stop it was served at." .
+<https://example.org/f1/code/race_control_kind/lap_deleted> map:codeOf <https://example.org/f1/code/race_control_kind> ; map:means f1:LapDeletion .
+<https://example.org/f1/code/race_control_kind/lap_time_deleted> map:codeOf <https://example.org/f1/code/race_control_kind> ; map:means f1:LapDeletion .
+<https://example.org/f1/code/race_control_kind/lap_reinstated> map:codeOf <https://example.org/f1/code/race_control_kind> ; map:noClass "Undoes a LapDeletion; the core has no reinstatement." .
+<https://example.org/f1/code/race_control_kind/black_and_white_flag> map:codeOf <https://example.org/f1/code/race_control_kind> ; map:noClass "A flag shown to a car, not a penalty; the core has no flags." .
+<https://example.org/f1/code/race_control_kind/black_and_orange_flag> map:codeOf <https://example.org/f1/code/race_control_kind> ; map:noClass "A flag shown to a car, not a penalty; the core has no flags." .
+<https://example.org/f1/code/race_control_kind/other> map:codeOf <https://example.org/f1/code/race_control_kind> ; map:means f1:RaceControlMessage .
+
+<https://example.org/f1/code/race_control_incident_status> a map:Vocabulary ; map:status "draft" ;
+  map:holds f1:incidentStatus ;
+  map:note "The incident_status codes of race_control_codes.csv." .
+
+<https://example.org/f1/code/race_control_penalty_type> a map:Vocabulary ; map:status "draft" ;
+  map:note "The penalty_type codes of race_control_codes.csv." .
+<https://example.org/f1/code/race_control_penalty_type/time> map:codeOf <https://example.org/f1/code/race_control_penalty_type> ; map:means f1:TimePenalty .
+<https://example.org/f1/code/race_control_penalty_type/drive_through> map:codeOf <https://example.org/f1/code/race_control_penalty_type> ; map:means f1:DriveThroughPenalty .
+<https://example.org/f1/code/race_control_penalty_type/stop_go> map:codeOf <https://example.org/f1/code/race_control_penalty_type> ; map:means f1:StopGoPenalty .
+<https://example.org/f1/code/race_control_penalty_type/reprimand> map:codeOf <https://example.org/f1/code/race_control_penalty_type> ; map:means f1:Reprimand .
+<https://example.org/f1/code/race_control_penalty_type/warning> map:codeOf <https://example.org/f1/code/race_control_penalty_type> ; map:means f1:Warning .
+<https://example.org/f1/code/race_control_penalty_type/black_flag> map:codeOf <https://example.org/f1/code/race_control_penalty_type> ; map:means f1:Disqualification .
+<https://example.org/f1/code/race_control_penalty_type/disqualified> map:codeOf <https://example.org/f1/code/race_control_penalty_type> ; map:means f1:Disqualification .
+
+<https://example.org/f1/code/race_control_served_how> a map:Vocabulary ; map:status "draft" ;
+  map:noClass "How a penalty was served, a value of the model; f1:servedAt gives the stop, if any." ;
+  map:note "The served_how codes of race_control_codes.csv." .
+
+<https://example.org/f1/code/race_control_effect> a map:Vocabulary ; map:status "draft" ;
+  map:noClass "Why affected_laps lists a lap, a value of the model." ;
+  map:note "The effect codes of race_control_codes.csv." .
+
+<https://example.org/f1/code/race_control_lap_role> a map:Vocabulary ; map:status "draft" ;
+  map:note "The lap_role codes of race_control_codes.csv: how the lap relates to the stop or the deletion." .
+<https://example.org/f1/code/race_control_lap_role/in_lap> map:codeOf <https://example.org/f1/code/race_control_lap_role> ; map:means f1:inLap .
+<https://example.org/f1/code/race_control_lap_role/out_lap> map:codeOf <https://example.org/f1/code/race_control_lap_role> ; map:means f1:outLap .
+<https://example.org/f1/code/race_control_lap_role/lap> map:codeOf <https://example.org/f1/code/race_control_lap_role> ; map:means f1:deletesLap .
+<https://example.org/f1/code/race_control_lap_role/next_lap> map:codeOf <https://example.org/f1/code/race_control_lap_role> ; map:means f1:deletesLap .
+
+<https://example.org/f1/code/decision_outcome> a map:Vocabulary ; map:status "draft" ;
+  map:holds f1:decisionOutcome ;
+  map:note "f1data.fia.decisions OUTCOMES." .
+
+<https://example.org/f1/code/decision_party_role> a map:Vocabulary ; map:status "draft" ;
+  map:noClass "The core has no parties to a decision yet." ;
+  map:note "f1data.fia.decisions ROLES." .
+
+<https://example.org/f1/code/decision_penalty_type> a map:Vocabulary ; map:status "draft" ;
+  map:note "f1data.fia.decisions PENALTY_TYPES." .
+<https://example.org/f1/code/decision_penalty_type/time> map:codeOf <https://example.org/f1/code/decision_penalty_type> ; map:means f1:TimePenalty .
+<https://example.org/f1/code/decision_penalty_type/drive_through> map:codeOf <https://example.org/f1/code/decision_penalty_type> ; map:means f1:DriveThroughPenalty .
+<https://example.org/f1/code/decision_penalty_type/stop_go> map:codeOf <https://example.org/f1/code/decision_penalty_type> ; map:means f1:StopGoPenalty .
+<https://example.org/f1/code/decision_penalty_type/grid> map:codeOf <https://example.org/f1/code/decision_penalty_type> ; map:means f1:GridPenalty .
+<https://example.org/f1/code/decision_penalty_type/pit_lane_start> map:codeOf <https://example.org/f1/code/decision_penalty_type> ; map:means f1:PitLaneStartPenalty .
+<https://example.org/f1/code/decision_penalty_type/back_of_grid> map:codeOf <https://example.org/f1/code/decision_penalty_type> ; map:means f1:BackOfGridPenalty .
+<https://example.org/f1/code/decision_penalty_type/fine> map:codeOf <https://example.org/f1/code/decision_penalty_type> ; map:means f1:Fine .
+<https://example.org/f1/code/decision_penalty_type/reprimand> map:codeOf <https://example.org/f1/code/decision_penalty_type> ; map:means f1:Reprimand .
+<https://example.org/f1/code/decision_penalty_type/warning> map:codeOf <https://example.org/f1/code/decision_penalty_type> ; map:means f1:Warning .
+<https://example.org/f1/code/decision_penalty_type/penalty_points> map:codeOf <https://example.org/f1/code/decision_penalty_type> ; map:means f1:PenaltyPoints .
+<https://example.org/f1/code/decision_penalty_type/disqualification> map:codeOf <https://example.org/f1/code/decision_penalty_type> ; map:means f1:Disqualification .
+<https://example.org/f1/code/decision_penalty_type/lap_time_deleted> map:codeOf <https://example.org/f1/code/decision_penalty_type> ; map:means f1:LapDeletion ;
+  map:note "Not a Penalty in the core, so f1:imposes doesn't fit: the decision document f1:records it." .
+<https://example.org/f1/code/decision_penalty_type/other> map:codeOf <https://example.org/f1/code/decision_penalty_type> ; map:means f1:Penalty .
+
+<https://example.org/f1/code/decision_penalised> a map:Vocabulary ; map:status "draft" ;
+  map:note "f1data.fia.decisions PENALISED: the property from the penalty to who got it." .
+<https://example.org/f1/code/decision_penalised/driver> map:codeOf <https://example.org/f1/code/decision_penalised> ; map:means f1:penalisesEntry ;
+  map:note "f1:penalisesPerson when the decision names no session, as there is no entry then." .
+<https://example.org/f1/code/decision_penalised/team> map:codeOf <https://example.org/f1/code/decision_penalised> ; map:means f1:penalisesTeam .
+<https://example.org/f1/code/decision_penalised/person> map:codeOf <https://example.org/f1/code/decision_penalised> ; map:means f1:penalisesPerson .
+
+<https://example.org/f1/code/decision_unit> a map:Vocabulary ; map:status "draft" ;
+  map:noClass "Units of a penalty's amount; the core only has f1:penaltySeconds yet." ;
+  map:note "f1data.fia.decisions UNITS." .
+
+<https://example.org/f1/code/decision_regulation> a map:Vocabulary ; map:status "draft" ;
+  map:noClass "Names a body of rules across seasons, where an f1:Regulation is one season's." ;
+  map:note "f1data.fia.decisions REGULATIONS." .
+
+<https://example.org/f1/code/decision_citation_role> a map:Vocabulary ; map:status "draft" ;
+  map:noClass "Whether a citation is the basis of a decision or standard wording; f1:appliesProvision is for the basis only." ;
+  map:note "f1data.fia.decisions CITATION_ROLES." .

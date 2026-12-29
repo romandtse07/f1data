@@ -155,6 +155,8 @@ def test_holds_follows_the_mapping_convention(core):
     mappings = load(MAPPINGS)
     expanded = closure(core)
     for column, prop in mappings.subject_objects(MAP.holds):
+        if (column, MAP.columnOf, None) not in mappings:
+            continue  # a vocabulary: test_vocabularies.py
         assert (prop, RDF.type, OWL.DatatypeProperty) in core, f"{column}: {prop} is no datatype property"
         targets = list(mappings.objects(column, MAP.identifies))
         if not targets:
