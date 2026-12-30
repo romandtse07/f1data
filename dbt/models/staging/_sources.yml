@@ -68,7 +68,7 @@ sources:
         description: >
           One row per numbered provision of each regulation PDF (f1data.fia.articles):
           text in force, struck text, governance, references and comments kept apart,
-          with every styled run of text in spans.
+          with every styled run of text in spans. A PDF can repeat a number: occurrence tells them apart.
 
   - name: jolpica
     schema: bronze
