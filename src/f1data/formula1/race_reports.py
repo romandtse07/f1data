@@ -31,6 +31,8 @@ SESSIONS = {"Practice 1", "Practice 2", "Practice 3", "Sprint Shootout", "Sprint
             RACE_SESSION}
 # What the site calls a click on a session's "Report" link; the rest of its markup is generated class names.
 _REPORT_CLICK = "race_session_report_click"
+# In a race page's JSON-LD when the whole weekend was called off (Emilia Romagna 2023); it then lists no sessions.
+_CANCELLED = "https://schema.org/EventCancelled"
 _TESTING = re.compile(r"testing")
 _ARTICLE = re.compile(r"^(?:https://www\.formula1\.com)?/en/latest/article[./]([a-z0-9-]+\.[A-Za-z0-9]+)(?:\.html)?$")
 _LAKE_REPORT = re.compile(rf"^{SOURCE}/{REPORTS_FOLDER}/year=(\d{{4}})/([a-z0-9-]+)\.html$")
@@ -66,13 +68,15 @@ def list_races(html: str, year: int) -> list[str]:
 
 
 def report_url(html: str) -> str | None:
-    """The race's own report from a race page; None if there is none.
+    """The race's own report from a race page; None if there is none (not run yet, or cancelled).
 
     ValueError if the page names no session at all: its layout changed, which mustn't pass for "no report".
     """
     page = _RacePage()
     page.feed(html)
     if not page.sessions_seen:
+        if _CANCELLED in html:
+            return None
         raise ValueError("no sessions on the race page")
     href = page.reports.get(RACE_SESSION)
     if href is None:

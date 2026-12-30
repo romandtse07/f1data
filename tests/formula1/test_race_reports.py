@@ -51,6 +51,11 @@ def test_no_race_report_yet_is_none_but_an_unknown_layout_fails():
         report_url(_session("Race", "https://example.com/a.1A"))
 
 
+def test_a_cancelled_race_has_no_report():
+    page = '<script type="application/ld+json">{"eventStatus":"https://schema.org/EventCancelled"}</script><h1>CALLED OFF</h1>'
+    assert report_url(page) is None
+
+
 def test_article_text_title_and_time():
     a = read_article(ARTICLE)
     assert a.paragraphs == ("Driver B stopped – a suspected leak.", "C won.")
