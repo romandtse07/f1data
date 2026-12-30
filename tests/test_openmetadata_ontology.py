@@ -114,24 +114,34 @@ def load_ontology():
     return load_ontology
 
 
-def test_load_imports_through_a_locked_change_set_binds_and_activates(load_ontology, tmp_path, monkeypatch):
+def _run(load_ontology, tmp_path, monkeypatch, fake, rows):
     ttl = tmp_path / "track.ttl"
     ttl.write_text(TTL, encoding="utf-8")
     csv_path = tmp_path / "bindings.csv"
-    csv_path.write_text(",".join(BINDING_COLUMNS) + "\nCorner,silver.corners,cornerNumber,corner_number\n"
-                        "Corner,silver.missing,,\n", encoding="utf-8")
-    fake = FakeOntologyServer({"f1data_bigquery.proj.silver.corners": "t1"})
+    csv_path.write_text(",".join(BINDING_COLUMNS) + "\n" + "".join(r + "\n" for r in rows), encoding="utf-8")
     monkeypatch.setattr(load_ontology.OpenMetadataApi, "__init__",
                         lambda self, host, token: (setattr(self, "host", HOST), setattr(self, "token", "x"),
                                                    setattr(self, "urlopen", fake))[0])
     monkeypatch.setenv("OM_BOT_JWT", "x")
     monkeypatch.setenv("GCP_PROJECT", "proj")
-    assert load_ontology.main(["trial", str(ttl), "--bindings", str(csv_path)]) == 1  # one binding fails
-    steps = [(m, p.split("?")[0]) for m, p, _ in fake.requests if m != "GET"]
-    assert steps == [
-        ("POST", "/v1/ontologies"), ("POST", "/v1/ontologies/o1/imports/preview"), ("POST", "/v1/ontologyChangeSets"),
-        ("POST", "/v1/ontologyEditLocks/acquire"), ("POST", "/v1/ontologyChangeSets/cs1/apply"),
-        ("DELETE", "/v1/ontologyEditLocks/ontologyChangeSet/cs1"),
+    return load_ontology.main(["trial", str(ttl), "--bindings", str(csv_path)])
+
+
+def _steps(fake):
+    return [(m, p.split("?")[0]) for m, p, _ in fake.requests if m != "GET"]
+
+
+IMPORT_STEPS = [
+    ("POST", "/v1/ontologies"), ("POST", "/v1/ontologies/o1/imports/preview"), ("POST", "/v1/ontologyChangeSets"),
+    ("POST", "/v1/ontologyEditLocks/acquire"), ("POST", "/v1/ontologyChangeSets/cs1/apply"),
+    ("DELETE", "/v1/ontologyEditLocks/ontologyChangeSet/cs1"),
+]
+
+
+def test_load_imports_through_a_locked_change_set_binds_and_activates(load_ontology, tmp_path, monkeypatch):
+    fake = FakeOntologyServer({"f1data_bigquery.proj.silver.corners": "t1"})
+    assert _run(load_ontology, tmp_path, monkeypatch, fake, ["Corner,silver.corners,cornerNumber,corner_number"]) == 0
+    assert _steps(fake) == IMPORT_STEPS + [
         ("PUT", "/v1/ontologyConcepts/c1/bindings"),
         ("POST", "/v1/ontologies/o1/releases"), ("PUT", "/v1/ontologies/o1/activation"),
     ]
@@ -139,3 +149,33 @@ def test_load_imports_through_a_locked_change_set_binds_and_activates(load_ontol
     assert sent[("POST", "/v1/ontologyChangeSets/cs1/apply")]["lease"]["version"] == 4
     assert sent[("PUT", "/v1/ontologyConcepts/c1/bindings")] == binding_request("t1", [("p1", "corner_number")], 2)
     assert sent[("PUT", "/v1/ontologies/o1/activation")] == {"releaseId": "r1", "expectedActivationRevision": 0}
+
+
+def test_load_with_a_failed_binding_is_not_activated(load_ontology, tmp_path, monkeypatch):
+    fake = FakeOntologyServer({"f1data_bigquery.proj.silver.corners": "t1"})
+    rows = ["Corner,silver.corners,cornerNumber,corner_number", "Corner,silver.missing"]  # short row: no ",,"
+    assert _run(load_ontology, tmp_path, monkeypatch, fake, rows) == 1
+    assert _steps(fake) == IMPORT_STEPS + [("PUT", "/v1/ontologyConcepts/c1/bindings")]
+
+
+def test_a_failed_import_deletes_the_new_ontology(load_ontology, tmp_path, monkeypatch):
+    class FailingPreview(FakeOntologyServer):
+        def __call__(self, request):
+            if request.full_url.endswith("/imports/preview"):
+                self.requests.append((request.get_method(), request.full_url.removeprefix(HOST), None))
+                raise urllib.error.HTTPError(request.full_url, 400, "Bad Request", {}, io.BytesIO(b"{}"))
+            return super().__call__(request)
+
+    fake = FailingPreview({})
+    with pytest.raises(urllib.error.HTTPError):
+        _run(load_ontology, tmp_path, monkeypatch, fake, [])
+    assert _steps(fake)[-1] == ("DELETE", "/v1/ontologies/o1")
+    assert "hardDelete=true" in fake.requests[-1][1]
+
+
+def test_relative_iris_resolve_against_the_ontology_base(load_ontology):
+    from f1data.ontology import ONTOLOGY_BASE
+    text = load_ontology.absolute_turtle("@prefix owl: <http://www.w3.org/2002/07/owl#> .\n<core> a owl:Ontology .\n"
+                                         "<core#Lap> a owl:Class .\n")
+    assert f"<{ONTOLOGY_BASE}core#Lap>" in text or f"{ONTOLOGY_BASE}core#" in text
+    assert "file:" not in text

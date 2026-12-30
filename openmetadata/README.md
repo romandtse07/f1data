@@ -73,7 +73,8 @@ without `--first-login` (it asks for the admin password), it:
 - gives `ingestion-bot` the role `bootstrap.SPARQL_ROLE`, which allows read-only SPARQL only, for
   the MCP `sparql_query` tool;
 - writes the bot's token (a JWT signed by the key in `keys/`) into `.env` as `OM_BOT_JWT`,
-  generating one without expiry only if the bot has none. It's the only credential the workflows
+  generating one without expiry if the bot has none or its own expires within a day. It's the
+  only credential the workflows
   hold. Self sign-up is off.
 
 Rerunning it changes nothing that is already in place.

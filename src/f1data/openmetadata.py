@@ -242,7 +242,7 @@ def read_bindings(rows: Iterable[Mapping[str, str]]) -> list[ConceptBinding]:
         missing = [c for c in BINDING_COLUMNS if c not in row]
         if missing:
             raise ValueError(f"bindings row lacks {missing}: {dict(row)}")
-        concept, table, prop, column = (row[c].strip() for c in BINDING_COLUMNS)
+        concept, table, prop, column = ((row[c] or "").strip() for c in BINDING_COLUMNS)  # short rows: None
         if not concept or table.count(".") != 1:
             raise ValueError(f"bindings row needs a concept and a <dataset>.<table>: {dict(row)}")
         if bool(prop) != bool(column):

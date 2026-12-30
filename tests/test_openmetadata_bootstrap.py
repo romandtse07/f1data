@@ -84,8 +84,9 @@ def test_sparql_role_already_in_place_changes_nothing(bootstrap):
 
 
 def test_bot_token_is_reused_and_generated_only_when_missing(bootstrap):
-    api = bootstrap.login(HOST, "pw", urlopen=FakeServer(token="old"))
-    assert bootstrap.bot_token(api) == ("old", False)
+    old = _jwt({"sub": "bot"})
+    api = bootstrap.login(HOST, "pw", urlopen=FakeServer(token=old))
+    assert bootstrap.bot_token(api) == (old, False)
     fake = FakeServer(token=None)
     assert bootstrap.bot_token(bootstrap.login(HOST, "pw", urlopen=fake)) == ("fresh", True)
     assert ("PUT", "/v1/users/generateToken/bot") in fake.writes()
@@ -95,3 +96,19 @@ def test_env_var_replaces_its_line_or_is_appended(bootstrap):
     text = "# OM_BOT_JWT= is the bot's\nA=1\nOM_BOT_JWT=\nB=2\n"
     assert bootstrap.set_env_var(text, "OM_BOT_JWT", "t") == "# OM_BOT_JWT= is the bot's\nA=1\nOM_BOT_JWT=t\nB=2\n"
     assert bootstrap.set_env_var("A=1", "OM_BOT_JWT", "t") == "A=1\nOM_BOT_JWT=t\n"
+
+
+def _jwt(claims):
+    part = base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=")
+    return f"h.{part}.s"
+
+
+def test_expiry_is_read_from_the_token(bootstrap):
+    assert bootstrap.expires_soon(_jwt({"exp": 1000}), now=999)
+    assert not bootstrap.expires_soon(_jwt({"exp": 10**6}), now=0)
+    assert not bootstrap.expires_soon(_jwt({"sub": "bot"}), now=0)
+
+
+def test_an_expiring_token_is_replaced(bootstrap):
+    fake = FakeServer(token=_jwt({"exp": 100}))
+    assert bootstrap.bot_token(bootstrap.login(HOST, "pw", urlopen=fake), now=50) == ("fresh", True)

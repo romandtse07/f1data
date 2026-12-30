@@ -24,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from push_lineage import DEFAULT_HOST, OpenMetadataApi
 from rdflib import OWL, RDF, Graph
 
+from f1data.ontology import ONTOLOGY_BASE
 from f1data.openmetadata import (
     ConceptBinding,
     bigquery_table_fqn,
@@ -60,6 +61,12 @@ def _preview(ttl: str, file_name: str) -> dict:
     return {"data": ttl, "format": "turtle", "fileName": file_name}
 
 
+def absolute_turtle(text: str) -> str:
+    """The file with relative IRIs (the repo's own Turtle uses them) resolved against
+    ONTOLOGY_BASE, as f1data.ontology.load does; the server would resolve them differently."""
+    return Graph().parse(data=text, format="turtle", publicID=ONTOLOGY_BASE).serialize(format="turtle")
+
+
 def _local(iri: str) -> str:
     return iri.rsplit("#", 1)[-1].rsplit("/", 1)[-1]
 
@@ -71,6 +78,15 @@ def import_ontology(api: OpenMetadataApi, name: str, ttl: str, file_name: str) -
     header = ontology_header(Graph().parse(data=ttl, format="turtle"))
     ontology = api._call("POST", "/v1/ontologies",
                          ontology_request(name, header, DESCRIPTION.format(file=file_name)))
+    try:
+        _apply(api, ontology, ttl, file_name)
+    except BaseException:
+        api._call("DELETE", f"/v1/ontologies/{ontology['id']}?recursive=true&hardDelete=true")
+        raise
+    return ontology
+
+
+def _apply(api: OpenMetadataApi, ontology: dict, ttl: str, file_name: str) -> None:
     preview = api._call("POST", f"/v1/ontologies/{ontology['id']}/imports/preview", _preview(ttl, file_name))
     change_set = api._call("POST", "/v1/ontologyChangeSets",
                            {**preview["changeSet"], "ontology": ontology["fullyQualifiedName"]})
@@ -87,7 +103,6 @@ def import_ontology(api: OpenMetadataApi, name: str, ttl: str, file_name: str) -
         except urllib.error.HTTPError as e:
             if e.code != 404:
                 raise
-    return ontology
 
 
 def bind(api: OpenMetadataApi, name: str, bindings: list[ConceptBinding], project: str, out=None) -> int:
@@ -204,7 +219,7 @@ def main(argv: list[str] | None = None) -> int:
         left = check_undo(api, args.name)
         print("delete removed everything" if not left else f"left after delete: {', '.join(left)}")
         return 1 if left else 0
-    ttl = args.ttl.read_text(encoding="utf-8")
+    ttl = absolute_turtle(args.ttl.read_text(encoding="utf-8"))
     bindings = []
     if args.bindings:
         with args.bindings.open(encoding="utf-8-sig", newline="") as f:
@@ -214,9 +229,12 @@ def main(argv: list[str] | None = None) -> int:
         return 1 if dry_run(api, ttl, args.ttl.name, bindings, project) else 0
     ontology = import_ontology(api, args.name, ttl, args.ttl.name)
     failures = bind(api, args.name, bindings, project)
+    if failures:  # never activate an incomplete release: fix the bindings, --delete and load again
+        print(f"loaded {args.name}: {len(bindings) - failures} of {len(bindings)} bindings; not activated")
+        return 1
     activate(api, ontology, f"Loaded from {args.ttl.name}" + (f" with {args.bindings.name}" if args.bindings else ""))
-    print(f"loaded {args.name}: {len(bindings) - failures} of {len(bindings)} bindings, active release")
-    return 1 if failures else 0
+    print(f"loaded {args.name}: {len(bindings)} bindings, active release")
+    return 0
 
 
 if __name__ == "__main__":

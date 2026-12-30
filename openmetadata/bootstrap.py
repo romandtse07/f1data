@@ -5,13 +5,15 @@
 
 It asks for the admin password (never stored), then makes sure the ingestion-bot may run SPARQL
 queries (SPARQL_POLICY in SPARQL_ROLE, for the MCP sparql_query tool) and writes the bot's token
-into .env as OM_BOT_JWT, generating one only if the bot has none.
+into .env as OM_BOT_JWT, generating one only if the bot has none or its own is about to expire.
 """
 import argparse
 import base64
 import getpass
+import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.parse
 from pathlib import Path
@@ -80,11 +82,19 @@ def ensure_sparql_role(api: OpenMetadataApi) -> list[str]:
     return changed
 
 
-def bot_token(api: OpenMetadataApi) -> tuple[str, bool]:
-    """The bot's JWT, generating a token without expiry only if it has none. (token, generated)"""
+def expires_soon(token: str, now: float, margin: float = 86400) -> bool:
+    """Whether a JWT's `exp` claim falls within `margin` seconds of `now`; no claim, never."""
+    payload = token.split(".")[1]
+    claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+    return "exp" in claims and claims["exp"] - now < margin
+
+
+def bot_token(api: OpenMetadataApi, now: float | None = None) -> tuple[str, bool]:
+    """The bot's JWT, generating one without expiry if it has none or its own expires within a
+    day. (token, generated)"""
     bot = api._call("GET", f"/v1/users/name/{BOT}")
     token = (_get(api, f"/v1/users/token/{bot['id']}") or {}).get("JWTToken")
-    if token:
+    if token and not expires_soon(token, time.time() if now is None else now):
         return token, False
     api._call("PUT", f"/v1/users/generateToken/{bot['id']}", {"id": bot["id"], "JWTTokenExpiry": "Unlimited"})
     return api._call("GET", f"/v1/users/token/{bot['id']}")["JWTToken"], True
