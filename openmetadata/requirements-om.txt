@@ -1,0 +1,5 @@
+# .venv-om: OpenMetadata's ingestion CLI (`metadata`), matching the server image in
+# docker-compose.yml. Move both together.
+openmetadata-ingestion[bigquery,gcs,dbt]==2.1.2.0
+# The gcs extra imports google.cloud.monitoring_v3 but doesn't depend on it (2.1.2.0).
+google-cloud-monitoring

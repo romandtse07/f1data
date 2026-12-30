@@ -26,3 +26,8 @@ output "airflow_vm" {
   description = "The Airflow VM, as gcloud compute instances start/stop take it"
   value       = { name = google_compute_instance.airflow.name, zone = google_compute_instance.airflow.zone }
 }
+
+output "openmetadata_sa_email" {
+  description = "Service account OpenMetadata ingestion impersonates"
+  value       = google_service_account.openmetadata_service_acct.email
+}
