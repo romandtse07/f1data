@@ -72,3 +72,7 @@ crash.log
 .venv-dbt/
 dbt_packages/
 .user.yml
+# OpenMetadata
+.venv-om/
+openmetadata/keys/
+openmetadata/generated/

@@ -57,9 +57,16 @@ models:
       - name: lap_number
         data_tests: [not_null]
       - name: segment
+        description: Order round the lap from 1, straights included, so not the turn number; label has that (T9).
         data_tests: [not_null]
+      - name: label
+        description: >
+          As in bronze.track__segments. A corner that spans the start of the lap is two segments
+          with one label, so its time is the end of one lap plus the start of the next.
       - name: corner_name
-        description: The corner's name from the corner_names seed; null for straights and unnamed corners.
+        description: >
+          The corner's name from the corner_names seed; null for straights and unnamed corners.
+          One name can cover several corners.
       - name: entered_at
         description: The start crossing, linear.
       - name: linear_s
