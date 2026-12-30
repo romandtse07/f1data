@@ -3,59 +3,139 @@ models:
     description: The races, sprints and qualifying sessions the reports cover, from the gold_from_year var on.
     columns:
       - name: session_id
-        description: OpenF1's session_key, to trace a row back to silver.
+        description: OpenF1's session_key, to trace a row back to silver. Joins the facts to this table.
         data_tests: [unique, not_null]
+      - name: year
+        description: Season.
       - name: round
         description: By date among the races not cancelled.
+      - name: race
+        description: Name of the grand prix, also for its sprint and qualifying.
       - name: race_label
         description: Year, round and race, which sorts in order.
+      - name: circuit
+        description: Short name of the circuit; the same in dim_segment.
+      - name: country
+        description: Country the race is in.
+      - name: session_type
+        description: "Race or Qualifying. A sprint is a Race here: keep it apart with session_name."
       - name: session_name
         description: Race, Sprint, Qualifying or Sprint Qualifying. A sprint's session_type is Race too.
+      - name: start_utc
+        description: Scheduled start, UTC.
+      - name: local_time_offset
+        description: What to add to UTC for the circuit's local time.
       - name: wet_lap_share
         description: Share of its laps that were wet.
       - name: timing_grade
-        description: How far to trust its segment times (session_quality).
+        description: "How far to trust its segment times: good, degraded or unusable (session_quality)."
 
   - name: dim_entry
     description: A car in a session, with its driver and team.
     columns:
       - name: entry_id
+        description: The session and the car's number. Joins the facts to this table.
         data_tests: [unique, not_null]
+      - name: driver_number
+        description: The car's number.
+      - name: driver
+        description: Three-letter code, such as ALB.
+      - name: driver_name
+        description: Full name.
+      - name: team
+        description: OpenF1's name for the team, which can change between seasons.
       - name: team_season_position
         description: By points in the season's races and sprints so far, not as it was at the time; level teams share a place.
+      - name: team_season_points
+        description: Points in the season's races and sprints so far, not as they were at the time.
       - name: grid_position
         description: Races and sprints; the order before the start.
       - name: finish_position
         description: As classified in that session; null for a car that wasn't.
+      - name: is_classified
+        description: False for a car with no finishing place, whose places lost as it stopped still count in fact_place_changes.
+      - name: points
+        description: Points scored in that session.
+      - name: is_dnf
+        description: Didn't finish, by OpenF1's result.
 
   - name: dim_segment
     description: The corners and straights of each race's track. segment_id 0 is Unknown.
     columns:
       - name: segment_id
+        description: The race and the segment's order in the lap. Joins the facts to this table; 0 is Unknown.
         data_tests: [unique, not_null]
+      - name: circuit
+        description: Short name of the circuit. With segment, matches a corner from year to year if the layout is the same.
+      - name: segment_order
+        description: Place in the lap, from the start line. Sort corners by it, one race at a time.
+      - name: kind
+        description: corner or straight; unknown for segment_id 0.
+      - name: segment
+        description: Its label, such as T4. A corner across the start line is two segments with one label.
+      - name: corner_name
+        description: The corner's name, where it has one (corner_names).
       - name: speed_class
         description: slow, medium, fast or straight; the next columns say what a corner's was decided on.
+      - name: length_m
+        description: Length along the centerline, metres.
       - name: class_min_kmh
         description: The field's middle minimum speed there, held against slow_below_kmh and fast_above_kmh.
+      - name: slow_below_kmh
+        description: The corner is slow if class_min_kmh is below this. Null for a straight.
+      - name: fast_above_kmh
+        description: The corner is fast if class_min_kmh is above this. Null for a straight.
       - name: class_full_throttle_share
         description: How much of it the middle car takes flat out; near 1 is a flat-out kink.
+      - name: class_laps
+        description: Laps the class was decided on.
 
   - name: dim_lap
     description: What each lap was run in, one row a lap, flagged and never left out. lap_id 0 is a lap not on record.
     columns:
       - name: lap_id
+        description: The session, the car in two digits and the lap in three. Joins the facts to this table; 0 is a lap not on record.
         data_tests: [unique, not_null]
-      - name: is_representative
-        description: A lap fit to compare cars on, ready made (laps); the other flags are for choosing your own.
+      - name: lap_number
+        description: The car's own lap.
+      - name: lap_start_utc
+        description: When the lap began, UTC. With fact_segments' seconds_into_lap, the time to look for in a replay.
+      - name: stint_number
+        description: The car's stint in the session, from 1.
+      - name: compound
+        description: SOFT, MEDIUM, HARD, INTERMEDIATE or WET, by the meeting's own names, not Pirelli's C-numbers. Can be UNKNOWN.
+      - name: tyre_age
+        description: Laps on the set at the start of this lap, counting earlier use.
+      - name: track_temperature
+        description: Celsius, as the lap began.
+      - name: air_temperature
+        description: Celsius, as the lap began.
+      - name: is_raining
+        description: Rain as the lap began.
+      - name: is_wet
+        description: Rain as the lap began, or on intermediates or wets. Wet laps can be representative too.
+      - name: is_out_lap
+        description: It began in the pits.
+      - name: is_in_lap
+        description: It ended in the pits.
+      - name: is_neutralised
+        description: Under a safety car, VSC or red flag; null outside races and sprints, so keeping only false drops all of qualifying.
       - name: share_in_traffic
         description: Share of the lap within traffic_gap_s of the car ahead; only for dry green race laps.
-      - name: is_neutralised
-        description: Under a safety car, VSC or red flag; null outside races and sprints.
+      - name: ratio_to_fastest
+        description: Lap time over the session's fastest; 1 is the fastest lap.
+      - name: timing_error_s
+        description: By how much its segments don't add up to the lap time, seconds; null where one has no time.
+      - name: is_clean_lap
+        description: Its segments add up to the lap time. Says the timing is good, not how the lap was driven.
+      - name: is_representative
+        description: A lap fit to compare cars on, ready made (laps); the other flags are for choosing your own.
 
   - name: fact_laps
     description: Lap times and speed traps, one row a lap.
     columns:
       - name: lap_id
+        description: Joins dim_lap.
         data_tests:
           - unique
           - not_null
@@ -64,6 +144,7 @@ models:
                 to: ref('dim_lap')
                 field: lap_id
       - name: session_id
+        description: Joins dim_session.
         data_tests:
           - not_null
           - relationships:
@@ -71,12 +152,29 @@ models:
                 to: ref('dim_session')
                 field: session_id
       - name: entry_id
+        description: Joins dim_entry.
         data_tests:
           - not_null
           - relationships:
               arguments:
                 to: ref('dim_entry')
                 field: entry_id
+      - name: lap_time_s
+        description: Lap time, seconds.
+      - name: sector_1_s
+        description: First sector, seconds.
+      - name: sector_2_s
+        description: Second sector, seconds.
+      - name: sector_3_s
+        description: Third sector, seconds.
+      - name: speed_trap_kmh
+        description: Speed at the speed trap, any tow included.
+      - name: speed_trap_vs_field_kmh
+        description: speed_trap_kmh less the middle one of the session's representative laps; positive is faster. Average this, not the raw speed. A tow isn't taken out.
+      - name: intermediate_1_kmh
+        description: Speed at the first intermediate point.
+      - name: intermediate_2_kmh
+        description: Speed at the second intermediate point.
 
   - name: fact_segments
     description: >
@@ -87,6 +185,7 @@ models:
           column_name: "format('%d/%d', lap_id, segment_id)"
     columns:
       - name: lap_id
+        description: Joins dim_lap.
         data_tests:
           - not_null
           - relationships:
@@ -94,6 +193,7 @@ models:
                 to: ref('dim_lap')
                 field: lap_id
       - name: session_id
+        description: Joins dim_session.
         data_tests:
           - not_null
           - relationships:
@@ -101,6 +201,7 @@ models:
                 to: ref('dim_session')
                 field: session_id
       - name: entry_id
+        description: Joins dim_entry.
         data_tests:
           - not_null
           - relationships:
@@ -108,6 +209,7 @@ models:
                 to: ref('dim_entry')
                 field: entry_id
       - name: segment_id
+        description: Joins dim_segment.
         data_tests:
           - not_null
           - relationships:
@@ -116,12 +218,38 @@ models:
                 field: segment_id
       - name: seconds_into_lap
         description: When it starts, after dim_lap's lap_start_utc.
+      - name: time_s
+        description: "Seconds through it. Good over many laps; a single one only to about a tenth. Don't average over several corners: use vs_field_s."
       - name: field_time_s
         description: The middle time there of the cars' representative laps (lap_segments); fixed before any filter.
+      - name: vs_field_s
+        description: time_s less field_time_s; positive is slower. For a percentage divide its sum by the sum of field_time_s, never average ratios.
+      - name: entry_kmh
+        description: Speed as it starts. For one corner at one race; use entry_vs_field_kmh over several.
+      - name: entry_vs_field_kmh
+        description: entry_kmh less the field's middle one; positive is faster.
+      - name: min_kmh
+        description: Lowest speed sampled in it, a corner's minimum. Sampled a few times a second, so a short dip can be missed.
+      - name: min_vs_field_kmh
+        description: min_kmh less the field's middle one; positive is faster.
+      - name: max_kmh
+        description: Highest speed sampled in it, a straight's top speed. A short peak can be missed.
+      - name: max_vs_field_kmh
+        description: "max_kmh less the field's middle one; positive is faster. Tows are in the field's, so without them most cars are below zero: compare teams, not with zero."
+      - name: exit_kmh
+        description: Speed as it ends, a corner's exit speed. For one corner at one race; use exit_vs_field_kmh over several.
       - name: exit_vs_field_kmh
         description: exit_kmh less the field's, as are the others; average these, not the raw speeds.
+      - name: full_throttle_share
+        description: "Share of it flat out. Reads differently from team to team: compare a car with itself."
+      - name: field_cars
+        description: Cars with a time behind field_time_s; the field values are null with fewer than field_min_cars.
+      - name: ahead_driver_number
+        description: The car on the road ahead as it starts, on any lap. Null with nobody ahead, or where is_following is null.
       - name: gap_ahead_s
-        description: Seconds to the car ahead as it starts. Null with nobody ahead, or where is_following is null too.
+        description: "Seconds to the car ahead as it starts. Null with nobody ahead, or where is_following is null too. A filter for a small gap must leave out nulls: Power BI counts them as 0."
+      - name: is_following
+        description: "Within traffic_gap_s of the car ahead: a tow on a straight, dirty air in a corner. Null where the positions can't say, which Power BI's = FALSE () also takes: use == FALSE ()."
 
   - name: fact_place_changes
     description: >
@@ -131,7 +259,10 @@ models:
       - unique:
           column_name: "format('%s/%d', change_id, entry_id)"
     columns:
+      - name: change_id
+        description: The change of place, on both cars' rows; the same in silver.
       - name: session_id
+        description: Joins dim_session.
         data_tests:
           - not_null
           - relationships:
@@ -139,6 +270,7 @@ models:
                 to: ref('dim_session')
                 field: session_id
       - name: entry_id
+        description: "Joins dim_entry: the car whose place it was."
         data_tests:
           - not_null
           - relationships:
@@ -146,6 +278,7 @@ models:
                 to: ref('dim_entry')
                 field: entry_id
       - name: segment_id
+        description: "Joins dim_segment: where the pass began. 0 where it couldn't be placed; keep those or totals don't add up."
         data_tests:
           - not_null
           - relationships:
@@ -153,6 +286,7 @@ models:
                 to: ref('dim_segment')
                 field: segment_id
       - name: lap_id
+        description: "Joins dim_lap: the car's own lap. is_representative there leaves out lap 1, stops and safety cars, where many places change hands."
         data_tests:
           - not_null
           - relationships:
@@ -161,10 +295,42 @@ models:
                 field: lap_id
       - name: changed_at_utc
         description: As the feed sent it, a few seconds (feed_lag_s) after the pass itself.
+      - name: places
+        description: "1 for a place won, -1 for one lost. Zero summed over everyone: always group or filter by driver or team."
+      - name: other_driver
+        description: Three-letter code of the car it passed, or that passed it.
+      - name: other_team
+        description: That car's team.
       - name: reason
         description: What was going on, about the car that was passed (racecraft_codes).
         data_tests: [not_null]
+      - name: sub_reason
+        description: More exactly what was going on, about the car that was passed (racecraft_codes).
       - name: context
         description: What a pit stop or pass on track amounted to, by our own definitions (racecraft_codes).
       - name: passed_incident_fault
         description: The passed car's fault in an incident just before, if the stewards ruled on one.
+      - name: is_neutralised
+        description: Under a safety car, VSC or red flag, whatever the reason.
+      - name: passed_holding_time_penalty
+        description: The passed car was in the pits for a stop that also served a time penalty.
+      - name: passed_pace_vs_own
+        description: The passed car's lap against its own usual pace; above 1 is slower. Null where it can't be told, such as the first laps.
+      - name: passing_stops
+        description: Tyre stops the passing car had finished.
+      - name: passed_stops
+        description: Tyre stops the passed car had made, the one it is in included.
+      - name: passing_compound
+        description: The passing car's tyre.
+      - name: passed_compound
+        description: The passed car's tyre.
+      - name: passing_tyre_age
+        description: Laps on the passing car's tyres.
+      - name: passed_tyre_age
+        description: Laps on the passed car's tyres.
+      - name: regained_at_utc
+        description: When the passed car first took the place back, if it did.
+      - name: located_by
+        description: How far to trust segment_id (racecraft_codes); feed_time is an estimate.
+      - name: source
+        description: "The evidence for the change: OpenF1's feed, or how it was inferred (racecraft_codes)."

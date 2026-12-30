@@ -178,7 +178,10 @@ VM's own service account as the ADC source. Profiling and sample data are off: n
 
    The ingestion only adds edges, so the last command deletes the dbt edges in silver and gold
    that the manifest no longer has, a removed model's included. Edges that didn't come from dbt stay.
-5. **Airflow**: the DAGs and their declared lineage, from the local stack's metadata database
+5. **Reports**: `..\.venv\Scripts\python register_reports.py` puts the gold tables in a data
+   product and registers the metrics reports use, each with its SQL, its tables and how to read it.
+   The definitions are in that script (`METRICS`).
+6. **Airflow**: the DAGs and their declared lineage, from the local stack's metadata database
    (`astro dev start` in `airflow/` first). The connector imports Airflow itself, which doesn't run on
    Windows, so it runs in the image in `ingestion/` (same Airflow version as the stack), reaching the
    database and this server on the host:

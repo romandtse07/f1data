@@ -2,9 +2,10 @@
 
     .venv\\Scripts\\python openmetadata\\refresh.py [STEP ...] [--dry-run]
 
-Steps (all by default, in this order): apis, bigquery, lake, dbt, airflow. Entities come before the
+Steps (all by default, in this order): apis, bigquery, lake, dbt, reports, airflow. Entities come before the
 lineage that points at them: the API endpoints, tables and containers first, then dbt's model
-lineage (deleting the model edges dbt no longer has), then the DAGs with their declared edges.
+lineage (deleting the model edges dbt no longer has), the gold tables' data product and metrics, then the DAGs
+with their declared edges.
 dbt is skipped while dbt/target has no
 build and docs (README.md). The Airflow step needs the local stack up (its metadata
 database) and runs in the openmetadata/ingestion image, built on first use.
@@ -25,7 +26,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-STEPS = ("apis", "bigquery", "lake", "dbt", "airflow")
+STEPS = ("apis", "bigquery", "lake", "dbt", "reports", "airflow")
 IMAGE = "f1data-om-ingestion"
 # How OpenMetadata marks the edges its dbt ingestion draws.
 DBT_LINEAGE = "DbtLineage"
@@ -81,6 +82,7 @@ NEEDS = {
     "bigquery": ("OM_HOST_PORT", "OM_BOT_JWT", "GCP_PROJECT", "BQ_LOCATION", "OM_SERVICE_ACCOUNT"),
     "lake": ("OM_HOST_PORT", "OM_BOT_JWT", "GCP_PROJECT", "LAKE_BUCKET", "OM_SERVICE_ACCOUNT"),
     "dbt": ("OM_HOST_PORT", "OM_BOT_JWT", "DBT_TARGET"),
+    "reports": ("OM_HOST_PORT", "OM_BOT_JWT", "GCP_PROJECT"),
     "airflow": CONTAINER_ENV,
 }
 
@@ -111,6 +113,8 @@ def commands(steps, conf: dict[str, str], *, python: str, metadata: str, dbt_rea
         elif step == "dbt" and dbt_ready:
             run.append([metadata, "ingest", "-c", "workflows/dbt.yaml"])
             run.append([python, "refresh.py", "--prune-dbt-lineage"])
+        elif step == "reports":
+            run.append([python, "register_reports.py"])
         elif step == "airflow":
             env = []
             for name in CONTAINER_ENV:

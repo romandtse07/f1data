@@ -17,10 +17,11 @@ def scripts():
     try:
         import refresh
         import register_apis
+        import register_reports
         import write_lake_manifest
     finally:
         sys.path.remove(str(OM_DIR))
-    return SimpleNamespace(refresh=refresh, apis=register_apis, manifest=write_lake_manifest)
+    return SimpleNamespace(refresh=refresh, apis=register_apis, reports=register_reports, manifest=write_lake_manifest)
 
 
 def test_manifest_from_a_gcloud_listing(scripts, tmp_path):
@@ -60,6 +61,69 @@ def test_register_apis_puts_services_then_collections_then_endpoints(scripts):
     assert calls[1][1]["service"] == "openf1_api"
     assert calls[2][1] | {} == {"name": "laps", "apiCollection": "openf1_api.endpoints",
                                 "endpointURL": "https://api.openf1.org/v1/laps", "requestMethod": "GET"}
+
+
+def test_metrics_use_tables_and_columns_gold_has(scripts):
+    import re
+
+    from test_dbt_columns import DBT, columns
+
+    reports = scripts.reports
+    assert set(reports.GOLD_TABLES) == {p.stem for p in (DBT / "models" / "gold").glob("*.sql")}
+    for metric in reports.METRICS:
+        used = set(re.findall(r"[a-z_]+", metric.sql)) - {"sum", "safe_divide", "avg", "count", "distinct"}
+        assert used and used <= columns(metric.tables[0]), metric.name
+        for table, column in re.findall(r"\b((?:dim|fact)_\w+)\.(\w+)", metric.description):
+            assert table in reports.GOLD_TABLES and column in columns(table), f"{metric.name}: {table}.{column}"
+
+
+def test_reports_are_created_before_tables_are_attached(scripts):
+    sent = []
+
+    class Api:
+        def entity_id(self, ref):
+            return ref.fqn.rpartition(".")[2]
+
+        def put(self, path, body):
+            sent.append((path, body))
+            return {"status": "success"} if path.endswith("/assets/add") else {"id": "i", **body}
+
+    scripts.reports.register(Api(), "proj")
+    paths = [path for path, _ in sent]
+    assert paths[:2] == ["/v1/domains", "/v1/dataProducts"]
+    # a data product refuses tables outside its domain
+    assert paths.index("/v1/domains/formula1/assets/add") < paths.index("/v1/dataProducts/race_reports/assets/add")
+    assert dict(sent)["/v1/metrics/net_places/assets/add"]["assets"][0] == {"id": "fact_place_changes", "type": "table"}
+
+
+def test_a_changed_description_is_patched_where_put_keeps_the_old_one(scripts):
+    patched = []
+
+    class Api:
+        def entity_id(self, ref):
+            return "t"
+
+        def put(self, path, body):
+            if path.endswith("/assets/add"):
+                return {"status": "success"}
+            kept = "old text" if body["name"] == "net_places" else body["description"]
+            return {"id": body["name"], "description": kept}
+
+        def _call(self, method, path, body=None):
+            patched.append((method, path, body))
+
+    scripts.reports.register(Api(), "proj")
+    wanted = next(m.description for m in scripts.reports.METRICS if m.name == "net_places")
+    assert patched == [("PATCH", "/v1/metrics/net_places", [{"op": "replace", "path": "/description", "value": wanted}])]
+
+
+def test_reports_need_the_gold_tables_ingested(scripts):
+    class Api:
+        def entity_id(self, ref):
+            return None
+
+    with pytest.raises(LookupError, match="bigquery step"):
+        scripts.reports.register(Api(), "proj")
 
 
 def test_refresh_settings_later_sources_win(scripts):
