@@ -2,16 +2,24 @@ seeds:
   - name: racecraft_codes
     description: Every code the racecraft models give, by the column it is in (field).
     columns:
-      - name: basis
-        description: >
-          What a reason for a change of place (change_type, passed_cause) rests on. record: a timing or
-          official record says so. ruling: a stewards' decision, matched by time. rule: our own
-          definition or cut-off. remainder: no other reason applied, so a missed one ends up here. Null
-          for feed_repeat and unplaced, which give no reason, and for the other fields.
+      - name: reason
+        description: The main reason a sub_reason falls under; null for the other fields.
         data_tests:
           - accepted_values:
               arguments:
-                values: [record, ruling, rule, remainder]
+                values: [lap_1, pit_stop, on_track, retirement, penalty, neutralisation, unplaced]
           - not_null:
               config:
-                where: "field in ('change_type', 'passed_cause') and code not in ('feed_repeat', 'unplaced')"
+                where: "field = 'sub_reason'"
+      - name: basis
+        description: >
+          What a sub_reason or context rests on. record: a timing or official record says so. rule: our
+          own definition or cut-off. remainder: no other applied, so a missed one ends up here. Null for
+          unplaced, which gives no reason, and for the other fields.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [record, rule, remainder]
+          - not_null:
+              config:
+                where: "field in ('sub_reason', 'context') and code != 'unplaced'"

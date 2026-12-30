@@ -66,9 +66,8 @@ vars:
   coast_min_kmh: 150
   # neutralised_laps: a race lap whose field median is this far above the session's typical lap.
   neutral_lap_ratio: 1.06
-  # position_changes: the pit lane's length in time where OpenF1 gives no lane_duration, a stop
-  # this soon after the last is the same one sent twice, and how long after the exit the feed can
-  # still report a place lost in the lane.
+  # pit_stops, pit_visits: the pit lane's length in time where OpenF1 gives no lane_duration, and a
+  # stop this soon after the last is the same one sent twice.
   pit_lane_default_s: 30
   pit_lane_repeat_s: 60
   # pit_stops: a visit longer than this isn't an ordinary stop (a red flag, a repair).
@@ -78,11 +77,10 @@ vars:
   # pit_rows_missing: OpenF1 has no pit stops before this day; since, a race can miss this share.
   openf1_pit_from: '2023-06-02'
   pit_max_missing_share: 0.1
-  pit_exit_slack_s: 5
-  # And how long before the lane it can drop a car turning in; the longest a car takes from the exit
-  # to its first segment boundary.
+  # pit_visits: a place lost from this long before the pit lane (the feed drops a car turning in)
+  # until this long after it is down to the stop.
   pit_entry_slack_s: 4
-  pit_rejoin_max_s: 20
+  pit_rejoin_s: 15
   # Place changes this soon after a safety car or VSC ends (about a lap) are the restart's; after a
   # red flag, which has a lap before the start itself.
   restart_window_s: 90

@@ -28,18 +28,6 @@ served as (
     and p.in_lap_number is not null
     and v.lane_out > p.imposed_at
   qualify row_number() over (partition by p.penalty_id order by v.lane_out) = 1
-),
-
--- The first segment boundary the car crosses back on track.
-rejoined as (
-  select v.session_key, v.driver_number, v.lane_out, min(coalesce(c.speed_fit, c.linear)) as rejoined_at
-  from visits as v
-  join {{ ref('track_crossings') }} as c
-    on c.session_key = v.session_key
-    and c.driver_number = v.driver_number
-    and coalesce(c.speed_fit, c.linear) > v.lane_out
-    and coalesce(c.speed_fit, c.linear) <= timestamp_add(v.lane_out, interval {{ var('pit_rejoin_max_s') }} second)
-  group by 1, 2, 3
 )
 
 select
@@ -48,14 +36,12 @@ select
   v.lane_in,
   v.lane_out,
   -- Places lost from here to there are down to the visit: the feed drops a car as it turns in, and
-  -- can take until it is back on track to say who got by.
+  -- it is still getting up to speed just after it comes out.
   timestamp_sub(v.lane_in, interval {{ var('pit_entry_slack_s') }} second) as loses_from,
-  greatest(timestamp_add(v.lane_out, interval {{ var('pit_exit_slack_s') }} second),
-    coalesce(any_value(r.rejoined_at), v.lane_out)) as loses_until,
+  timestamp_add(v.lane_out, interval {{ var('pit_rejoin_s') }} second) as loses_until,
   coalesce(logical_or(s.served_how = 'pit_lane'), false) as is_penalty,
   coalesce(logical_or(s.served_how = 'pit_stop'), false) as holds_time_penalty,
   v.is_estimated
 from visits as v
 left join served as s using (session_key, driver_number, lane_out)
-left join rejoined as r using (session_key, driver_number, lane_out)
 group by v.session_key, v.driver_number, v.lane_in, v.lane_out, v.is_estimated
