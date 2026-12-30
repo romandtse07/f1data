@@ -49,6 +49,11 @@ from f1data.fia.articles import (
 )
 from f1data.fia.regulations import lake_prefix
 from f1data.lake import lake_table, partition_values
+from include.lineage import Lake, declare, flow
+
+# Lineage names: the regulation PDFs and the provisions read from them.
+REGULATIONS = lake_prefix().strip("/")
+PROVISIONS = lake_table(fia.SOURCE, fia.PROVISIONS_ENDPOINT)
 from include.gcloud_lake import (
     bucket_names,
     download,
@@ -70,7 +75,7 @@ FAILED = "failed"
 _ERROR_CHARS = 500
 
 
-@task
+@task(**declare(checks=[Lake(REGULATIONS), Lake(PROVISIONS)]))
 def select_pdfs(params=None):
     """Regulation PDFs to read this run, as lake object names: newest season first, at most max_files."""
     if params["documents"]:
@@ -126,7 +131,9 @@ def _named(documents: list[str]) -> list[str]:
     return todo
 
 
-@task(map_index_template="{{ label }}", max_active_tis_per_dag=PARALLEL, inlets=[FIA_REGULATIONS])
+@task(map_index_template="{{ label }}", max_active_tis_per_dag=PARALLEL, **declare(
+    flow("provisions", [Lake(REGULATIONS)], [Lake(PROVISIONS)]), checks=[Lake(PROVISIONS)], inlets=[FIA_REGULATIONS]
+))
 def read_pdf(name):
     get_current_context()["label"] = name.rsplit("/", 1)[-1]
     with tempfile.TemporaryDirectory() as tmp:

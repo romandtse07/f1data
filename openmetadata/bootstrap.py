@@ -19,7 +19,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from push_lineage import DEFAULT_HOST, OpenMetadataApi
+from om_api import DEFAULT_HOST, OpenMetadataApi
 
 ADMIN_EMAIL = "admin@open-metadata.org"
 DEFAULT_PASSWORD = "admin"  # OpenMetadata's, for the first login only

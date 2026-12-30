@@ -24,6 +24,7 @@ import hashlib
 import json
 
 from airflow.sdk import Param, dag, get_current_context, task
+from include.lineage import Bronze, Lake, declare, flow
 from include.gcloud_bronze import bronze_column, bronze_rows, bronze_table
 from include.gcloud_lake import (
     lake_files,
@@ -65,7 +66,10 @@ def _metadata(session_key: int, corners: list[dict]) -> dict[str, str]:
     return {"source": DRAWN_SOURCE, "session_key": str(session_key), "corners": _corners_key(corners)}
 
 
-@task
+@task(**declare(checks=[
+    Bronze(OPENF1, "meetings"), Bronze(OPENF1, "sessions"), Lake(lake_table(OPENF1, "location")),
+    Lake(lake_table(multiviewer.SOURCE, LAYOUT_ENDPOINT)), Lake(lake_table(track.SOURCE, DRAWN_LAYOUT_ENDPOINT)),
+]))
 def select_drawings(params=None):
     corners = drawn_corners()
     meetings = [m for m in dim_records(bronze_column(OPENF1, "meetings", PAYLOAD_COLUMN)) if m.get("circuit_key") in corners]
@@ -104,7 +108,11 @@ def select_drawings(params=None):
     return todo
 
 
-@task(map_index_template="{{ label }}", max_active_tis_per_dag=2, inlets=[OPENF1_LAKE_FACTS, OPENF1_LAKE_MEETINGS])
+@task(map_index_template="{{ label }}", max_active_tis_per_dag=2, **declare(
+    flow(DRAWN_LAYOUT_ENDPOINT, [Lake(lake_table(OPENF1, "location")), Bronze(OPENF1, "laps")],
+         [Lake(lake_table(track.SOURCE, DRAWN_LAYOUT_ENDPOINT))]),
+    inlets=[OPENF1_LAKE_FACTS, OPENF1_LAKE_MEETINGS],
+))
 def draw(meeting):
     key, circuit, session = meeting["meeting_key"], meeting["circuit_key"], meeting["session_key"]
     get_current_context()["label"] = f"{meeting['year']} meeting {key} from session {session}"

@@ -16,6 +16,7 @@ from datetime import datetime
 from f1data.openf1 import SOURCE
 from f1data.openf1.extract import list_sessions, pull_dim, split_by_meeting, split_by_year
 from f1data.lake import lake_name, lake_table
+from include.lineage import Api, Lake, declare, flow
 from include.lake_assets import OPENF1_LAKE_DIMS, OPENF1_LAKE_MEETINGS, publish_lake_update
 from include.gcloud_lake import write_and_upload
 from include.retries import retry_only_transient
@@ -38,7 +39,9 @@ def get_meetings():
     with retry_only_transient("meetings"):
         return pull_dim("meetings")
 
-@task(map_index_template="{{ endpoint_label }}")
+@task(map_index_template="{{ endpoint_label }}", **declare(
+    *(flow(e, [Api(SOURCE, e)], [Lake(lake_table(SOURCE, e))]) for e in ALL_AT_ONCE_DIMS)
+))
 def extract_all_at_once(endpoint, meetings):
     get_current_context()["endpoint_label"] = endpoint
     with retry_only_transient(endpoint):
@@ -48,7 +51,9 @@ def extract_all_at_once(endpoint, meetings):
     tables = split_by_year(endpoint, data, {meeting["meeting_key"]: meeting["year"] for meeting in meetings})
     return [write_and_upload(t, lake_name(SOURCE, endpoint, year)) for year, t in tables.items()]
 
-@task(map_index_template="{{ label }}")
+@task(map_index_template="{{ label }}", **declare(
+    *(flow(e, [Api(SOURCE, e)], [Lake(lake_table(SOURCE, e))]) for e in PER_MEETING_DIMS)
+))
 def extract_by_meeting(endpoint, meeting):
     key, year = meeting["meeting_key"], meeting["year"]
     get_current_context()["label"] = f"{endpoint} {key}"

@@ -28,6 +28,7 @@ import json
 
 from airflow.sdk import Param, dag, get_current_context, task
 from airflow.sdk.exceptions import AirflowSkipException
+from include.lineage import Bronze, Lake, declare, flow
 from include.gcloud_bronze import bronze_rows, bronze_table
 from include.gcloud_lake import (
     lake_files,
@@ -71,7 +72,10 @@ def _sessions_of(build: dict) -> list[int]:
     return [build["session_key"], *build["later_session_keys"]]
 
 
-@task
+@task(**declare(checks=[
+    Lake(lake_table(OPENF1, "location")), Bronze(OPENF1, "sessions"), Bronze(track.SOURCE, SEGMENTS_ENDPOINT),
+    Bronze(track.SOURCE, CENTERLINE_ENDPOINT), Lake(lake_table(track.SOURCE, OUTLINE_ENDPOINT)),
+]))
 def select_builds(params=None):
     location = set()
     for name in lake_files(lake_table(OPENF1, "location")):
@@ -116,7 +120,12 @@ def select_builds(params=None):
 
 
 # CPU-bound in the worker, like track_crossings: a few at a time.
-@task(map_index_template="{{ label }}", max_active_tis_per_dag=2, inlets=[OPENF1_LAKE_FACTS, TRACK_SEGMENTS])
+@task(map_index_template="{{ label }}", max_active_tis_per_dag=2, **declare(
+    flow(OUTLINE_ENDPOINT,
+         [Lake(lake_table(OPENF1, "location")), Bronze(track.SOURCE, SEGMENTS_ENDPOINT), Bronze(track.SOURCE, CENTERLINE_ENDPOINT)],
+         [Lake(lake_table(track.SOURCE, OUTLINE_ENDPOINT))]),
+    inlets=[OPENF1_LAKE_FACTS, TRACK_SEGMENTS],
+))
 def build(race):
     """Builds from the season's first race on the layout, or else the first later one that can be built.
 

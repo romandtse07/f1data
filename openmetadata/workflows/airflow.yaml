@@ -1,0 +1,48 @@
+# No apostrophes in this file: on Windows os.path.expandvars stops expanding inside single quotes.
+# The local Airflow DAGs into the f1data_airflow pipeline service (f1data.openmetadata.PIPELINE_SERVICE),
+# with the lineage each task declares (airflow/include/lineage.py declare) as table -> DAG -> table edges.
+# The connector reads the serialized DAGs from the Airflow metadata database, which needs the
+# Airflow package itself: it runs in the openmetadata/ingestion image, not .venv-om (README.md).
+# Its REST connection would list the DAGs but draws no lineage.
+source:
+  type: airflow
+  serviceName: f1data_airflow
+  serviceConnection:
+    config:
+      type: Airflow
+      # Links from OpenMetadata to the DAGs in the Airflow UI.
+      hostPort: ${AIRFLOW_HOST_PORT}
+      numberOfStatus: 10
+      connection:
+        type: Postgres
+        username: ${AIRFLOW_DB_USER}
+        authType:
+          password: ${AIRFLOW_DB_PASSWORD}
+        hostPort: ${AIRFLOW_DB_HOST_PORT}
+        database: ${AIRFLOW_DB_NAME}
+  sourceConfig:
+    config:
+      type: PipelineMetadata
+      includeLineage: true
+      # Off: in 2.1.2.0 the override deletes the DAG edges before each edge it writes, leaving one per
+      # DAG. refresh.py clears each DAG edges once before this runs instead, so dropped ones still go.
+      overrideLineage: false
+      markDeletedPipelines: true
+      # Paused DAGs too: locally most are paused, and false keeps only the unpaused ones.
+      # It also brings in renamed DAGs still in the Airflow DB (is_stale); delete those pipelines by hand.
+      includeUnDeployedPipelines: true
+      includeTags: true
+      # Astro project examples, not ours.
+      pipelineFilterPattern:
+        excludes:
+          - ^example_
+sink:
+  type: metadata-rest
+  config: {}
+workflowConfig:
+  loggerLevel: INFO
+  openMetadataServerConfig:
+    hostPort: ${OM_HOST_PORT}
+    authProvider: openmetadata
+    securityConfig:
+      jwtToken: ${OM_BOT_JWT}

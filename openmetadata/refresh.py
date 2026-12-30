@@ -1,0 +1,219 @@
+"""Bring OpenMetadata up to date: every ingestion, in the order lineage needs, in one command.
+
+    .venv\\Scripts\\python openmetadata\\refresh.py [STEP ...] [--dry-run]
+
+Steps (all by default, in this order): apis, bigquery, lake, dbt, airflow. Entities come before the
+lineage that points at them: the API endpoints, tables and containers first, then dbt's model
+lineage, then the DAGs with their declared edges. dbt is skipped while dbt/target has no
+build and docs (README.md). The Airflow step needs the local stack up (its metadata
+database) and runs in the openmetadata/ingestion image, built on first use.
+
+Settings come from openmetadata/.env (OM_BOT_JWT), then the tofu outputs, then the defaults below;
+anything already in the environment wins. See README.md for each.
+"""
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+STEPS = ("apis", "bigquery", "lake", "dbt", "airflow")
+IMAGE = "f1data-om-ingestion"
+# The local Astro stack's metadata database and UI (airflow/README.md); the database as the
+# ingestion container reaches the host.
+DEFAULTS = {
+    "OM_HOST_PORT": "http://localhost:8585/api",
+    "AIRFLOW_HOST_PORT": "http://localhost:8080",
+    "AIRFLOW_DB_HOST_PORT": "host.docker.internal:5432",
+    "AIRFLOW_DB_USER": "postgres",
+    "AIRFLOW_DB_PASSWORD": "postgres",
+    "AIRFLOW_DB_NAME": "postgres",
+}
+# tofu output -> setting.
+TOFU_OUTPUTS = {
+    "project_id": "GCP_PROJECT",
+    "raw_bucket": "LAKE_BUCKET",
+    "bronze_location": "BQ_LOCATION",
+    "openmetadata_sa_email": "OM_SERVICE_ACCOUNT",
+}
+# What the Airflow container is given; localhost there is the container, so the server is the host's.
+CONTAINER_ENV = ("OM_HOST_PORT", "OM_BOT_JWT", "AIRFLOW_HOST_PORT", "AIRFLOW_DB_HOST_PORT", "AIRFLOW_DB_USER",
+                 "AIRFLOW_DB_PASSWORD", "AIRFLOW_DB_NAME")
+
+
+def read_env_file(text: str) -> dict[str, str]:
+    """NAME=value lines; comments and blank lines skipped, values taken as written."""
+    found = {}
+    for line in text.splitlines():
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            name, value = line.split("=", 1)
+            found[name.strip()] = value.strip()
+    return found
+
+
+def settings(environ: dict[str, str], env_file: dict[str, str], tofu: dict[str, str]) -> dict[str, str]:
+    """Defaults, then tofu outputs, then .env, then the environment: later wins."""
+    merged = dict(DEFAULTS)
+    merged |= {TOFU_OUTPUTS[k]: v for k, v in tofu.items() if k in TOFU_OUTPUTS}
+    merged |= env_file
+    known = set(merged) | set(TOFU_OUTPUTS.values()) | {n for names in NEEDS.values() for n in names} | {"GOOGLE_CLOUD_PROJECT"}
+    merged |= {k: v for k, v in environ.items() if k in known}
+    merged.setdefault("GOOGLE_CLOUD_PROJECT", merged.get("GCP_PROJECT", ""))
+    merged.setdefault("DBT_TARGET", (ROOT / "dbt" / "target").as_posix())
+    return merged
+
+
+SECRETS = ("OM_BOT_JWT", "AIRFLOW_DB_PASSWORD")
+# What each step's commands and workflows read.
+NEEDS = {
+    "apis": ("OM_HOST_PORT", "OM_BOT_JWT"),
+    "bigquery": ("OM_HOST_PORT", "OM_BOT_JWT", "GCP_PROJECT", "BQ_LOCATION", "OM_SERVICE_ACCOUNT"),
+    "lake": ("OM_HOST_PORT", "OM_BOT_JWT", "GCP_PROJECT", "LAKE_BUCKET", "OM_SERVICE_ACCOUNT"),
+    "dbt": ("OM_HOST_PORT", "OM_BOT_JWT", "DBT_TARGET"),
+    "airflow": CONTAINER_ENV,
+}
+
+
+def missing(steps, conf: dict[str, str]) -> list[str]:
+    return sorted({name for step in steps for name in NEEDS[step] if not conf.get(name)})
+
+
+def for_container(value: str) -> str:
+    return value.replace("localhost", "host.docker.internal").replace("127.0.0.1", "host.docker.internal")
+
+
+def commands(steps, conf: dict[str, str], *, python: str, metadata: str, dbt_ready: bool) -> list[list[str]]:
+    """The commands each step runs, in order. Paths are relative to openmetadata/."""
+    run = []
+    for step in STEPS:
+        if step not in steps:
+            continue
+        if step == "apis":
+            run.append([python, "register_apis.py"])
+        elif step == "bigquery":
+            run.append([metadata, "ingest", "-c", "workflows/bigquery.yaml"])
+        elif step == "lake":
+            run.append(["gcloud", "storage", "ls", f"gs://{conf['LAKE_BUCKET']}/**",
+                        f"--impersonate-service-account={conf['OM_SERVICE_ACCOUNT']}", ">", "generated/objects.txt"])
+            run.append([python, "write_lake_manifest.py", "generated/objects.txt"])
+            run.append([metadata, "ingest", "-c", "workflows/gcs.yaml"])
+        elif step == "dbt" and dbt_ready:
+            run.append([metadata, "ingest", "-c", "workflows/dbt.yaml"])
+        elif step == "airflow":
+            env = []
+            for name in CONTAINER_ENV:
+                if name in SECRETS:  # passed on from this process's environment, never on the command line
+                    env += ["-e", name]
+                else:  # AIRFLOW_HOST_PORT is for links opened in a browser, so it stays as given
+                    env += ["-e", f"{name}={conf[name] if name == 'AIRFLOW_HOST_PORT' else for_container(conf[name])}"]
+            docker = ["docker", "run", "--rm", "--add-host=host.docker.internal:host-gateway",
+                      "-v", f"{(HERE / 'workflows').as_posix()}:/om/workflows:ro"]
+            preflight = f"{(HERE / 'ingestion' / 'preflight.py').as_posix()}:/om/preflight.py:ro"
+            # Before any edge is deleted: the workflow starts (config, OpenMetadata and its token, the
+            # Airflow DB), so a connector run that can't start doesn't leave every DAG without lineage.
+            run.append([*docker, "-v", preflight, *env, "--entrypoint", "python", IMAGE,
+                        "preflight.py", "workflows/airflow.yaml"])
+            run.append([python, "refresh.py", "--clear-dag-lineage"])
+            run.append([*docker, *env, IMAGE, "ingest", "-c", "workflows/airflow.yaml"])
+    return run
+
+
+def clear_dag_lineage(api) -> int:
+    """Delete the edges the Airflow connector drew, every DAG's at once, before it draws them again.
+
+    So an edge a declaration no longer lists goes (the workflow's overrideLineage can't do this: see
+    workflows/airflow.yaml). Returns how many DAGs were cleared.
+    """
+    from f1data.openmetadata import PIPELINE_SERVICE
+
+    found = api._call("GET", f"/v1/pipelines?service={PIPELINE_SERVICE}&limit=1000")
+    for pipeline in found.get("data", []):
+        api._call("DELETE", f"/v1/lineage/pipeline/{pipeline['id']}/type/PipelineLineage")
+    return len(found.get("data", []))
+
+
+def tofu_outputs() -> dict[str, str]:
+    """The tofu outputs, or none when tofu isn't set up here (settings then come from the environment)."""
+    tofu = shutil.which("tofu")
+    if not tofu:
+        return {}
+    infra = ROOT / "infra" / "terraform"
+    var_file = ["-var-file=prod.tfvars"] if (infra / "prod.tfvars").exists() else []
+    done = subprocess.run([tofu, f"-chdir={infra}", "output", *var_file, "-json"], capture_output=True, text=True, check=False)
+    if done.returncode != 0:
+        return {}
+    return {k: v["value"] for k, v in json.loads(done.stdout).items() if isinstance(v.get("value"), str)}
+
+
+def _venv_tool(venv: str, name: str) -> str:
+    folder = ROOT / venv / ("Scripts" if os.name == "nt" else "bin")
+    found = shutil.which(name, path=str(folder))
+    return found or str(folder / name)
+
+
+def _run(command: list[str], env: dict[str, str]) -> None:
+    print("+", " ".join(command), flush=True)
+    # gcloud is a .cmd on Windows: run it by its resolved path, not through a shell.
+    command = [shutil.which(command[0]) or command[0], *command[1:]]
+    if ">" in command:
+        i = command.index(">")
+        with open(HERE / command[i + 1], "w", encoding="utf-8") as out:
+            subprocess.run(command[:i], cwd=HERE, env=env, stdout=out, check=True)
+    else:
+        subprocess.run(command, cwd=HERE, env=env, check=True)
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("steps", nargs="*", metavar="STEP", help=f"some of {', '.join(STEPS)} (default: all)")
+    parser.add_argument("--dry-run", action="store_true", help="print the commands, run nothing")
+    parser.add_argument("--clear-dag-lineage", action="store_true", help=argparse.SUPPRESS)
+    args = parser.parse_args(argv)
+    if args.clear_dag_lineage:  # the airflow step's first command
+        sys.path.insert(0, str(HERE))
+        from om_api import DEFAULT_HOST, OpenMetadataApi
+
+        api = OpenMetadataApi(os.environ.get("OM_HOST_PORT", DEFAULT_HOST), os.environ["OM_BOT_JWT"])
+        print(f"cleared the lineage of {clear_dag_lineage(api)} DAGs")
+        return 0
+    unknown = [s for s in args.steps if s not in STEPS]
+    if unknown:
+        parser.error(f"unknown steps {unknown}; choose from {', '.join(STEPS)}")
+    env_file = HERE / ".env"
+    conf = settings(dict(os.environ), read_env_file(env_file.read_text(encoding="utf-8")) if env_file.exists() else {},
+                    tofu_outputs())
+    steps = args.steps or list(STEPS)
+    absent = missing(steps, conf)
+    if absent and not args.dry_run:
+        parser.error(f"not set (openmetadata/.env, tofu outputs or the environment): {', '.join(absent)}")
+    conf |= {name: f"<{name}>" for name in absent}
+    target = Path(conf["DBT_TARGET"])
+    # workflows/dbt.yaml reads the build's manifest and run results and the catalog in docs/.
+    dbt_ready = all((target / f).exists() for f in ("manifest.json", "run_results.json", "docs/catalog.json"))
+    run = commands(steps, conf, python=sys.executable, metadata=_venv_tool(".venv-om", "metadata"),
+                   dbt_ready=dbt_ready)
+    if "dbt" in (steps) and not dbt_ready:
+        print(f"dbt: no build and docs in {conf['DBT_TARGET']}, skipped (README.md: dbt)")
+    if args.dry_run:
+        for command in run:
+            print(" ".join(command))
+        return 0
+    env = os.environ | conf
+    (HERE / "generated").mkdir(exist_ok=True)
+    if "airflow" in (steps):
+        image = subprocess.run(["docker", "image", "inspect", IMAGE], capture_output=True, check=False)
+        if image.returncode != 0:
+            _run(["docker", "build", "-t", IMAGE, str(HERE / "ingestion")], env)
+    for command in run:
+        _run(command, env)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

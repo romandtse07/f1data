@@ -1,5 +1,3 @@
-import json
-
 import pytest
 
 from f1data.external_tables import BRONZE_DATASET, LAKE_TABLES, bronze_table_name
@@ -11,31 +9,23 @@ from f1data.openmetadata import (
     PARTITION_DATA_TYPE,
     SILVER_DATASET,
     TABLE,
+    FILE_FOLDERS,
     Catalog,
-    Edge,
     EntityRef,
+    api_endpoint_fqn,
+    api_endpoint_ref,
+    api_endpoints,
     build_fqn,
     lake_manifest,
     lake_partition_keys,
-    lineage_edges,
-    lineage_request,
     quote_name,
-    read_events,
+    xlet,
 )
 
 CATALOG = Catalog("bkt", "proj")
 LAKE = "gs://bkt"
 LAPS = bronze_table_name("openf1", "laps")
 BRONZE_LAPS = f"proj.{BRONZE_DATASET}.{LAPS}"
-
-
-def event(inputs, outputs, *, kind="COMPLETE", job="f1_openf1.extract"):
-    return {
-        "eventType": kind,
-        "job": {"namespace": "f1data", "name": job},
-        "inputs": [{"namespace": ns, "name": n} for ns, n in inputs],
-        "outputs": [{"namespace": ns, "name": n} for ns, n in outputs],
-    }
 
 
 def container(table):
@@ -89,7 +79,7 @@ def test_partition_keys_refuse_a_table_with_two_layouts():
 
 def test_manifest_has_one_parquet_entry_per_table_in_lake_table_order():
     manifest = lake_manifest("bkt", {"openf1/laps": ("year", "session_key"), "fia/regulation_provisions": ("year",)})
-    entries = manifest["entries"]
+    entries = [e for e in manifest["entries"] if "structureFormat" in e]
     assert [e["dataPath"] for e in entries] == [t for t in LAKE_TABLES if t in ("openf1/laps", "fia/regulation_provisions")]
     laps = next(e for e in entries if e["dataPath"] == "openf1/laps")
     assert laps == {
@@ -102,6 +92,8 @@ def test_manifest_has_one_parquet_entry_per_table_in_lake_table_order():
             {"name": "session_key", "dataType": PARTITION_DATA_TYPE},
         ],
     }
+    import json
+
     json.dumps(manifest)  # what the connector reads
 
 
@@ -126,7 +118,7 @@ def test_catalog_resolves_ingested_datasets(dataset, expected):
 
 
 @pytest.mark.parametrize("dataset", [
-    DatasetId(LAKE, "fia/regulations"),  # PDFs: no manifest entry
+    DatasetId(LAKE, "fia/other_files"),  # neither a lake table nor a FILE_FOLDERS folder
     DatasetId("gs://other", "openf1/laps"),
     DatasetId(BIGQUERY_NAMESPACE, f"other.{BRONZE_DATASET}.{LAPS}"),
     DatasetId(BIGQUERY_NAMESPACE, "proj.scratch.laps"),
@@ -144,57 +136,33 @@ def test_catalog_uses_its_service_names():
     assert catalog.entity(DatasetId(BIGQUERY_NAMESPACE, BRONZE_LAPS)).fqn == f"bq.{BRONZE_LAPS}"
 
 
-def test_edges_join_every_input_to_every_output_of_complete_events():
-    events = [
-        event([(LAKE, "openf1/laps")], [(BIGQUERY_NAMESPACE, BRONZE_LAPS)], kind="START"),
-        event(
-            [(LAKE, "openf1/laps"), (LAKE, "openf1/drivers")],
-            [(BIGQUERY_NAMESPACE, BRONZE_LAPS)],
-            job="f1_bigquery_external_tables.create",
-        ),
-    ]
-    edges, skipped = lineage_edges(events, CATALOG)
-    assert edges == [
-        Edge(container("openf1/laps"), table(BRONZE_DATASET, LAPS), ("f1data/f1_bigquery_external_tables.create",)),
-        Edge(container("openf1/drivers"), table(BRONZE_DATASET, LAPS), ("f1data/f1_bigquery_external_tables.create",)),
-    ]
-    assert skipped == set()
+def test_manifest_ends_with_one_container_per_file_folder():
+    entries = lake_manifest("bkt", {"openf1/laps": ("year",)})["entries"]
+    assert entries[-len(FILE_FOLDERS):] == [{"containerName": "bkt", "dataPath": f} for f in FILE_FOLDERS]
+    assert FILE_FOLDERS == ("fia/documents", "fia/regulations", "formula1/race_reports")
 
 
-def test_edges_are_kept_once_with_every_job_that_reported_them():
-    pair = ([(LAKE, "openf1/laps/year=2024/session_key=1/part-0.parquet")], [(BIGQUERY_NAMESPACE, BRONZE_LAPS)])
-    edges, _ = lineage_edges([event(*pair, job="b"), event(*pair, job="a"), event(*pair, job="a")], CATALOG)
-    assert len(edges) == 1
-    assert edges[0].jobs == ("f1data/a", "f1data/b")
+def test_catalog_resolves_the_file_folders():
+    assert CATALOG.entity(DatasetId(LAKE, "fia/documents/year=2026/x.pdf")) == container("fia/documents")
 
 
-def test_edges_skip_unresolved_datasets_and_report_them():
-    pdfs = DatasetId(LAKE, "fia/regulations")
-    events = [event([(LAKE, "fia/regulations")], [(LAKE, "fia/regulation_provisions")])]
-    edges, skipped = lineage_edges(events, CATALOG)
-    assert edges == []
-    assert skipped == {pdfs}
+def test_api_endpoints_cover_every_source_lake_table():
+    """Each extract's input: every lake table of a source we pull from has its API endpoint."""
+    endpoints = api_endpoints()
+    for source in ("openf1", "jolpica", "multiviewer"):
+        names = {e.name for e in endpoints[source]}
+        assert {t.split("/")[1] for t in LAKE_TABLES if t.startswith(source + "/")} <= names
+    assert {f"{s}/{e.name}" for s in ("fia", "formula1") for e in endpoints[s]} == set(FILE_FOLDERS)
 
 
-def test_edges_drop_self_loops_and_events_without_datasets():
-    events = [
-        event([(LAKE, "openf1/laps")], [(LAKE, "openf1/laps/year=2024/part-0.parquet")]),
-        {"eventType": "COMPLETE", "job": {"namespace": "f1data", "name": "noop"}},
-    ]
-    assert lineage_edges(events, CATALOG) == ([], set())
+def test_api_endpoint_names():
+    assert api_endpoint_fqn("openf1", "laps") == "openf1_api.endpoints.laps"
+    assert api_endpoint_ref("openf1", "laps") == EntityRef("apiEndpoint", "openf1_api.endpoints.laps")
+    with pytest.raises(ValueError):
+        api_endpoint_ref("openf1", "not_an_endpoint")
 
 
-def test_read_events_skips_blank_lines():
-    lines = [json.dumps({"eventType": "START"}) + "\n", "\n", json.dumps({"eventType": "COMPLETE"})]
-    assert [e["eventType"] for e in read_events(lines)] == ["START", "COMPLETE"]
-
-
-def test_lineage_request_body():
-    edge = Edge(container("openf1/laps"), table(BRONZE_DATASET, LAPS), ("f1data/a", "f1data/b"))
-    assert lineage_request(edge, "c-id", "t-id") == {
-        "edge": {
-            "fromEntity": {"id": "c-id", "type": "container"},
-            "toEntity": {"id": "t-id", "type": "table"},
-            "lineageDetails": {"source": "OpenLineage", "description": "Reported by f1data/a, f1data/b"},
-        },
-    }
+def test_xlet_is_the_shape_the_airflow_connector_reads():
+    assert xlet(container("openf1/laps"), "k") == {"entity": "container", "fqn": "f1data_lake.bkt.openf1/laps", "key": "k"}
+    with pytest.raises(ValueError):
+        xlet(container("openf1/laps"), "")

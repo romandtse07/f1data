@@ -1,26 +1,36 @@
-"""OpenMetadata's view of the lake and BigQuery: entity names, the GCS container manifest, lineage.
+"""OpenMetadata's view of the lake, BigQuery, the source APIs and the DAGs: entity names, the GCS manifest, xlets.
 
-The workflows in openmetadata/ ingest the lake bucket into a storage service named LAKE_SERVICE
-and the BigQuery project into a database service named BIGQUERY_SERVICE; keep their
-serviceName in step with these. Each lake table ("openf1/laps") becomes a container under its
-bucket's, each BigQuery table a table under <project>.<dataset> (bronze.openf1__laps).
+The workflows in openmetadata/ ingest the lake bucket into a storage service named LAKE_SERVICE,
+the BigQuery project into a database service named BIGQUERY_SERVICE and the local Airflow into a
+pipeline service named PIPELINE_SERVICE; openmetadata/register_apis.py registers the APIs the
+extracts read (api_endpoints) as API services. Keep the workflows' serviceName in step with these.
+Each lake table ("openf1/laps") becomes a container under its bucket's, as do the folders of
+source files (FILE_FOLDERS); each BigQuery table a table under <project>.<dataset>.
 
-lake_manifest builds the GCS connector's global manifest (one parquet entry per lake table, with
-its partition keys); lineage_edges turns OpenLineage events, whose dataset names come from
-f1data.lineage, into edges between those entities. Nothing here sends anything:
+Lineage is declared, not reported: each DAG task lists what it reads and writes as OpenMetadata
+xlets (`xlet`), and the Airflow connector turns them into table -> DAG -> table edges. Nothing here
+sends anything:
 
-    keys = lake_partition_keys(object_names)          # any listing of the bucket
-    manifest = lake_manifest("my-bucket", keys)
-    edges, skipped = lineage_edges(read_events(lines), Catalog("my-bucket", "my-project"))
+    manifest = lake_manifest("my-bucket", lake_partition_keys(object_names))
+    ref = Catalog("my-bucket", "my-project").entity(lake_dataset("my-bucket", "openf1/laps"))
+    inlet = xlet(ref, key="extract")
 """
-import json
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import NamedTuple
 
+from f1data import fia, formula1, jolpica, multiviewer, openf1
 from f1data.external_tables import BRONZE_DATASET, LAKE_TABLES
+from f1data.fia import documents as fia_documents, regulations as fia_regulations
+from f1data.formula1.race_reports import BASE_URL as FORMULA1_URL, reports_prefix as formula1_reports_prefix
+from f1data.jolpica.api import BASE_URL as JOLPICA_URL
+from f1data.jolpica.history import ENDPOINTS as JOLPICA_ENDPOINTS
 from f1data.lake import lake_table_of, partition_keys
 from f1data.lineage import BIGQUERY_NAMESPACE, DatasetId, lake_folder
+from f1data.multiviewer.api import HOST as MULTIVIEWER_HOST
+from f1data.multiviewer.track_layout import LAYOUT_ENDPOINT
+from f1data.openf1.api import BASE_URL as OPENF1_URL
+from f1data.openf1.extract import DIM_KEYS, FCT_ENDPOINTS
 
 LAKE_SERVICE = "f1data_lake"
 BIGQUERY_SERVICE = "f1data_bigquery"
@@ -30,9 +40,17 @@ SILVER_DATASET = "silver"
 INGESTED_DATASETS = (BRONZE_DATASET, SILVER_DATASET)
 # OpenMetadata's column type for the lake's integer partition folders (INT64 in BigQuery).
 PARTITION_DATA_TYPE = "BIGINT"
-LINEAGE_SOURCE = "OpenLineage"
+PIPELINE_SERVICE = "f1data_airflow"
+# Folders of source files as published (PDFs, saved pages), not lake tables: one container each.
+FILE_FOLDERS: tuple[str, ...] = (
+    fia_documents.lake_prefix().strip("/"), fia_regulations.lake_prefix().strip("/"),
+    formula1_reports_prefix().strip("/"),
+)
+# Every source API service holds one collection of this name, with an endpoint per thing pulled.
+API_COLLECTION = "endpoints"
 TABLE = "table"
 CONTAINER = "container"
+API_ENDPOINT = "apiEndpoint"
 
 
 class EntityRef(NamedTuple):
@@ -41,10 +59,11 @@ class EntityRef(NamedTuple):
     fqn: str
 
 
-class Edge(NamedTuple):
-    source: EntityRef
-    target: EntityRef
-    jobs: tuple[str, ...]
+class ApiEndpoint(NamedTuple):
+    """One thing an extract pulls from a source API, and the URL it pulls it from."""
+    source: str
+    name: str
+    url: str
 
 
 def quote_name(name: str) -> str:
@@ -92,6 +111,7 @@ def lake_manifest(bucket: str, table_keys: Mapping[str, Sequence[str]]) -> dict:
 
     One parquet entry per table, in LAKE_TABLES order; table_keys maps each to its partition
     keys in path order (lake_partition_keys). The connector reads the columns from a sample file.
+    Then one entry per FILE_FOLDERS folder, which the connector makes a single container, no schema.
     """
     unknown = set(table_keys) - set(LAKE_TABLES)
     if unknown:
@@ -110,6 +130,7 @@ def lake_manifest(bucket: str, table_keys: Mapping[str, Sequence[str]]) -> dict:
             "isPartitioned": True,
             "partitionColumns": [{"name": k, "dataType": PARTITION_DATA_TYPE} for k in keys],
         })
+    entries += [{"containerName": bucket, "dataPath": folder} for folder in FILE_FOLDERS]
     return {"entries": entries}
 
 
@@ -128,7 +149,7 @@ class Catalog:
                 table = lake_folder(dataset.name)
             except ValueError:
                 return None
-            if table not in LAKE_TABLES:
+            if table not in LAKE_TABLES and table not in FILE_FOLDERS:
                 return None
             return EntityRef(CONTAINER, lake_container_fqn(self.bucket, table, self.lake_service))
         if dataset.namespace == BIGQUERY_NAMESPACE:
@@ -139,55 +160,50 @@ class Catalog:
         return None
 
 
-def read_events(lines: Iterable[str]) -> Iterator[dict]:
-    """OpenLineage events from JSON lines (the Airflow transport's file); blank lines skipped."""
-    for line in lines:
-        if line.strip():
-            yield json.loads(line)
+def api_service_name(source: str) -> str:
+    """The API service a source's endpoints are registered under: openf1_api."""
+    return f"{source}_api"
 
 
-def lineage_edges(events: Iterable[Mapping], catalog: Catalog) -> tuple[list[Edge], set[DatasetId]]:
-    """Every input-to-output edge of the COMPLETE events, once each, and the datasets left out.
+def api_endpoint_fqn(source: str, endpoint: str) -> str:
+    return build_fqn(api_service_name(source), API_COLLECTION, endpoint)
 
-    An edge lists every job (OpenLineage "<namespace>/<name>") that reported it. A dataset the
-    catalog can't resolve is skipped, with its edges, and returned so the caller can report it.
+
+def api_endpoint_ref(source: str, endpoint: str) -> EntityRef:
+    """An extract's input: the source API endpoint it pulls (one of api_endpoints)."""
+    known = {e.name for e in api_endpoints().get(source, ())}
+    if endpoint not in known:
+        raise ValueError(f"no {source} API endpoint {endpoint!r}; expected one of {sorted(known)}")
+    return EntityRef(API_ENDPOINT, api_endpoint_fqn(source, endpoint))
+
+
+def api_endpoints() -> dict[str, tuple[ApiEndpoint, ...]]:
+    """Every source API endpoint the extracts pull, by source, named as its lake table's endpoint.
+
+    URLs show where it comes from, placeholders as :name segments (OpenMetadata wants a valid URI);
+    nothing calls them from here.
     """
-    jobs: dict[tuple[EntityRef, EntityRef], set[str]] = {}
-    skipped: set[DatasetId] = set()
-
-    def resolve(datasets) -> list[EntityRef]:
-        refs = []
-        for d in datasets or ():
-            dataset = DatasetId(d["namespace"], d["name"])
-            ref = catalog.entity(dataset)
-            if ref is None:
-                skipped.add(dataset)
-            elif ref not in refs:
-                refs.append(ref)
-        return refs
-
-    for event in events:
-        if event.get("eventType") != "COMPLETE":
-            continue
-        job = event.get("job", {})
-        job_name = f"{job.get('namespace', '')}/{job.get('name', '')}"
-        inputs, outputs = resolve(event.get("inputs")), resolve(event.get("outputs"))
-        for source in inputs:
-            for target in outputs:
-                if source != target:
-                    jobs.setdefault((source, target), set()).add(job_name)
-    return [Edge(s, t, tuple(sorted(j))) for (s, t), j in jobs.items()], skipped
-
-
-def lineage_request(edge: Edge, source_id: str, target_id: str) -> dict:
-    """The body of OpenMetadata's PUT /v1/lineage for an edge, given its two entities' ids."""
+    multiviewer_url = f"https://{MULTIVIEWER_HOST}/api/v1/circuits/:circuit_key/:year"
     return {
-        "edge": {
-            "fromEntity": {"id": source_id, "type": edge.source.type},
-            "toEntity": {"id": target_id, "type": edge.target.type},
-            "lineageDetails": {
-                "source": LINEAGE_SOURCE,
-                "description": "Reported by " + ", ".join(edge.jobs),
-            },
-        },
+        openf1.SOURCE: tuple(ApiEndpoint(openf1.SOURCE, e, f"{OPENF1_URL}/v1/{e}") for e in (*DIM_KEYS, *FCT_ENDPOINTS)),
+        jolpica.SOURCE: tuple(
+            ApiEndpoint(jolpica.SOURCE, e, f"{JOLPICA_URL}/:season/{spec.path}") for e, spec in JOLPICA_ENDPOINTS.items()
+        ),
+        multiviewer.SOURCE: (ApiEndpoint(multiviewer.SOURCE, LAYOUT_ENDPOINT, multiviewer_url),),
+        fia.SOURCE: (
+            ApiEndpoint(fia.SOURCE, fia_documents.FOLDER, fia_documents.SEASON_URL),
+            ApiEndpoint(fia.SOURCE, fia_regulations.FOLDER, fia_regulations.LIST_URL),
+        ),
+        formula1.SOURCE: (ApiEndpoint(formula1.SOURCE, formula1.REPORTS_FOLDER, f"{FORMULA1_URL}/en/latest/article/:slug"),),
     }
+
+
+def xlet(ref: EntityRef, key: str) -> dict[str, str]:
+    """One Airflow inlet or outlet in the shape OpenMetadata's Airflow connector reads.
+
+    The connector joins every inlet to every outlet with the same key across a DAG's tasks, the
+    DAG on each edge; an inlet whose key no outlet has draws nothing.
+    """
+    if not key:
+        raise ValueError("an xlet needs a key")
+    return {"entity": ref.type, "fqn": ref.fqn, "key": key}

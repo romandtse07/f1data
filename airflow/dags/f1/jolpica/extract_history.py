@@ -23,12 +23,13 @@ Publishes jolpica_lake_history when it writes files, so the BigQuery external ta
 """
 
 from airflow.sdk import Param, dag, get_current_context, task
+from include.lineage import Api, Lake, declare, flow
 from include.gcloud_lake import lake_files, write_and_upload
 from include.lake_assets import JOLPICA_LAKE_HISTORY, publish_lake_update
 from include.retries import retry_only_transient
 
 from f1data import jolpica
-from f1data.jolpica.history import list_seasons, pull_season
+from f1data.jolpica.history import ENDPOINTS, list_seasons, pull_season
 from f1data.lake import lake_name, lake_table, partition_values
 
 # Uploaded last in each season, so its file marks the season as pulled.
@@ -36,7 +37,7 @@ SEASON_MARKER = "races"
 REFRESH_RECENT = 2
 
 
-@task
+@task(**declare(checks=[Lake(lake_table(jolpica.SOURCE, SEASON_MARKER))]))
 def select_seasons(params=None):
     with retry_only_transient("jolpica seasons"):
         seasons = list_seasons()
@@ -61,7 +62,9 @@ def select_seasons(params=None):
 
 
 # One at a time: the request pace is per process (see the doc above).
-@task(map_index_template="{{ label }}", max_active_tis_per_dag=1)
+@task(map_index_template="{{ label }}", max_active_tis_per_dag=1, **declare(
+    *(flow(e, [Api(jolpica.SOURCE, e)], [Lake(lake_table(jolpica.SOURCE, e))]) for e in ENDPOINTS)
+))
 def extract_season(season):
     get_current_context()["label"] = str(season)
     with retry_only_transient(f"jolpica season {season}"):

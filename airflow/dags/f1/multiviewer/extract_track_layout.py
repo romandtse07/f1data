@@ -28,6 +28,7 @@ Publishes multiviewer_lake_track_layout when it writes files, so the BigQuery ex
 """
 
 from airflow.sdk import Param, dag, get_current_context, task
+from include.lineage import Api, Bronze, Lake, declare, flow
 from include.gcloud_bronze import bronze_column
 from include.gcloud_lake import lake_files, write_and_upload
 from include.lake_assets import (
@@ -49,7 +50,7 @@ from f1data.openf1 import SOURCE as OPENF1
 from f1data.openf1.extract import PAYLOAD_COLUMN, dim_records
 
 
-@task
+@task(**declare(checks=[Bronze(OPENF1, "meetings"), Lake(lake_table(multiviewer.SOURCE, LAYOUT_ENDPOINT))]))
 def select_meetings(params=None):
     meetings = dim_records(bronze_column(OPENF1, "meetings", PAYLOAD_COLUMN))
     years = {int(y) for y in params["years"] or []}
@@ -73,7 +74,9 @@ def select_meetings(params=None):
 
 
 # A few at a time: MultiViewer is a free API, not ours to hammer.
-@task(map_index_template="{{ label }}", max_active_tis_per_dag=3)
+@task(map_index_template="{{ label }}", max_active_tis_per_dag=3, **declare(
+    flow(LAYOUT_ENDPOINT, [Api(multiviewer.SOURCE, LAYOUT_ENDPOINT)], [Lake(lake_table(multiviewer.SOURCE, LAYOUT_ENDPOINT))])
+))
 def extract_layout(meeting):
     key, year = meeting["meeting_key"], meeting["year"]
     get_current_context()["label"] = f"{year} {meeting.get('meeting_name', key)}"

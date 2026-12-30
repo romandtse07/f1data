@@ -24,10 +24,12 @@ from pathlib import Path
 
 from airflow.sdk import Param, dag, get_current_context, task
 from airflow.sdk.exceptions import AirflowSkipException
+from include.lineage import Api, Lake, declare, flow
 from include.gcloud_lake import bucket_names, upload
 from include.lake_assets import FORMULA1_RACE_REPORTS
 from include.retries import retry_only_transient
 
+from f1data import formula1
 from f1data.formula1.client import get_page
 from f1data.formula1.race_reports import (
     list_races,
@@ -41,8 +43,12 @@ from f1data.formula1.race_reports import (
 
 MAX_RACES = 30
 
+# Where the saved pages land, for lineage: a FILE_FOLDERS container in OpenMetadata.
+REPORTS = reports_prefix().strip("/")
 
-@task
+
+
+@task(**declare(checks=[Lake(REPORTS)]))
 def select_races(params=None):
     """Races with no report in the lake, at most max_races, in calendar order."""
     years = sorted({int(y) for y in params["years"] or [datetime.now(UTC).year]})
@@ -61,7 +67,9 @@ def select_races(params=None):
 
 
 # One at a time: the client's pace is per process, and each task is its own.
-@task(map_index_template="{{ label }}", max_active_tis_per_dag=1)
+@task(map_index_template="{{ label }}", max_active_tis_per_dag=1, **declare(
+    flow("download", [Api(formula1.SOURCE, formula1.REPORTS_FOLDER)], [Lake(REPORTS)])
+))
 def fetch_report(race):
     year, name = race["year"], race["race"]
     get_current_context()["label"] = f"{year} {name}"

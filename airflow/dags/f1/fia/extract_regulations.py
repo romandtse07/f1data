@@ -43,12 +43,15 @@ from pathlib import Path
 
 from airflow.sdk import Param, dag, get_current_context, task
 from airflow.sdk.exceptions import AirflowSkipException
+from include.lineage import Api, Lake, declare, flow
 from include.fia_refusals import fia_requests
 from include.gcloud_lake import bucket_names, upload
 from include.lake_assets import FIA_REGULATIONS
 from include.retries import retry_only_transient
 
+from f1data import fia
 from f1data.fia.regulations import (
+    FOLDER,
     MIME_TYPE,
     Regulation,
     download,
@@ -57,10 +60,13 @@ from f1data.fia.regulations import (
     missing,
 )
 
+# Where the PDFs land, for lineage: a FILE_FOLDERS container in OpenMetadata.
+FILES = lake_prefix().strip("/")
+
 MAX_FILES = 40
 
 
-@task
+@task(**declare(checks=[Lake(FILES)]))
 def select_new(params=None):
     """Listed documents with no object of the same file name yet: newest season first, at most max_files.
 
@@ -92,7 +98,9 @@ def select_new(params=None):
 
 
 # One file per task, one task at a time.
-@task(map_index_template="{{ label }}", max_active_tis_per_dag=1, outlets=[FIA_REGULATIONS])
+@task(map_index_template="{{ label }}", max_active_tis_per_dag=1, **declare(
+    flow("download", [Api(fia.SOURCE, FOLDER)], [Lake(FILES)]), outlets=[FIA_REGULATIONS]
+))
 def fetch_file(doc):
     reg = Regulation.from_dict(doc)
     ti = get_current_context()["ti"]

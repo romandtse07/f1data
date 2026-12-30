@@ -310,3 +310,71 @@ def test_read_object_returns_bytes_and_reports_the_folder(include, collector):
     assert include.lake.read_object("fia/documents/year=2024/event=bahrain_grand_prix/doc.pdf") == b"%PDF"
     assert [i.asset.uri for i in collector.collected_assets.inputs] == ["gs://bkt/fia/documents"]
     assert not collector.collected_assets.outputs
+
+
+@pytest.fixture
+def located(monkeypatch, include):
+    """The bucket and project in the environment, as the DAGs see them when parsed."""
+    monkeypatch.setenv(include.lineage.BUCKET_ENV, "bkt")
+    monkeypatch.setenv(include.lineage.PROJECT_ENV, "proj")
+    return include.lineage
+
+
+def test_declare_turns_flows_into_xlets_after_the_assets(located):
+    from airflow.sdk import Asset
+
+    asset = Asset(name="openf1_lake_facts")
+    got = located.declare(
+        located.flow("laps", [located.Api("openf1", "laps")], [located.Lake("openf1/laps")]),
+        checks=[located.Bronze("openf1", "sessions")],
+        inlets=[asset],
+    )
+    assert got["inlets"] == [
+        asset,
+        {"entity": "apiEndpoint", "fqn": "openf1_api.endpoints.laps", "key": "laps"},
+        {"entity": "table", "fqn": "f1data_bigquery.proj.bronze.openf1__sessions", "key": located.CHECKS_KEY},
+    ]
+    assert got["outlets"] == [{"entity": "container", "fqn": "f1data_lake.bkt.openf1/laps", "key": "laps"}]
+
+
+def test_declare_without_the_environment_keeps_only_the_assets(include, monkeypatch):
+    monkeypatch.delenv(include.lineage.BUCKET_ENV, raising=False)
+    got = include.lineage.declare(include.lineage.flow("k", [include.lineage.Lake("openf1/laps")]), outlets=["a"])
+    assert got == {"inlets": [], "outlets": ["a"]}
+
+
+@pytest.mark.parametrize("dataset", [("Api", ("openf1", "not_an_endpoint")), ("Lake", ("openf1/not_a_table",))])
+def test_declare_skips_what_openmetadata_doesnt_have_with_a_warning(located, dataset, caplog):
+    kind, args = dataset
+    kept = located.Lake("openf1/laps")
+    with caplog.at_level("WARNING", logger=located.log.name):
+        got = located.declare(located.flow("k", [getattr(located, kind)(*args), kept]))
+    assert [x["fqn"] for x in got["inlets"]] == ["f1data_lake.bkt.openf1/laps"]
+    assert len(caplog.messages) == 1 and "not declared" in caplog.messages[0]
+
+
+def test_a_report_the_task_didnt_declare_is_a_warning(located, collector, monkeypatch, caplog):
+    import airflow.sdk
+
+    declared = located.declare(located.flow("k", [located.Lake("openf1/laps")]))
+    task = SimpleNamespace(task_id="build", **declared)
+    monkeypatch.setattr(airflow.sdk, "get_current_context", lambda: {"task": task})
+    with caplog.at_level("WARNING", logger=located.log.name):
+        located.report_input(located.lake_dataset, "bkt", "openf1/laps/year=2024/part-0.parquet")
+        assert caplog.messages == []
+        located.report_input(located.lake_dataset, "bkt", "openf1/location/year=2024/part-0.parquet")
+    assert caplog.messages == ["lineage: build read f1data_lake.bkt.openf1/location, which its declare() inlets don't list"]
+
+
+def test_writing_what_the_task_declared_only_as_a_check_is_a_warning(located, collector, monkeypatch, caplog):
+    import airflow.sdk
+
+    # A check draws no edge, so writing there would lose one.
+    declared = located.declare(checks=[located.Lake("openf1/laps")])
+    task = SimpleNamespace(task_id="build", **declared)
+    monkeypatch.setattr(airflow.sdk, "get_current_context", lambda: {"task": task})
+    with caplog.at_level("WARNING", logger=located.log.name):
+        located.report_input(located.lake_dataset, "bkt", "openf1/laps/year=2024/part-0.parquet")
+        assert caplog.messages == []
+        located.report_output(located.lake_dataset, "bkt", "openf1/laps/year=2024/part-0.parquet")
+    assert caplog.messages == ["lineage: build wrote f1data_lake.bkt.openf1/laps, which its declare() outlets don't list"]
