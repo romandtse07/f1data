@@ -125,7 +125,9 @@ def declare(*flows: Flow, checks: Iterable = (), inlets: Iterable = (), outlets:
 
     `checks` are what a task only looks at to decide what to do (its own outputs so far, say): they're
     declared so the runtime check knows about them, under a key no outlet has, so they draw no edge.
-    Without the bucket and project in the environment (a bare import) it declares no xlets.
+    Without the bucket and project in the environment (a bare import) it declares no xlets. A dataset
+    OpenMetadata doesn't have is a warning and no xlet, never a DAG that fails to import;
+    tests/test_lineage_declarations.py fails on it instead.
     """
     cat = catalog()
     if cat is None:
@@ -133,10 +135,20 @@ def declare(*flows: Flow, checks: Iterable = (), inlets: Iterable = (), outlets:
         return {"inlets": list(inlets), "outlets": list(outlets)}
     ins, outs = list(inlets), list(outlets)
     for f in flows:
-        ins += [xlet(entity_ref(d, cat), f.key) for d in f.reads]
-        outs += [xlet(entity_ref(d, cat), f.key) for d in f.writes]
-    ins += [xlet(entity_ref(d, cat), CHECKS_KEY) for d in checks]
+        ins += _xlets(f.reads, f.key, cat)
+        outs += _xlets(f.writes, f.key, cat)
+    ins += _xlets(checks, CHECKS_KEY, cat)
     return {"inlets": ins, "outlets": outs}
+
+
+def _xlets(datasets: Iterable, key: str, cat: Catalog) -> list[dict]:
+    found = []
+    for dataset in datasets:
+        try:
+            found.append(xlet(entity_ref(dataset, cat), key))
+        except (TypeError, ValueError) as e:
+            log.warning("lineage: %r not declared: %s", dataset, e)
+    return found
 
 
 # The key of what a task only checks: no outlet carries it.

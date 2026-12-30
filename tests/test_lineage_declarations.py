@@ -6,6 +6,7 @@ every outlet with the same key across the DAG's tasks, which is how the connecto
 
 import importlib.util
 import inspect
+import logging
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -48,6 +49,11 @@ def dags():
     mp.setenv("AIRFLOW_VAR_GCP_PROJECT", PROJECT)
     mp.syspath_prepend(str(ROOT / "airflow"))
     found = {}
+    # declare() skips what OpenMetadata doesn't have with a warning; here that's a failure.
+    warnings = []
+    handler = logging.Handler(logging.WARNING)
+    handler.emit = warnings.append
+    logging.getLogger("include.lineage").addHandler(handler)
     try:
         for path in sorted(DAGS_DIR.rglob("*.py")):
             name = "declared_" + "_".join(path.relative_to(DAGS_DIR).with_suffix("").parts)
@@ -61,6 +67,8 @@ def dags():
                     found[dag.dag_id] = dag
     finally:
         mp.undo()
+        logging.getLogger("include.lineage").removeHandler(handler)
+    assert [w.getMessage() for w in warnings] == []
     return found
 
 

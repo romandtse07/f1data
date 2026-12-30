@@ -344,10 +344,13 @@ def test_declare_without_the_environment_keeps_only_the_assets(include, monkeypa
 
 
 @pytest.mark.parametrize("dataset", [("Api", ("openf1", "not_an_endpoint")), ("Lake", ("openf1/not_a_table",))])
-def test_declare_refuses_what_openmetadata_doesnt_have(located, dataset):
+def test_declare_skips_what_openmetadata_doesnt_have_with_a_warning(located, dataset, caplog):
     kind, args = dataset
-    with pytest.raises(ValueError):
-        located.declare(located.flow("k", [getattr(located, kind)(*args)]))
+    kept = located.Lake("openf1/laps")
+    with caplog.at_level("WARNING", logger=located.log.name):
+        got = located.declare(located.flow("k", [getattr(located, kind)(*args), kept]))
+    assert [x["fqn"] for x in got["inlets"]] == ["f1data_lake.bkt.openf1/laps"]
+    assert len(caplog.messages) == 1 and "not declared" in caplog.messages[0]
 
 
 def test_a_report_the_task_didnt_declare_is_a_warning(located, collector, monkeypatch, caplog):

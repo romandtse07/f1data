@@ -81,13 +81,15 @@ def test_refresh_runs_steps_in_lineage_order_and_keeps_secrets_off_the_command_l
     conf = scripts.refresh.settings({}, {"OM_BOT_JWT": "secret-jwt"}, {
         "raw_bucket": "bkt", "project_id": "proj", "bronze_location": "EU", "openmetadata_sa_email": "sa"})
     run = scripts.refresh.commands(["airflow", "apis", "dbt"], conf, python="py", metadata="md", dbt_ready=False)
-    # apis before airflow; dbt skipped; the Airflow DB probed, then the DAG edges cleared once and drawn again
+    # apis before airflow; dbt skipped; the workflow started without running, then the DAG edges
+    # cleared once and drawn again
     assert [c[1:3] for c in run] == [
         ["register_apis.py"], ["run", "--rm"], ["refresh.py", "--clear-dag-lineage"], ["run", "--rm"]]
-    probe = run[1]
-    assert probe[probe.index("--entrypoint") + 1] == "python"
-    assert "('host.docker.internal', 5432)" in probe[-1]
-    docker = run[3]
+    preflight, docker = run[1], run[3]
+    assert preflight[-2:] == ["preflight.py", "workflows/airflow.yaml"]
+    assert preflight[preflight.index("--entrypoint") + 1] == "python"
+    assert [x for x in preflight if x.startswith("AIRFLOW_DB")] == [x for x in docker if x.startswith("AIRFLOW_DB")]
+    assert docker[-3:] == ["ingest", "-c", "workflows/airflow.yaml"]
     assert "secret-jwt" not in " ".join(docker) and ["-e", "OM_BOT_JWT"] == docker[docker.index("OM_BOT_JWT") - 1:][:2]
     assert "OM_HOST_PORT=http://host.docker.internal:8585/api" in docker
     assert "AIRFLOW_HOST_PORT=http://localhost:8080" in docker

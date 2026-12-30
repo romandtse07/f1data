@@ -106,21 +106,21 @@ def commands(steps, conf: dict[str, str], *, python: str, metadata: str, dbt_rea
         elif step == "dbt" and dbt_ready:
             run.append([metadata, "ingest", "-c", "workflows/dbt.yaml"])
         elif step == "airflow":
-            # Before any edge is deleted: the image runs and reaches the Airflow DB, so a connector run
-            # that can't start doesn't leave every DAG without lineage.
-            host, port = for_container(conf["AIRFLOW_DB_HOST_PORT"]).rsplit(":", 1)
-            run.append(["docker", "run", "--rm", "--add-host=host.docker.internal:host-gateway", "--entrypoint", "python",
-                        IMAGE, "-c", f"import socket; socket.create_connection(({host!r}, {int(port)}), timeout=10)"])
-            run.append([python, "refresh.py", "--clear-dag-lineage"])
             env = []
             for name in CONTAINER_ENV:
                 if name in SECRETS:  # passed on from this process's environment, never on the command line
                     env += ["-e", name]
                 else:  # AIRFLOW_HOST_PORT is for links opened in a browser, so it stays as given
                     env += ["-e", f"{name}={conf[name] if name == 'AIRFLOW_HOST_PORT' else for_container(conf[name])}"]
-            run.append(["docker", "run", "--rm", "--add-host=host.docker.internal:host-gateway",
-                        "-v", f"{(HERE / 'workflows').as_posix()}:/om/workflows:ro", *env,
-                        IMAGE, "ingest", "-c", "workflows/airflow.yaml"])
+            docker = ["docker", "run", "--rm", "--add-host=host.docker.internal:host-gateway",
+                      "-v", f"{(HERE / 'workflows').as_posix()}:/om/workflows:ro"]
+            preflight = f"{(HERE / 'ingestion' / 'preflight.py').as_posix()}:/om/preflight.py:ro"
+            # Before any edge is deleted: the workflow starts (config, OpenMetadata and its token, the
+            # Airflow DB), so a connector run that can't start doesn't leave every DAG without lineage.
+            run.append([*docker, "-v", preflight, *env, "--entrypoint", "python", IMAGE,
+                        "preflight.py", "workflows/airflow.yaml"])
+            run.append([python, "refresh.py", "--clear-dag-lineage"])
+            run.append([*docker, *env, IMAGE, "ingest", "-c", "workflows/airflow.yaml"])
     return run
 
 
