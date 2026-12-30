@@ -1,4 +1,4 @@
-{{ config(severity='warn') }}
+{{ config(severity='warn', meta={'dimension': 'consistency'}) }}
 -- Plays position_changes back from the grid and compares every two cars' order with the order they
 -- crossed the line in, each lap and at the finish. A race listed here has too many pairs wrong to
 -- trust its changes. Not wholly independent: inferred_changes fills gaps from the same crossings.

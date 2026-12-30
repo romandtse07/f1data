@@ -163,10 +163,11 @@ def test_refresh_takes_the_token_from_the_environment_without_an_env_file(script
     assert scripts.refresh.settings({"OM_BOT_JWT": "jwt"}, {}, {})["OM_BOT_JWT"] == "jwt"
 
 
-def test_dbt_edges_are_pruned_only_after_the_ingestion(scripts):
+def test_dbt_edges_are_pruned_and_tests_classified_only_after_the_ingestion(scripts):
     conf = scripts.refresh.settings({}, {"OM_BOT_JWT": "jwt"}, {})
     run = scripts.refresh.commands(["dbt"], conf, python="py", metadata="md", dbt_ready=True)
-    assert run == [["md", "ingest", "-c", "workflows/dbt.yaml"], ["py", "refresh.py", "--prune-dbt-lineage"]]
+    assert run == [["md", "ingest", "-c", "workflows/dbt.yaml"], ["py", "refresh.py", "--prune-dbt-lineage"],
+                   ["py", "classify_tests.py"]]
     assert scripts.refresh.commands(["dbt"], conf, python="py", metadata="md", dbt_ready=False) == []
 
 

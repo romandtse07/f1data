@@ -18,6 +18,16 @@ models:
       +schema: gold
 
 vars:
+  # Each test type's data quality dimension, for a catalog to show. A test's own meta.dimension wins;
+  # the tests in tests/*.sql have no type, so each sets its own.
+  test_dimensions:
+    not_null: completeness
+    unique: uniqueness
+    relationships: integrity
+    accepted_values: validity
+    in_fia_document_codes: validity
+    in_race_control_codes: validity
+    in_racecraft_codes: validity
   # The method (outline.METHOD or segments.METHOD) whose crossings and segments the models read.
   centerline_method: telemetry-v1
   # A lap whose speed_fit segments sum further than this from its lap_duration isn't clean

@@ -1,3 +1,4 @@
+{{ config(meta={'dimension': 'completeness'}) }}
 -- Races that were stopped but have no red flag in neutralisations: race control has changed how it
 -- announces one before (2026). Told by its other messages, and by a lap that took the field over
 -- stopped_lap_s, which needs no message.

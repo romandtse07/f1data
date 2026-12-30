@@ -4,8 +4,8 @@
 
 Steps (all by default, in this order): apis, bigquery, lake, dbt, reports, airflow. Entities come before the
 lineage that points at them: the API endpoints, tables and containers first, then dbt's model
-lineage (deleting the model edges dbt no longer has), the gold tables' data product and metrics, then the DAGs
-with their declared edges.
+lineage (deleting the model edges dbt no longer has) and its tests' dimensions, the gold tables' data
+product and metrics, then the DAGs with their declared edges.
 dbt is skipped while dbt/target has no
 build and docs (README.md). The Airflow step needs the local stack up (its metadata
 database) and runs in the openmetadata/ingestion image, built on first use.
@@ -113,6 +113,7 @@ def commands(steps, conf: dict[str, str], *, python: str, metadata: str, dbt_rea
         elif step == "dbt" and dbt_ready:
             run.append([metadata, "ingest", "-c", "workflows/dbt.yaml"])
             run.append([python, "refresh.py", "--prune-dbt-lineage"])
+            run.append([python, "classify_tests.py"])
         elif step == "reports":
             run.append([python, "register_reports.py"])
         elif step == "airflow":

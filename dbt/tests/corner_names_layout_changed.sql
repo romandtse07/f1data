@@ -5,7 +5,7 @@
   Re-check those rows: close them with last_layout_year and add rows for the new numbering.
   Warns rather than fails, so a new layout doesn't stop the build.
 #}
-{{ config(severity='warn') }}
+{{ config(severity='warn', meta={'dimension': 'consistency'}) }}
 
 with corners as (
   select

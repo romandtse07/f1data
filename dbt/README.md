@@ -36,6 +36,14 @@ $env:DBT_SERVICE_ACCOUNT = tofu "-chdir=../infra/terraform" output "-var-file=pr
 ..\.venv-dbt\Scripts\dbt build "--select" "+segment_times"
 ```
 
+## Tests
+
+Every test has a data quality dimension: accuracy (against another source or feed), completeness,
+consistency (our data agrees with itself), integrity, uniqueness or validity. A type's default is in the
+`test_dimensions` var, so a new column's `not_null` needs nothing. A new type goes there; a test in
+`tests/*.sql` sets its own, `config(meta={'dimension': 'accuracy'})`, as can any test that differs from its
+type. `tests/test_dbt_test_dimensions.py` fails on one without.
+
 ## Models
 
 The crossings themselves are computed in Airflow (the track_crossings DAG) into

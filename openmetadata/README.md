@@ -128,7 +128,7 @@ Load them from `.env` and the tofu outputs, in a PowerShell session in this fold
 
 ```powershell
 Get-Content .env | Where-Object { $_ -match '^([A-Z_][A-Z0-9_]*)=(.+)$' } | ForEach-Object { Set-Item "env:$($Matches[1])" $Matches[2] }
-$env:OM_HOST_PORT = "http://localhost:8585/api"
+$env:OM_HOST_PORT = "http://127.0.0.1:8585/api"
 $env:GCP_PROJECT = tofu "-chdir=../infra/terraform" output "-var-file=prod.tfvars" "-raw" project_id
 $env:GOOGLE_CLOUD_PROJECT = $env:GCP_PROJECT
 $env:LAKE_BUCKET = tofu "-chdir=../infra/terraform" output "-var-file=prod.tfvars" "-raw" raw_bucket
@@ -174,10 +174,16 @@ VM's own service account as the ADC source. Profiling and sample data are off: n
    $env:DBT_TARGET = (Resolve-Path ..\dbt\target).Path -replace '\\', '/'
    ..\.venv-om\Scripts\metadata ingest -c workflows\dbt.yaml
    ..\.venv\Scripts\python refresh.py "--prune-dbt-lineage"
+   ..\.venv\Scripts\python classify_tests.py
    ```
 
-   The ingestion only adds edges, so the last command deletes the dbt edges in silver and gold
+   The ingestion only adds edges, so `--prune-dbt-lineage` deletes the dbt edges in silver and gold
    that the manifest no longer has, a removed model's included. Edges that didn't come from dbt stay.
+
+   Only the tests of the last dbt run get new results, so `dbt test` everything first for a full picture.
+   `classify_tests.py` sets each test's data quality dimension, which the connector doesn't, from what dbt
+   declares (`dbt/README.md`, "Tests"). OpenMetadata leaves out tests with no single column to sit on
+   (`unique` over an expression) and shows a dbt warning as failed.
 5. **Reports**: `..\.venv\Scripts\python register_reports.py` puts the gold tables in a data
    product and registers the metrics reports use, each with its SQL, its tables and how to read it.
    The definitions are in that script (`METRICS`).
