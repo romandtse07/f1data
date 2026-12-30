@@ -35,8 +35,8 @@ They start at `gold_from_year`. Practice, earlier seasons and unrounded values a
 - Power BI guesses `dim_lap` to `fact_laps` is one to one, both ways. Change it to one to many, single.
 - Don't relate the dimensions to each other or the facts to each other: that gives two paths.
 - Hide the `_id` columns and set them to not summarise. Turn off auto date/time.
-- `dim_session[race_label]` sorts by itself. Sort `dim_segment[segment]` by `segment_order` only with one race
-  picked: a name has another order at another track.
+- `dim_session[race_label]` sorts by itself. For corners in track order, pick one race, add `segment_order` to
+  the visual and sort on that. "Sort by column" is refused: a name has another order at another track.
 
 ## Measures
 
@@ -73,17 +73,18 @@ Compare with = DISTINCT ( dim_entry[team] )
 
 % vs other team =
 VAR other = SELECTEDVALUE ( 'Compare with'[team] )
+VAR ours = [% vs field]
+VAR theirs = CALCULATE ( [% vs field], REMOVEFILTERS ( dim_entry ), dim_entry[team] = other )
 RETURN
-    IF (
-        NOT ISBLANK ( other ),
-        [% vs field]
-            - CALCULATE ( [% vs field], REMOVEFILTERS ( dim_entry ), dim_entry[team] = other )
-    )
+    IF ( NOT ISBLANK ( other ) && NOT ISBLANK ( ours ) && NOT ISBLANK ( theirs ), ours - theirs )
 ```
 
 The difference of the two teams' figures is their gap, for any `vs field` measure. Blank until one team
-is picked.
+is picked, and where either has no data: DAX would subtract a blank as 0.
 
+- `Seconds a lap vs field` is for whole laps, or for a kind of corner as its part of the lap. Once segments
+  are filtered by `is_following` or `gap_ahead_s`, a lap with a few left still counts as one and the figure
+  comes out too small: use `% vs field` there.
 - `vs field` percentages are ratios of sums: don't average them.
 - Raw speeds and times (`exit_kmh`, `time_s`) are for one corner at one race. Averaged over several, they
   mislead once a filter leaves teams with different corners or laps: use the `vs_field` columns.
