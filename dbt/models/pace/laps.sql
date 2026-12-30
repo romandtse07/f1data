@@ -4,9 +4,16 @@ with laps as (
   select
     l.*,
     s.session_type,
-    timestamp_add(l.date_start, interval cast(l.lap_duration * 1000 as int64) millisecond) as date_end
+    -- A lap with no time ends where the next begins; failing that, all we have is its start.
+    coalesce(
+      timestamp_add(l.date_start, interval cast(l.lap_duration * 1000 as int64) millisecond),
+      if(lead(l.lap_number) over car = l.lap_number + 1, lead(l.date_start) over car, null),
+      l.date_start
+    ) as date_end,
+    lead(l.lap_number) over car = l.lap_number + 1 and lead(l.is_pit_out_lap) over car as is_before_out_lap
   from {{ ref('stg_openf1__laps') }} as l
   join {{ ref('stg_openf1__sessions') }} as s using (session_key)
+  window car as (partition by l.session_key, l.driver_number order by l.lap_number)
 ),
 
 checks as (
@@ -52,13 +59,21 @@ neutralised as (
   from laps as l
   join {{ ref('neutralisations') }} as n
     on n.session_key = l.session_key
-    and n.started_at < l.date_end
+    and n.started_at <= l.date_end
     and (n.ended_at is null or n.ended_at > l.date_start)
 ),
 
+-- By time and never by the stop's lap_number, which is wrong on some. An estimated visit's entry is only
+-- about right, but it has an out-lap after it.
 in_laps as (
-  select distinct session_key, driver_number, lap_number
-  from {{ ref('pit_stops') }}
+  select distinct l.session_key, l.driver_number, l.lap_number
+  from laps as l
+  join {{ ref('pit_visits') }} as v
+    on v.session_key = l.session_key
+    and v.driver_number = l.driver_number
+    and not v.is_estimated
+    and v.lane_in >= l.date_start
+    and v.lane_in < l.date_end
 ),
 
 described as (
@@ -82,11 +97,11 @@ described as (
     t.tyre_age,
     w.track_temperature,
     w.air_temperature,
-    coalesce(w.rainfall, false) as is_raining,
-    coalesce(w.rainfall, false) or coalesce(t.compound in ('INTERMEDIATE', 'WET'), false) as is_wet,
+    w.rainfall as is_raining,
+    if(t.compound in ('INTERMEDIATE', 'WET'), true, w.rainfall) as is_wet,
     coalesce(l.is_pit_out_lap, false) as is_out_lap,
-    p.lap_number is not null as is_in_lap,
-    n.lap_number is not null as is_neutralised,
+    coalesce(l.is_before_out_lap, false) or p.lap_number is not null as is_in_lap,
+    if(l.session_type = 'Race' and l.date_start is not null, n.lap_number is not null, null) as is_neutralised,
     tr.share_in_traffic,
     c.timing_error_s,
     coalesce(c.is_clean_lap, false) as is_clean_lap,

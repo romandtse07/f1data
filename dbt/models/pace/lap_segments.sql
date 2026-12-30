@@ -26,12 +26,11 @@ field as (
     session_key,
     segment,
     compared_on,
-    percentile_cont(speed_fit_s, 0.5) over same as time_s,
-    percentile_cont(entry_kmh, 0.5) over same as entry_kmh,
-    percentile_cont(min_kmh, 0.5) over same as min_kmh,
-    percentile_cont(max_kmh, 0.5) over same as max_kmh,
-    percentile_cont(exit_kmh, 0.5) over same as exit_kmh,
-    count(speed_fit_s) over same as cars
+    if(count(speed_fit_s) over same >= {{ var('field_min_cars') }}, percentile_cont(speed_fit_s, 0.5) over same, null) as time_s,
+    count(speed_fit_s) over same as cars,
+    {%- for v in ['entry_kmh', 'min_kmh', 'max_kmh', 'exit_kmh'] %}
+    if(count({{ v }}) over same >= {{ var('field_min_cars') }}, percentile_cont({{ v }}, 0.5) over same, null) as {{ v }}{{ ',' if not loop.last }}
+    {%- endfor %}
   from segments
   where is_representative
   window same as (partition by session_key, segment, compared_on)
@@ -103,7 +102,6 @@ left join field as f
   on f.session_key = t.session_key
   and f.segment = t.segment
   and f.compared_on = t.compared_on
-  and f.cars >= {{ var('field_min_cars') }}
 left join ahead as a
   on a.session_key = t.session_key
   and a.driver_number = t.driver_number

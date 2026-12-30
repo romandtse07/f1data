@@ -34,7 +34,7 @@ Relationships are many to one, from the facts to the dimensions, filtering one w
 | Question | Measure |
 |---|---|
 | Slower or faster than the field, any grouping | `sum(vs_field_s) / sum(field_time_s)`, positive is slower |
-| Seconds a lap | `sum(vs_field_s) / count(distinct lap_key)` |
+| Seconds a lap | `sum(vs_field_s) / count(distinct if(vs_field_s is not null, lap_key, null))`, only with every segment of the lap in |
 | Corner exit, entry, minimum, top speed | `avg(exit_vs_field_kmh)` and likewise `entry_`, `min_`, `max_` |
 | Speed trap | `avg(speed_trap_vs_field_kmh)` on `pace__laps` |
 | Net places | `sum(places)` on `race_ledger`; won and lost by its sign |
@@ -67,9 +67,11 @@ Nothing is applied for you. Without a filter, in-laps, safety car laps and cool-
   `session_type` or `session_name` on every page. A sprint has `session_type` Race: the grand prix is
   `session_name = 'Race'`.
 - **Filter tows by segment, not by lap.** A filter on whole laps loses far more data.
-- `gap_ahead_s` is null when no other car was ahead. A filter for clean air has to keep those:
-  `gap_ahead_s > x or gap_ahead_s is null`, or `not is_following`. `is_following` is null only where
-  the positions can't say.
+- `gap_ahead_s` is null both when no other car was ahead and when the positions can't say;
+  `is_following` is null only for the second. So clean air with a cut-off of your own is
+  `gap_ahead_s > x or (gap_ahead_s is null and is_following is not null)`, or else `not is_following`.
+- `is_neutralised` is for races and sprints. It is null in other sessions, where red flags aren't marked.
+  Null is not false: `not is_neutralised` drops them, `is_neutralised is not true` keeps them.
 - A tow helps on straights, and following hurts in corners. The gap is as the segment starts.
 
 ## What is fixed
@@ -80,7 +82,7 @@ The field value behind the `vs_field` columns is worked out before any filter:
   cancels; each car's best in other sessions. Tows and wet laps are in it.
 - So with tows filtered out, top speeds come out mostly below zero for everyone. Compare teams with
   each other, not with zero.
-- It is null where fewer than `field_min_cars` cars have such a lap (`field_cars`). The raw values are
+- It is null where fewer than `field_min_cars` cars have such a lap with that value (`field_cars` counts those with a time). The raw values are
   still there, to build another baseline from.
 
 Also fixed: the class of each corner (`segments` shows the speed and limits it was decided on), and the

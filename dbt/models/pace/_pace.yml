@@ -56,11 +56,11 @@ models:
         description: Speed as it ends, the next segment's entry_kmh; a corner's exit speed.
       - name: exit_vs_field_kmh
         description: >
-          exit_kmh less the middle one, on the same laps as field_time_s. Average this and not
+          exit_kmh less the middle one, on the same laps as field_time_s and with as many cars needed. Average this and not
           exit_kmh once laps or corners are filtered, as teams then keep different ones. Likewise
           entry_, min_ and max_vs_field_kmh.
       - name: ahead_driver_number
-        description: The car on the road ahead as the segment starts, on any lap; null if there was none.
+        description: The car on the road ahead as the segment starts, on any lap. Null if there was none, or if is_following is null.
       - name: gap_ahead_s
         description: Seconds to it.
       - name: is_following
@@ -96,9 +96,11 @@ models:
       - name: timing_error_s
         description: By how much they don't; null where a segment has no time.
       - name: is_wet
-        description: Rain as the lap began, or on intermediates or wets.
+        description: Rain as the lap began, or on intermediates or wets. Null, like is_raining, where neither is known.
+      - name: is_in_lap
+        description: It ended in the pits, by the out-lap after it or, in a race, the time the car came in.
       - name: is_neutralised
-        description: Any of it under a safety car, VSC or red flag (neutralisations), in any session.
+        description: Any of it under a safety car, VSC or red flag (neutralisations). Races and sprints only, null elsewhere.
       - name: share_in_traffic
         description: Share of the lap within traffic_gap_s of the car ahead (traffic); only for dry green race laps.
       - name: ratio_to_fastest
