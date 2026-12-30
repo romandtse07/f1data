@@ -1,0 +1,22 @@
+models:
+  - name: sessions
+    description: Every session, a dimension for any table with a session_key.
+    columns:
+      - name: session_key
+        data_tests: [unique, not_null]
+      - name: wet_lap_share
+        description: Share of its laps that were wet (laps.is_wet); null with no laps.
+      - name: timing_grade
+        description: How far to trust its segment times (session_quality).
+
+  - name: entries
+    description: >
+      Every car in every session, a dimension for any table with an entry_key: driver, team, and the
+      team's place in that season's standings.
+    columns:
+      - name: entry_key
+        data_tests: [unique, not_null]
+      - name: team_season_position
+        description: By points in the season's races and sprints so far; level teams share a place.
+      - name: finish_position
+        description: As classified in that session; null for a car that wasn't.

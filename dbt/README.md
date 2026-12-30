@@ -142,6 +142,16 @@ Racecraft (`silver.racecraft__*`): where places were won and lost.
   built on it.
 - `racecraft_codes` (a seed, `seeds/racecraft/`): every code the models above emit.
 
+Pace (`silver.pace__*`) and season (`silver.season__*`): a star schema for a BI tool, at the finest
+detail there is, with every qualifier as a column to filter on. Building a report: read [BI.md](BI.md).
+
+- `lap_segments` (fact): a car through a corner or straight on a lap, with its times and speeds.
+  `sum(vs_field_s) / sum(field_time_s)` is how much slower than the field, however it is grouped;
+  the gap between two teams is the difference of theirs.
+- `laps`: tyre, weather, traffic, speed trap. Filter on `is_representative`, or on what it's made of.
+- `segments`: the corners and straights, with the speeds and limits each corner was classed by.
+- `sessions` and `entries` (driver, team, standings) also join to `race_ledger`.
+
 FIA documents (`silver.documents__*`), from `bronze.fia__document_index`: every season document in
 the lake, classified from its title in Python (`f1data.fia.document_index`, the
 `fia_document_index` DAG), not here.

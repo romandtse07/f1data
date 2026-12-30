@@ -71,6 +71,10 @@ models:
         description: The start crossing, linear.
       - name: linear_s
         data_tests: [not_null]
+      - name: entry_kmh
+        description: Speed at entered_at, between the samples either side; null where they are over a second apart.
+      - name: full_throttle_share
+        description: Share of the samples flat out (full_throttle_min).
       - name: lap_err_s
         description: The lap's speed_fit segments summed minus its lap_duration; null unless every segment is timed.
       - name: is_clean_lap

@@ -11,6 +11,7 @@ with sides as (
 
 select
   p.change_id,
+  format('%d-%d', p.session_key, p.driver_number) as entry_key,
   p.session_key,
   p.meeting_key,
   m.year,
@@ -27,6 +28,7 @@ select
   o.team_name as other_team_name,
   p.reason,
   p.sub_reason,
+  format('%d-%d', p.meeting_key, p.pass_segment) as segment_key,
   p.pass_segment,
   p.pass_segment_kind,
   p.pass_segment_label,

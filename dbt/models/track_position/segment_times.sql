@@ -93,7 +93,8 @@ events as (
       segment,
       timestamp_add(entered_at, interval cast(linear_s * 1e6 as int64) microsecond) as exited_at
     ) as run,
-    cast(null as int64) as speed
+    cast(null as int64) as speed,
+    cast(null as int64) as throttle
   from runs
   union all
   select
@@ -102,33 +103,59 @@ events as (
     date,
     1,
     null,
-    speed
+    speed,
+    throttle
   from {{ source('openf1', 'car_data') }}
   where session_key in (select distinct session_key from runs)
+),
+
+sampled as (
+  select
+    *,
+    last_value(run ignore nulls) over before as last_run,
+    last_value(if(is_sample = 1, struct(event_at, speed), null) ignore nulls) over before as sample_before,
+    first_value(if(is_sample = 1, struct(event_at, speed), null) ignore nulls) over after as sample_after
+  from events
+  window
+    before as (
+      partition by session_key, driver_number order by event_at, is_sample
+      rows between unbounded preceding and current row
+    ),
+    after as (
+      partition by session_key, driver_number order by event_at, is_sample
+      rows between current row and unbounded following
+    )
 ),
 
 speeds as (
   select
     session_key,
     driver_number,
-    run.lap_number,
-    run.segment,
+    last_run.lap_number,
+    last_run.segment,
     min(speed) as min_kmh,
     max(speed) as max_kmh,
+    avg(if(throttle >= {{ var('full_throttle_min') }}, 1, 0)) as full_throttle_share,
     count(*) as samples
-  from (
-    select
-      *,
-      last_value(run ignore nulls) over (
-        partition by session_key, driver_number
-        order by event_at, is_sample
-        rows between unbounded preceding and current row
-      ) as last_run
-    from events
-  )
-  cross join unnest([last_run]) as run
-  where is_sample = 1 and event_at <= run.exited_at
+  from sampled
+  where is_sample = 1 and event_at <= last_run.exited_at
   group by 1, 2, 3, 4
+),
+
+-- The speed at the boundary itself, between the samples either side of it.
+entry_speeds as (
+  select
+    session_key,
+    driver_number,
+    run.lap_number,
+    run.segment,
+    sample_before.speed + (sample_after.speed - sample_before.speed) * coalesce(safe_divide(
+      timestamp_diff(event_at, sample_before.event_at, millisecond),
+      timestamp_diff(sample_after.event_at, sample_before.event_at, millisecond)
+    ), 0) as entry_kmh
+  from sampled
+  where is_sample = 0
+    and timestamp_diff(sample_after.event_at, sample_before.event_at, millisecond) <= 1000
 ),
 
 -- A lap is checked only when every segment of it has a speed_fit time.
@@ -173,10 +200,13 @@ select
   safe_divide(r.end_m - r.start_m, r.speed_fit_s) * 3.6 as mean_kmh,
   s.min_kmh,
   s.max_kmh,
+  e.entry_kmh,
+  s.full_throttle_share,
   s.samples,
   c.lap_duration,
   c.lap_err_s,
   coalesce(abs(c.lap_err_s) <= {{ var('clean_lap_max_err_s') }}, false) as is_clean_lap
 from runs as r
 left join speeds as s using (session_key, driver_number, lap_number, segment)
+left join entry_speeds as e using (session_key, driver_number, lap_number, segment)
 left join lap_checks as c using (session_key, driver_number, lap_number)
