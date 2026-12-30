@@ -14,7 +14,7 @@ from importlib.resources import files
 from string import Template
 from typing import get_args
 
-from f1data import fia, jolpica, multiviewer, track
+from f1data import fia, formula1, jolpica, multiviewer, track
 from f1data.jolpica.history import ENDPOINTS as JOLPICA_ENDPOINTS
 from f1data.lake import lake_table, split_lake_table
 from f1data.multiviewer.track_layout import LAYOUT_ENDPOINT
@@ -35,6 +35,7 @@ LAKE_SOURCES: dict[str, tuple[str, ...]] = {
     track.SOURCE: (DRAWN_LAYOUT_ENDPOINT, OUTLINE_ENDPOINT, ALIGNMENT_ENDPOINT, CROSSINGS_ENDPOINT),
     jolpica.SOURCE: tuple(JOLPICA_ENDPOINTS),
     fia.SOURCE: (fia.PROVISIONS_ENDPOINT, fia.DOCUMENT_INDEX_ENDPOINT, fia.DECISIONS_ENDPOINT),
+    formula1.SOURCE: (formula1.RETIREMENTS_ENDPOINT,),
 }
 # Every lake table, "<source>/<endpoint>"; each gets an external table.
 LAKE_TABLES: tuple[str, ...] = tuple(lake_table(s, e) for s, endpoints in LAKE_SOURCES.items() for e in endpoints)

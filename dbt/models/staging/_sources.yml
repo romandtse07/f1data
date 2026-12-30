@@ -88,6 +88,16 @@ sources:
           text in force, struck text, governance, references and comments kept apart,
           with every styled run of text in spans. A PDF can repeat a number: occurrence tells them apart.
 
+  - name: formula1
+    schema: bronze
+    description: Tables read from the Formula1.com race reports in the lake (formula1/race_reports/...).
+    tables:
+      - name: retirements
+        identifier: formula1__retirements
+        description: >
+          One row per driver a race report says didn't finish: the cause, how firmly it's given and the
+          sentence it rests on, read by Gemini (f1data.formula1.retirements). year is the season.
+
   - name: jolpica
     schema: bronze
     description: Jolpica's Ergast-compatible race history, one file per season (f1data.jolpica.history).
