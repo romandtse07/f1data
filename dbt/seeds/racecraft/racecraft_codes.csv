@@ -15,7 +15,7 @@ change_type,on_track,remainder,"On track at racing speed, both cars with as many
 change_type,on_track_slow_car,rule,"On track at racing speed, on a lap where the passed car was well off its own pace (slow_car_ratio): damage, a puncture, a failure or a spin, not told apart."
 change_type,on_track_offset,rule,"On track at racing speed, with a different number of stops made: often a tyre difference."
 change_type,unplaced,,"No lap on record for one of the cars at that time."
-passed_cause,incident_not_at_fault,ruling,"A place lost soon after an incident another car was penalised for, whatever the change_type."
+passed_cause,incident_not_at_fault,ruling,"A place lost soon after an incident another car was penalised for, whatever the change_type. Not one already lost and taken back since."
 passed_cause,incident_at_fault,ruling,"A place lost soon after an incident this car was penalised for."
 passed_cause,incident_no_fault,ruling,"A place lost soon after an incident with no further action."
 source,feed,,"A row of OpenF1's overtakes."

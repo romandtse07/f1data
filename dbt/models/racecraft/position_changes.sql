@@ -261,6 +261,7 @@ gaps as (
 ),
 
 -- The last incident between cars the passed car was in shortly before (incident_at is to the minute).
+-- Once it has lost a place and taken it back since, losing it again is down to racing.
 incidents as (
   select
     j.session_key,
@@ -274,6 +275,14 @@ incidents as (
     and f.driver_number = j.passed_driver_number
     and j.changed_at between f.incident_at
       and timestamp_add(f.incident_at, interval 60 + {{ var('incident_window_s') }} second)
+  where not exists (
+    select 1 from swapped_back as b
+    where b.session_key = j.session_key
+      and b.passing_driver_number = j.passing_driver_number
+      and b.passed_driver_number = j.passed_driver_number
+      and b.changed_at >= f.incident_at
+      and b.regained_at < j.changed_at
+  )
   group by 1, 2, 3, 4
 ),
 

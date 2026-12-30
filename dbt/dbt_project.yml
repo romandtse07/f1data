@@ -80,6 +80,10 @@ vars:
   # red flag, which has a lap before the start itself.
   restart_window_s: 90
   red_restart_window_s: 240
+  # neutralisations: how long after a red flag's restart is announced a start can still be called.
+  red_start_called_s: 600
+  # red_flags_found: a lap this long for the middle of the field means the race was stopped.
+  stopped_lap_s: 600
   # A car passed on a lap this far off its own pace (against the field, over its slow_car_window_laps
   # before, with at least slow_car_min_laps of them) was slow for a reason: damage, a puncture, a
   # failure, a spin.
