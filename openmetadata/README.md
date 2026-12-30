@@ -77,6 +77,17 @@ is off.
 
 Rerunning it changes nothing that is already in place.
 
+## From Claude Code (MCP)
+
+`.mcp.json` at the repo root points Claude Code at the server's own MCP endpoint: this machine's by
+default, another with `OM_MCP_URL` set before Claude Code starts. There is no token to set: run `/mcp`,
+pick `openmetadata` and log in in the browser. Whatever that user may change, an agent can change
+too, so use one without admin rights, and never the ingestion bot's token. With the server stopped the
+tools are just missing.
+
+Look things up there; change them here. Descriptions, codes and metrics live in the repo, and the next
+ingestion can overwrite what is edited in the catalog.
+
 ## .venv-om
 
 The ingestion CLI has its own venv, like `.venv-dbt`. From the repo root:
@@ -162,14 +173,21 @@ VM's own service account as the ADC source. Profiling and sample data are off: n
    Push-Location ..\dbt; dbt docs generate "--target-path" target/docs; Pop-Location
    $env:DBT_TARGET = (Resolve-Path ..\dbt\target).Path -replace '\\', '/'
    ..\.venv-om\Scripts\metadata ingest -c workflows\dbt.yaml
+   ..\.venv\Scripts\python refresh.py "--prune-dbt-lineage"
    ..\.venv\Scripts\python classify_tests.py
    ```
+
+   The ingestion only adds edges, so `--prune-dbt-lineage` deletes the dbt edges in silver and gold
+   that the manifest no longer has, a removed model's included. Edges that didn't come from dbt stay.
 
    Only the tests of the last dbt run get new results, so `dbt test` everything first for a full picture.
    `classify_tests.py` sets each test's data quality dimension, which the connector doesn't, from what dbt
    declares (`dbt/README.md`, "Tests"). OpenMetadata leaves out tests with no single column to sit on
    (`unique` over an expression) and shows a dbt warning as failed.
-5. **Airflow**: the DAGs and their declared lineage, from the local stack's metadata database
+5. **Reports**: `..\.venv\Scripts\python register_reports.py` puts the gold tables in a data
+   product and registers the metrics reports use, each with its SQL, its tables and how to read it.
+   The definitions are in that script (`METRICS`).
+6. **Airflow**: the DAGs and their declared lineage, from the local stack's metadata database
    (`astro dev start` in `airflow/` first). The connector imports Airflow itself, which doesn't run on
    Windows, so it runs in the image in `ingestion/` (same Airflow version as the stack), reaching the
    database and this server on the host:

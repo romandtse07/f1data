@@ -87,6 +87,19 @@ def bigquery_table_fqn(project: str, dataset: str, table: str, service: str = BI
     return build_fqn(service, project, dataset, table)
 
 
+def dbt_model_parents(manifest: Mapping, service: str = BIGQUERY_SERVICE) -> dict[str, set[str]]:
+    """Each model in a dbt manifest.json and the tables it reads (models, seeds, sources), as FQNs."""
+    nodes = {**manifest["nodes"], **manifest["sources"]}
+
+    def fqn(node: Mapping) -> str:
+        return bigquery_table_fqn(node["database"], node["schema"], node.get("alias") or node["identifier"], service)
+
+    return {
+        fqn(node): {fqn(nodes[parent]) for parent in manifest["parent_map"][unique_id] if parent in nodes}
+        for unique_id, node in manifest["nodes"].items() if node["resource_type"] == "model"
+    }
+
+
 def lake_partition_keys(object_names: Iterable[str]) -> dict[str, tuple[str, ...]]:
     """Each lake table's partition keys, from the object names in the bucket (paths, no gs://).
 
