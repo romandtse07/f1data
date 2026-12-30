@@ -1,16 +1,34 @@
 models:
   - name: position_changes
     description: >
-      Every change of place in a race or sprint, the feed's and those it misses, one row per car passed, with what caused it
-      (change_type, codes in racecraft_codes). Passes on merit are on_track, with on_track_offset,
-      pit_undercut and pit_overcut beside them; the rest is lap 1, pit cycles, neutralisations and
-      retirements. Leave feed_repeat out of any count: those places never changed hands. Pit visits are matched by time, not by OpenF1's lap number.
+      Every change of place in a race or sprint, OpenF1's and those it misses, one row per car passed:
+      when, where and what was going on (reason, sub_reason). Facts only; what a change meant is in
+      position_change_context. Rows of the feed where the passer was already ahead are left out:
+      those places never changed hands.
     data_tests:
       - unique:
           column_name: "format('%d/%t/%d/%d', session_key, changed_at, passing_driver_number, passed_driver_number)"
     columns:
+      - name: change_id
+        description: Joins it to position_change_context and race_ledger.
+        data_tests: [not_null, unique]
       - name: session_key
         data_tests: [not_null]
+      - name: changed_at
+        description: UTC, as the feed sent it, usually feed_lag_s or so after the pass itself.
+      - name: reason
+        description: What was going on, the sub_reason's in racecraft_codes.
+        data_tests: [not_null]
+      - name: sub_reason
+        description: >
+          The first that fits, in the model's order; codes in racecraft_codes. A car passed while it
+          pits is pit_stop whatever the strategy, on lap 1 or under a safety car too, unless it
+          was retiring.
+        data_tests:
+          - not_null
+          - in_racecraft_codes:
+              arguments:
+                field: sub_reason
       - name: source
         description: The evidence for it, feed or one of inferred_changes' (codes in racecraft_codes).
         data_tests:
@@ -33,15 +51,40 @@ models:
           - in_racecraft_codes:
               arguments:
                 field: pass_located_by
-      - name: change_type
-        description: The first that fits, in the model's order.
+
+  - name: position_change_context
+    description: >
+      What each change of place meant, as far as we can judge, one row per position_changes row. Our own
+      definitions and cut-offs, so argue with these, not with the facts there.
+    columns:
+      - name: change_id
         data_tests:
           - not_null
+          - unique
+          - relationships:
+              arguments:
+                to: ref('position_changes')
+                field: change_id
+      - name: context
+        description: >
+          For a pit_stop, how it played out once both had stopped; for an on_track pass, whether it was
+          like for like. Null for the other reasons. Codes in racecraft_codes.
+        data_tests:
           - in_racecraft_codes:
               arguments:
-                field: change_type
+                field: context
+      - name: passed_incident_fault
+        description: >
+          The passed car's fault in an incident the stewards ruled on, if the place went within
+          incident_window_s of it; null otherwise.
+        data_tests:
+          - in_race_control_codes:
+              arguments:
+                field: fault
+      - name: passed_incident_at
+        description: When that incident was, to the minute.
       - name: is_neutralised
-        description: Under a safety car, VSC or red flag, whatever the change_type (neutralisations).
+        description: Under a safety car, VSC or red flag, whatever the reason (neutralisations).
       - name: passed_holding_time_penalty
         description: The passed car was in the pit lane for a stop that also held it for a time penalty.
       - name: passed_pace_vs_own
@@ -59,62 +102,35 @@ models:
           need not be the car it passed. Null for the leader or with no sample.
       - name: regained_at
         description: When the passed car first took the place back, if it did.
-      - name: passed_incident_fault
-        description: >
-          The passed car's fault in an incident the stewards ruled on, if the place went within
-          incident_window_s of it; null otherwise.
-        data_tests:
-          - in_race_control_codes:
-              arguments:
-                field: fault
-      - name: passing_cause
-        description: What race_ledger books the place won to, the change_type; null for feed_repeat.
-      - name: passed_cause
-        description: >
-          What it books the place lost to: the incident where the stewards ruled on one shortly before
-          (not for their own decisions at the finish), else the change_type; null for feed_repeat.
-        data_tests:
-          - in_racecraft_codes:
-              arguments:
-                field: change_type
-                or_field: passed_cause
 
   - name: race_ledger
     description: >
-      One row per car in a race or sprint: its places from grid to classification, won (positive)
-      and lost by cause. Each net_ cause is a sum over position_changes, +1 where the car is the
-      passer and passing_cause is that cause, -1 where it is the passed car and passed_cause is.
-      net_retirement counts a car's own places lost as it stops as well as those gained from others.
+      Every place each car won or lost in a race or sprint, a row each, with when, where and why: the
+      table for "where does a team gain and lose places". Each position_changes row is here twice,
+      once for each car. Sum places by whatever is of interest; for a classified car they add up to its
+      grid place less its finishing place (race_ledger_adds_up).
     data_tests:
       - unique:
-          column_name: "format('%d/%d', session_key, driver_number)"
+          column_name: "format('%s/%d', change_id, driver_number)"
     columns:
-      - name: session_key
+      - name: change_id
+        description: Joins to position_changes and position_change_context.
         data_tests: [not_null]
-      - name: grid_position
-        description: As in race_ends.
-      - name: date_start
-        description: The session's start, as scheduled.
-      - name: finish_position
-        description: As classified; null for a car that wasn't.
-      - name: net_pit_neutralised
-        description: The part of the pit_ causes' columns made under a neutralisation (a cheap stop); already in them.
-      - name: net_own_penalty_stop
+      - name: driver_number
+        data_tests: [not_null]
+      - name: places
+        description: 1 for a place won, -1 for one lost.
+      - name: lap_number
+        description: The car's own lap.
+      - name: other_driver_number
+        description: The car it passed, or that passed it.
+      - name: reason
         description: >
-          Places lost during a stop that also held the car for a time penalty; already in the pit_
-          causes' columns. Some would have gone in the stop anyway.
-      - name: net_incident_not_at_fault
-        description: Places lost soon after an incident another car was penalised for.
-      - name: net_after_flag_own
-        description: The part of net_penalty_at_finish and net_disqualified this car lost, zero or negative; already in them.
-      - name: net_after_flag_others
-        description: The part it gained from others' penalties and disqualifications; already in them.
-      - name: penalty_seconds_added
-        description: The car's penalties added to its race time (penalties).
-      - name: net_unexplained
-        description: >
-          What the changes don't account for between the grid and the classification. The classification
-          makes no change, so anything but 0 is a real gap: a penalty not on record or timing data that is off.
+          As in position_changes, and about the car passed: a retirement or penalty with places 1 is
+          the other car's, with -1 this one's.
+        data_tests: [not_null]
+      - name: is_classified
+        description: False for a car that didn't finish, whose places lost as it stopped are here too.
 
   - name: race_ends
     description: >

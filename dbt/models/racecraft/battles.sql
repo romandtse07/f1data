@@ -166,7 +166,7 @@ select
         and p.passing_driver_number = t.chaser_driver_number
         and p.passed_driver_number = t.defender_driver_number
         and p.changed_at between t.started_at and t.settled_by
-        and starts_with(p.change_type, 'on_track')
+        and p.reason = 'on_track'
     ) then 'passed'
     when (rc.dnf and t.chaser_last_lap <= t.last_lap + 1) or (rd.dnf and t.defender_last_lap <= t.last_lap + 1)
       then 'retired'

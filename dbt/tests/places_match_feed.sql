@@ -4,11 +4,9 @@
 with moves as (
   select session_key, passing_driver_number as driver_number, changed_at, 1 as gained
   from {{ ref('position_changes') }}
-  where change_type != 'feed_repeat'
   union all
   select session_key, passed_driver_number, changed_at, -1
   from {{ ref('position_changes') }}
-  where change_type != 'feed_repeat'
 ),
 
 -- A little into the lap: the feed can be late.

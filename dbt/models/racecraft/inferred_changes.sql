@@ -226,7 +226,7 @@ race_over as (
 ),
 
 -- Behind on the road or with penalties: finish_times leaves out a car that isn't classified. One
--- already ahead comes out as a repeat in position_changes.
+-- already ahead is dropped as a repeat by position_changes.
 disqualified as (
   select
     d.session_key,

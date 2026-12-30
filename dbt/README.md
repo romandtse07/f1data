@@ -120,13 +120,14 @@ Race control (`silver.race_control__*`), from OpenF1's race control messages, re
 
 Racecraft (`silver.racecraft__*`): where places were won and lost.
 
-- `race_ledger`: each car's places from grid to classification by cause, incidents split by fault: a
-  plain sum of `position_changes`. To see what is behind a number, list that car's rows where
-  `passing_cause` (won) or `passed_cause` (lost) is the cause.
-- `position_changes`: every change of place, with what caused it: on track, undercut, overcut, pit
-  cycle, lap 1, neutralised, retirement and so on. `source` says how it is known: OpenF1's overtakes
-  (`feed`) or `inferred_changes`. `feed_repeat` rows aren't changes at all; leave them out of counts.
-  `pass_segment` is where a pass began, and `pass_located_by` how far to trust it.
+- `race_ledger`: every place each car won or lost, a row each, with the time, lap, segment, reason and
+  sub-reason. For where a team gains and loses, filter on `team_name` and sum `places`.
+- `position_changes`: what it is made of, one row per change of place. Facts only: a car passed while
+  it pits is a `pit_stop`, whatever the strategy. `source` says how a change is known: OpenF1's
+  overtakes (`feed`) or `inferred_changes`. `pass_segment` is where a pass began, and
+  `pass_located_by` how far to trust it.
+- `position_change_context`: what a change meant, by our own definitions: undercut, overcut, pit cycle
+  or another strategy, a slow car, an incident and whose fault. Join on `change_id`.
 - `inferred_changes`: the ones the feed misses, from the order at the line, laps completed, penalties
   added to finish times, and disqualifications. Never from finishing places, so the classification
   can check it: the test `race_ledger_adds_up` warns about any car that doesn't get there, and

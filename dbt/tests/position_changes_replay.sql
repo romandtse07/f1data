@@ -47,7 +47,7 @@ changes as (
     passing_driver_number < passed_driver_number as a_passed
   from {{ ref('position_changes') }}
   -- What the stewards decided at or after the finish isn't in the order on the road.
-  where change_type not in ('feed_repeat', 'penalty_at_finish', 'disqualified')
+  where sub_reason not in ('penalty_at_finish', 'disqualified')
 ),
 
 replayed as (

@@ -97,9 +97,7 @@ models:
       - name: loses_from
         description: From when a place lost is down to the visit, just before lane_in (pit_entry_slack_s).
       - name: loses_until
-        description: >
-          Until when it is: the car's first segment boundary back on track, or pit_exit_slack_s after
-          the exit if later.
+        description: Until when it is, pit_rejoin_s after lane_out.
       - name: is_penalty
         description: A drive-through or stop-go, no stop for tyres.
       - name: is_estimated
