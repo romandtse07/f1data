@@ -28,7 +28,9 @@ source:
       # DAG. refresh.py clears each DAG edges once before this runs instead, so dropped ones still go.
       overrideLineage: false
       markDeletedPipelines: true
-      includeUnDeployedPipelines: false
+      # Paused DAGs too: locally most are paused, and false keeps only the unpaused ones.
+      # It also brings in renamed DAGs still in the Airflow DB (is_stale); delete those pipelines by hand.
+      includeUnDeployedPipelines: true
       includeTags: true
       # Astro project examples, not ours.
       pipelineFilterPattern:
