@@ -117,7 +117,7 @@ Load them from `.env` and the tofu outputs, in a PowerShell session in this fold
 
 ```powershell
 Get-Content .env | Where-Object { $_ -match '^([A-Z_][A-Z0-9_]*)=(.+)$' } | ForEach-Object { Set-Item "env:$($Matches[1])" $Matches[2] }
-$env:OM_HOST_PORT = "http://localhost:8585/api"
+$env:OM_HOST_PORT = "http://127.0.0.1:8585/api"
 $env:GCP_PROJECT = tofu "-chdir=../infra/terraform" output "-var-file=prod.tfvars" "-raw" project_id
 $env:GOOGLE_CLOUD_PROJECT = $env:GCP_PROJECT
 $env:LAKE_BUCKET = tofu "-chdir=../infra/terraform" output "-var-file=prod.tfvars" "-raw" raw_bucket
@@ -162,7 +162,13 @@ VM's own service account as the ADC source. Profiling and sample data are off: n
    Push-Location ..\dbt; dbt docs generate "--target-path" target/docs; Pop-Location
    $env:DBT_TARGET = (Resolve-Path ..\dbt\target).Path -replace '\\', '/'
    ..\.venv-om\Scripts\metadata ingest -c workflows\dbt.yaml
+   ..\.venv\Scripts\python classify_tests.py
    ```
+
+   Only the tests of the last dbt run get new results, so `dbt test` everything first for a full picture.
+   `classify_tests.py` sets each test's data quality dimension, which the connector doesn't, from what dbt
+   declares (`dbt/README.md`, "Tests"). OpenMetadata leaves out tests with no single column to sit on
+   (`unique` over an expression) and shows a dbt warning as failed.
 5. **Airflow**: the DAGs and their declared lineage, from the local stack's metadata database
    (`astro dev start` in `airflow/` first). The connector imports Airflow itself, which doesn't run on
    Windows, so it runs in the image in `ingestion/` (same Airflow version as the stack), reaching the

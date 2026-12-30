@@ -1,4 +1,4 @@
-{{ config(severity='warn') }}
+{{ config(severity='warn', meta={'dimension': 'accuracy'}) }}
 -- race_ends' grid against Jolpica's official one, by the order of every two cars. race_ledger can add
 -- up from a wrong grid, so it can't tell. Grands Prix only: Jolpica's results have no sprints. A car
 -- starting from the pit lane (0) is left out.

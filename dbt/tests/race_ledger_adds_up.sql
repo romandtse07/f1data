@@ -1,4 +1,4 @@
-{{ config(severity='warn') }}
+{{ config(severity='warn', meta={'dimension': 'consistency'}) }}
 -- Classified cars whose places in race_ledger don't lead from the grid to the classification. No change
 -- is made from the classification, so this is a real check: a penalty we don't have, or timing data
 -- that is off.

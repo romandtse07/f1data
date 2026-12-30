@@ -1,4 +1,4 @@
-{{ config(severity='warn') }}
+{{ config(severity='warn', meta={'dimension': 'accuracy'}) }}
 -- gaps_ahead against OpenF1's intervals, its own measure of the gap to the car ahead, just after
 -- each boundary. Lists races where the middle difference is too large.
 with compared as (

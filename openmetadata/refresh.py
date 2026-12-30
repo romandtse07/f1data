@@ -27,7 +27,7 @@ IMAGE = "f1data-om-ingestion"
 # The local Astro stack's metadata database and UI (airflow/README.md); the database as the
 # ingestion container reaches the host.
 DEFAULTS = {
-    "OM_HOST_PORT": "http://localhost:8585/api",
+    "OM_HOST_PORT": "http://127.0.0.1:8585/api",
     "AIRFLOW_HOST_PORT": "http://localhost:8080",
     "AIRFLOW_DB_HOST_PORT": "host.docker.internal:5432",
     "AIRFLOW_DB_USER": "postgres",
@@ -105,6 +105,7 @@ def commands(steps, conf: dict[str, str], *, python: str, metadata: str, dbt_rea
             run.append([metadata, "ingest", "-c", "workflows/gcs.yaml"])
         elif step == "dbt" and dbt_ready:
             run.append([metadata, "ingest", "-c", "workflows/dbt.yaml"])
+            run.append([python, "classify_tests.py"])
         elif step == "airflow":
             env = []
             for name in CONTAINER_ENV:

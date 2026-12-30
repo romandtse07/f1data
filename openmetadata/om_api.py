@@ -11,7 +11,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from f1data.openmetadata import CONTAINER, TABLE, EntityRef  # noqa: E402
 
-DEFAULT_HOST = "http://localhost:8585/api"
+# Not localhost: Windows tries it over IPv6 first, 2 s a request, and the port is bound on IPv4 only.
+DEFAULT_HOST = "http://127.0.0.1:8585/api"
 _ENTITY_PATHS = {TABLE: "tables", CONTAINER: "containers"}
 
 

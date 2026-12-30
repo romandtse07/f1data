@@ -1,4 +1,4 @@
-{{ config(severity='warn') }}
+{{ config(severity='warn', meta={'dimension': 'accuracy'}) }}
 -- Each car's place as it starts a lap, from the grid and position_changes, against OpenF1's running
 -- order, which the models take only the grid from. Lists races with too many wrong.
 with moves as (

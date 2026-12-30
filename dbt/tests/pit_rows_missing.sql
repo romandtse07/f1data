@@ -1,4 +1,4 @@
-{{ config(severity='warn') }}
+{{ config(severity='warn', meta={'dimension': 'completeness'}) }}
 -- Races where OpenF1 is missing too many pit stops, told by the out-laps without one (pit_stops
 -- estimates them). It has none at all before openf1_pit_from, which is known.
 select

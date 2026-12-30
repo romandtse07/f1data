@@ -95,6 +95,11 @@ def test_refresh_runs_steps_in_lineage_order_and_keeps_secrets_off_the_command_l
     assert "AIRFLOW_HOST_PORT=http://localhost:8080" in docker
 
 
+def test_refresh_classifies_the_tests_after_loading_dbt(scripts):
+    run = scripts.refresh.commands(["dbt"], {}, python="py", metadata="md", dbt_ready=True)
+    assert run == [["md", "ingest", "-c", "workflows/dbt.yaml"], ["py", "classify_tests.py"]]
+
+
 def test_refresh_takes_the_token_from_the_environment_without_an_env_file(scripts):
     assert scripts.refresh.settings({"OM_BOT_JWT": "jwt"}, {}, {})["OM_BOT_JWT"] == "jwt"
 
