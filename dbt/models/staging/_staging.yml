@@ -34,7 +34,9 @@ models:
         data_tests: [not_null]
 
   - name: stg_openf1__stints
-    description: OpenF1 tyre stints, laps lap_start to lap_end on one set of a compound.
+    description: >
+      OpenF1 tyre stints, laps lap_start to lap_end on one set of a compound. SOFT, MEDIUM and HARD
+      are the meeting's nominal compounds, not Pirelli's C-numbers; some rows are UNKNOWN.
     columns:
       - name: session_key
         data_tests: [not_null]
@@ -42,7 +44,9 @@ models:
         data_tests: [not_null]
 
   - name: stg_openf1__sessions
-    description: OpenF1 sessions, payload parsed.
+    description: >
+      OpenF1 sessions, payload parsed. session_type calls a sprint Race too: the grand prix is
+      session_name Race.
     columns:
       - name: session_key
         data_tests: [unique, not_null]
@@ -50,19 +54,25 @@ models:
   - name: stg_openf1__meetings
     description: >
       OpenF1 meetings, payload parsed, testing included. A season can hold two meetings of one
-      name. Lists the next season before Jolpica does (calendar).
+      name. Lists the next season before Jolpica does (calendar). circuit_key is OpenF1's own id
+      (MultiViewer and the track tables share it), not Jolpica's circuit_id: match circuits
+      through race dates, as calendar does.
     columns:
       - name: meeting_key
         data_tests: [unique, not_null]
 
   - name: stg_openf1__drivers
-    description: OpenF1 drivers per session, payload parsed.
+    description: >
+      OpenF1 drivers per session, payload parsed. team_name is OpenF1's wording, not Jolpica's
+      constructor_id.
     data_tests:
       - unique:
           column_name: "format('%d/%d', session_key, driver_number)"
 
   - name: stg_jolpica__races
-    description: Jolpica's calendar, payload parsed; rounds not yet run included.
+    description: >
+      Jolpica's calendar, payload parsed; rounds not yet run included. circuit_id is Jolpica's own
+      id, not OpenF1's circuit_key (stg_openf1__meetings).
     data_tests:
       - unique:
           column_name: "format('%d/%d', season, round)"

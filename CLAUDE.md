@@ -6,7 +6,6 @@ An extract package (`src/f1data`, one subpackage per source: `openf1`, `jolpica`
 - `src/f1data`: APIs, schemas, the parquet format and the lake layout. It must not import Airflow. Source-specific code goes in `src/f1data/<source>/`; only what every source shares sits at the top. A new kind of document for a source reuses that source's HTTP helper.
 - `airflow/dags`, `airflow/include`: orchestration only (how much to pull per task, temp directories, uploads).
 - `dbt/`: SQL models over `bronze` (`<source>__<endpoint>` tables), built into `silver` as `<domain>__<model>`; setup and how to run it in `dbt/README.md`.
-- `src/f1data/ontology/`: what the tables, columns and codes mean. Adding, renaming or redefining one updates it in the same PR: use the `update-ontology` skill.
 
 ## Wiring that bites
 - The DAGs import `f1data` from `src/`, mounted into the containers by `airflow/docker-compose.override.yml`, so `src/` changes need no rebuild. A new `f1data` dependency that a DAG imports also goes in `airflow/requirements.txt`.
