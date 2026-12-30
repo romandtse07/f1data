@@ -119,7 +119,7 @@ models:
   - name: race_ends
     description: >
       Both ends of each car's race or sprint: its grid place, as OpenF1's running order had it before
-      the first lap, and its last lap. No finishing place is in it.
+      the scheduled start, and its last lap. No finishing place is in it.
     data_tests:
       - unique:
           column_name: "format('%d/%d', session_key, driver_number)"
@@ -129,7 +129,7 @@ models:
       - name: driver_number
         data_tests: [not_null]
       - name: started_at
-        description: When the first lap began.
+        description: When the first lap began, or just before the first overtake where OpenF1's laps start later.
       - name: grid_position
         description: Order before the start, so never 0, as Jolpica's grid is for a pit-lane start.
         data_tests: [not_null]

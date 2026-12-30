@@ -24,7 +24,7 @@ served as (
     on p.session_key = v.session_key
     and p.driver_number = v.driver_number
     and p.served_how in ('pit_lane', 'pit_stop')
-    and p.pit_lane_duration is not null
+    and p.in_lap_number is not null
     and v.lane_out > p.imposed_at
   qualify row_number() over (partition by p.penalty_id order by v.lane_out) = 1
 ),

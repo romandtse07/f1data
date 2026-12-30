@@ -11,19 +11,32 @@ laps as (
   select
     session_key,
     driver_number,
-    lap_number,
-    -- OpenF1 gives some first laps no start: they began before anything else did.
-    if(lap_number = 1, coalesce(date_start, timestamp '1970-01-01'), date_start) as date_start,
-    lead(date_start) over (partition by session_key, driver_number order by lap_number) as next_start,
-    max(lap_number) over (partition by session_key, driver_number) as last_lap
-  from {{ ref('stg_openf1__laps') }}
+    -- With no lap 2 on record, what follows lap 1 is on a lap we can't tell.
+    if(lap_number = 1 and lead(lap_number) over w > 2, null, lap_number) as lap_number,
+    -- Lap 1 began before anything else did: OpenF1 gives some no start, and others the restart.
+    if(lap_number = 1, timestamp '1970-01-01', date_start) as date_start,
+    lead(date_start) over w as next_start,
+    last_lap
+  from (
+    select *, max(lap_number) over (partition by session_key, driver_number) as last_lap
+    from {{ ref('stg_openf1__laps') }}
+  )
+  where lap_number = 1 or date_start is not null
+  window w as (partition by session_key, driver_number order by lap_number)
 ),
 
--- A car out on lap 1 can have no laps at all, so until the first car starts lap 2 it's lap 1.
+-- A car out on lap 1 can have no laps at all, so until the first car starts lap 2 it's lap 1. With no
+-- lap 2 on record, that is a usual lap after the start.
 second_laps as (
-  select session_key, min(date_start) as lap_2_at
-  from {{ ref('stg_openf1__laps') }}
-  where lap_number = 2
+  select
+    l.session_key,
+    coalesce(
+      min(if(l.lap_number = 2, l.date_start, null)),
+      timestamp_add(any_value(e.started_at),
+        interval cast(approx_quantiles(l.lap_duration, 2)[offset(1)] * 1000 as int64) millisecond)
+    ) as lap_2_at
+  from {{ ref('stg_openf1__laps') }} as l
+  join (select distinct session_key, started_at from {{ ref('race_ends') }}) as e using (session_key)
   group by 1
 ),
 

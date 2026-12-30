@@ -24,21 +24,32 @@ with decisions as (
 ),
 
 -- incident_time is local, to the minute; the session gives the day and the offset.
-timed as (
+offsets as (
   select
-    * except (gmt_offset, date_start),
+    *,
+    if(starts_with(gmt_offset, '-'), -1, 1)
+      * time_diff(parse_time('%H:%M:%S', ltrim(gmt_offset, '+-')), time '00:00:00', second) as offset_s
+  from decisions
+),
+
+same_day as (
+  select
+    *,
     timestamp_sub(
       timestamp(datetime(date(timestamp_add(date_start, interval offset_s second)),
         safe.parse_time('%H:%M', incident_time))),
       interval offset_s second
-    ) as incident_at
-  from (
-    select
-      *,
-      if(starts_with(gmt_offset, '-'), -1, 1)
-        * time_diff(parse_time('%H:%M:%S', ltrim(gmt_offset, '+-')), time '00:00:00', second) as offset_s
-    from decisions
-  )
+    ) as same_day_at
+  from offsets
+),
+
+-- One long before the start was after midnight.
+timed as (
+  select
+    * except (gmt_offset, date_start, offset_s, same_day_at),
+    if(same_day_at < timestamp_sub(date_start, interval 12 hour),
+      timestamp_add(same_day_at, interval 24 hour), same_day_at) as incident_at
+  from same_day
 ),
 
 -- A decision naming one car (a move of its own, no other party) is still an incident for that car.
@@ -54,7 +65,9 @@ cars as (
     end as fault
   from timed as t
   cross join unnest(t.parties) as p
-  where p.car_number is not null
+  -- With no time it can't be matched to a change of place.
+  where t.incident_at is not null
+    and p.car_number is not null
     and p.role in ('subject', 'other_party')
 )
 

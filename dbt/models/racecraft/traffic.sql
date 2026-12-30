@@ -20,7 +20,11 @@ with segments as (
   join {{ ref('session_quality') }} as q using (session_key)
   join {{ ref('stint_laps') }} as l
     on l.session_key = st.session_key and l.driver_number = st.driver_number and l.lap_number = st.lap_number
-  left join {{ ref('gaps_ahead') }} as g
+  -- A car can cross a boundary twice in a lap (a spin); segment_times has the last.
+  left join (
+    select * from {{ ref('gaps_ahead') }} where true
+    qualify row_number() over (partition by session_key, driver_number, lap_number, segment order by crossed_at desc) = 1
+  ) as g
     on g.session_key = st.session_key and g.driver_number = st.driver_number
     and g.lap_number = st.lap_number and g.segment = st.segment
   where l.session_type = 'Race'
@@ -67,12 +71,17 @@ moments as (
   group by 1
 ),
 
+-- Where no car ran a compound twice, laps run and tyre age go up together and can't be told apart:
+-- one slope for both, which is all the correction needs.
 trends as (
   select
     session_key,
-    coalesce(safe_divide(xy * aa - ay * xa, xx * aa - xa * xa), 0) as per_lap,
-    coalesce(safe_divide(ay * xx - xy * xa, xx * aa - xa * xa), 0) as per_tyre_lap
-  from moments
+    coalesce(if(is_separable, safe_divide(xy * aa - ay * xa, xx * aa - xa * xa), safe_divide(xy, xx)), 0) as per_lap,
+    coalesce(if(is_separable, safe_divide(ay * xx - xy * xa, xx * aa - xa * xa), 0), 0) as per_tyre_lap
+  from (
+    select *, coalesce(1 - safe_divide(xa * xa, xx * aa) >= {{ var('traffic_min_separation') }}, false) as is_separable
+    from moments
+  )
 ),
 
 costed as (

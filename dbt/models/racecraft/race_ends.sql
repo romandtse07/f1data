@@ -7,18 +7,30 @@ with laps as (
   where s.session_type = 'Race'
 ),
 
+-- After a red flag on lap 1, OpenF1 can give the restart as its start (Japan, Monaco 2024), and it has
+-- no early laps at all for Miami 2025: the first overtake, if sooner, shows the race was on.
 starts as (
-  select session_key, min(date_start) as started_at
-  from laps
+  select session_key, any_value(s.date_start) as scheduled_at,
+    least(min(l.date_start), coalesce(timestamp_sub(any_value(o.first_at), interval 1 second), min(l.date_start)))
+      as started_at
+  from laps as l
+  join {{ ref('stg_openf1__sessions') }} as s using (session_key)
+  left join (
+    select o.session_key, min(o.date) as first_at
+    from {{ ref('stg_openf1__overtakes') }} as o
+    join {{ ref('stg_openf1__sessions') }} as os using (session_key)
+    where o.date >= os.date_start
+    group by 1
+  ) as o using (session_key)
   group by 1
 ),
 
--- The feed's last places before the first lap began.
+-- The feed's last places before the scheduled start.
 grid as (
   select p.session_key, p.meeting_key, p.driver_number, s.started_at, p.position as grid_position
   from {{ ref('stg_openf1__position') }} as p
   join starts as s using (session_key)
-  where p.date <= s.started_at
+  where p.date <= s.scheduled_at
   qualify row_number() over (partition by p.session_key, p.driver_number order by p.date desc) = 1
 ),
 

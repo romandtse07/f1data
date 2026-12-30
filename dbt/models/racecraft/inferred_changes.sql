@@ -226,6 +226,8 @@ race_over as (
   group by 1
 ),
 
+-- Behind on the road or with penalties: finish_times leaves out a car that isn't classified. One
+-- already ahead comes out as a repeat in position_changes.
 disqualified as (
   select
     d.session_key,
@@ -240,7 +242,7 @@ disqualified as (
   join ends as c
     on c.session_key = d.session_key
     and c.is_classified
-    and (c.last_lap < d.last_lap or (c.last_lap = d.last_lap and c.settled_at > d.settled_at))
+    and (c.last_lap < d.last_lap or (c.last_lap = d.last_lap and (c.finished_at > d.finished_at or c.settled_at > d.settled_at)))
   join race_over as o on o.session_key = d.session_key
   where d.dsq
 ),

@@ -103,6 +103,9 @@ vars:
   traffic_clear_s: 5
   # Clear-air laps a car needs on a compound before its traffic is costed.
   traffic_min_clear_laps: 3
+  # traffic: tell laps run and tyre age apart only when this share of their movement (1 - r squared)
+  # isn't shared.
+  traffic_min_separation: 0.01
   battle_min_laps: 3
   battle_min_share: 0.2
   # Share of a battle a third car must be close for it to count as part of a train.
@@ -111,6 +114,9 @@ vars:
   feed_late_s: 20
   # position_changes_replay: the share of car pairs per lap a race can have in the wrong order.
   replay_max_wrong_share: 0.02
+  # grid_matches_jolpica: a larger share of car pairs in the other order and the grid was read at the
+  # wrong time; one car sent to the back late stays under it.
+  grid_max_wrong_share: 0.08
   # How close two cars at the line, in seconds, leaves their order open: lap starts are no better.
   line_clear_s: 0.5
   # What the Sporting Regulations add to the race time for a drive-through or stop-go not served.

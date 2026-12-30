@@ -3,13 +3,19 @@
 -- a neutralisation or the start don't count and break one off.
 with laps as (
   select
-    session_key,
-    driver_number,
-    lap_number,
-    date_start,
-    timestamp_add(date_start, interval cast(lap_duration * 1000 as int64) millisecond) as date_end,
-    max(lap_number) over (partition by session_key, driver_number) as last_lap
-  from {{ ref('stg_openf1__laps') }}
+    l.session_key,
+    l.driver_number,
+    l.lap_number,
+    l.date_start,
+    -- A lap with no time ends where the next begins.
+    coalesce(
+      timestamp_add(l.date_start, interval cast(l.lap_duration * 1000 as int64) millisecond),
+      if(lead(l.lap_number) over w = l.lap_number + 1, lead(l.date_start) over w, null)
+    ) as date_end,
+    coalesce(e.last_lap, max(l.lap_number) over (partition by l.session_key, l.driver_number)) as last_lap
+  from {{ ref('stg_openf1__laps') }} as l
+  left join {{ ref('race_ends') }} as e using (session_key, driver_number)
+  window w as (partition by l.session_key, l.driver_number order by l.lap_number)
 ),
 
 points as (
@@ -38,6 +44,7 @@ close_laps as (
   where g.ahead_lap_number = g.lap_number
     and g.gap_s <= {{ var('close_gap_s') }}
     and g.lap_number > 1
+    and l.date_end is not null
     and not exists (
       select 1 from {{ ref('neutralisations') }} as z
       where z.session_key = g.session_key
@@ -101,6 +108,23 @@ timed as (
     on d.session_key = r.session_key and d.driver_number = r.defender_driver_number
 ),
 
+-- Each car's first stop in the battle: the first of the two ended it.
+stops as (
+  select
+    t.session_key,
+    t.chaser_driver_number,
+    t.defender_driver_number,
+    t.first_lap,
+    min(if(v.driver_number = t.chaser_driver_number, v.lane_in, null)) as chaser_in,
+    min(if(v.driver_number = t.defender_driver_number, v.lane_in, null)) as defender_in
+  from timed as t
+  join {{ ref('pit_visits') }} as v
+    on v.session_key = t.session_key
+    and v.driver_number in (t.chaser_driver_number, t.defender_driver_number)
+    and v.lane_in between t.started_at and t.settled_by
+  group by 1, 2, 3, 4
+),
+
 results as (
   select session_key, driver_number, dnf
   from {{ ref('stg_openf1__session_result') }}
@@ -143,16 +167,8 @@ select
     ) then 'passed'
     when (rc.dnf and t.chaser_last_lap <= t.last_lap + 1) or (rd.dnf and t.defender_last_lap <= t.last_lap + 1)
       then 'retired'
-    when exists (
-      select 1 from {{ ref('pit_visits') }} as v
-      where v.session_key = t.session_key and v.driver_number = t.defender_driver_number
-        and v.lane_in between t.started_at and t.settled_by
-    ) then 'defender_pitted'
-    when exists (
-      select 1 from {{ ref('pit_visits') }} as v
-      where v.session_key = t.session_key and v.driver_number = t.chaser_driver_number
-        and v.lane_in between t.started_at and t.settled_by
-    ) then 'chaser_pitted'
+    when st.defender_in <= coalesce(st.chaser_in, st.defender_in) then 'defender_pitted'
+    when st.chaser_in is not null then 'chaser_pitted'
     when exists (
       select 1 from {{ ref('neutralisations') }} as z
       where z.session_key = t.session_key and z.started_at between t.started_at and t.settled_by
@@ -161,6 +177,7 @@ select
     else 'broken_off'
   end as battle_outcome
 from timed as t
+left join stops as st using (session_key, chaser_driver_number, defender_driver_number, first_lap)
 left join {{ ref('stint_laps') }} as sc
   on sc.session_key = t.session_key and sc.driver_number = t.chaser_driver_number and sc.lap_number = t.first_lap
 left join {{ ref('stint_laps') }} as sd

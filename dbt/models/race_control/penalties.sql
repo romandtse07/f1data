@@ -117,7 +117,10 @@ documented as (
     ses.meeting_key,
     ses.session_type,
     ses.session_name,
-    p.car_number as driver_number,
+    -- With no car on the penalty itself, it is the decision's one subject's.
+    coalesce(p.car_number, (
+      select if(count(*) = 1, max(y.car_number), null) from unnest(d.parties) as y where y.role = 'subject'
+    )) as driver_number,
     case when p.type = 'disqualification' then 'disqualified' when p.unit = 'laps' then 'lap' else p.type end
       as penalty_type,
     if(p.unit = 'laps', cast(p.amount as int64), null) as laps_deducted,
@@ -133,22 +136,25 @@ documented as (
   cross join unnest(d.penalties) as p
   where ses.session_type = 'Race'
     and (p.type in ('time', 'drive_through', 'stop_go', 'disqualification') or p.unit = 'laps')
-    and p.car_number is not null
     and not coalesce(p.suspended, false)
 ),
 
 -- A decision can be issued again: the same penalty for the same minute in another document is one,
--- though a document can give the same one more than once (nth).
+-- though a document can give the same one more than once (nth). With no minute, nothing says so.
 decisions as (
   select
     * except (document, reason),
     max(document) as document,
     any_value(reason) as reason
   from (
-    select *, row_number() over (
-      partition by document, driver_number, penalty_type, laps_deducted, penalty_seconds, incident_time
-    ) as nth
+    select
+      *,
+      if(incident_time is null, document, null) as untimed_document,
+      row_number() over (
+        partition by document, driver_number, penalty_type, laps_deducted, penalty_seconds, incident_time
+      ) as nth
     from documented
+    where driver_number is not null
   )
   group by all
 ),
