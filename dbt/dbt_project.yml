@@ -73,6 +73,8 @@ vars:
   pit_lane_repeat_s: 60
   # pit_stops: a visit longer than this isn't an ordinary stop (a red flag, a repair).
   pit_usual_max_s: 60
+  # And how far outside the visit its out-lap can start: some exits are sent late.
+  pit_match_slack_s: 60
   # pit_rows_missing: OpenF1 has no pit stops before this day; since, a race can miss this share.
   openf1_pit_from: '2023-06-02'
   pit_max_missing_share: 0.1

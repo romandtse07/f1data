@@ -55,7 +55,8 @@ models:
     description: >
       Every pit lane visit, one row each: OpenF1's own (a stop it sent twice is still two rows), and
       for races and sprints the ones it is missing, from the out-lap each left in the laps
-      (is_estimated). Read this rather than stg_openf1__pit.
+      (is_estimated). Read this rather than stg_openf1__pit. A stop whose date OpenF1 has minutes out
+      is in twice, its own row and an estimate at the right time.
     data_tests:
       - unique:
           column_name: "format('%d/%d/%t', session_key, driver_number, date)"
@@ -63,13 +64,17 @@ models:
       - name: lap_number
         description: The in-lap. OpenF1's is wrong on some stops.
       - name: date
-        description: When the car left the lane; for an estimate, the circuit's usual time after the out-lap began.
+        description: >
+          When the car left the lane; for an estimate, the circuit's usual time after the out-lap began,
+          or the restart if a red flag held it longer.
       - name: lane_duration
-        description: Seconds in the lane; for an estimate the circuit's usual, so no measure of the stop.
+        description: >
+          Seconds in the lane; for an estimate the circuit's usual, or until the restart under a red
+          flag, so no measure of the stop.
       - name: stop_duration
         description: Seconds stationary, where OpenF1 has it; null for an estimate.
       - name: changed_tyres
-        description: A new stint began with the out-lap, give or take a lap.
+        description: A new stint began with the out-lap, give or take a lap. Each stint is one stop's.
       - name: is_estimated
         description: Not in OpenF1's pit data.
         data_tests: [not_null]
