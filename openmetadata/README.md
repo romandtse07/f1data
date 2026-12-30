@@ -77,6 +77,17 @@ is off.
 
 Rerunning it changes nothing that is already in place.
 
+## From Claude Code (MCP)
+
+`.mcp.json` at the repo root points Claude Code at the server's own MCP endpoint: this machine's by
+default, another with `OM_MCP_URL` set before Claude Code starts. There is no token to set: run `/mcp`,
+pick `openmetadata` and log in in the browser. Whatever that user may change, an agent can change
+too, so use one without admin rights, and never the ingestion bot's token. With the server stopped the
+tools are just missing.
+
+Look things up there; change them here. Descriptions, codes and metrics live in the repo, and the next
+ingestion can overwrite what is edited in the catalog.
+
 ## .venv-om
 
 The ingestion CLI has its own venv, like `.venv-dbt`. From the repo root:
