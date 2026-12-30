@@ -1,0 +1,17 @@
+seeds:
+  - name: racecraft_codes
+    description: Every code the racecraft models give, by the column it is in (field).
+    columns:
+      - name: basis
+        description: >
+          What a reason for a change of place (change_type, passed_cause) rests on. record: a timing or
+          official record says so. ruling: a stewards' decision, matched by time. rule: our own
+          definition or cut-off. remainder: no other reason applied, so a missed one ends up here. Null
+          for feed_repeat and unplaced, which give no reason, and for the other fields.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [record, ruling, rule, remainder]
+          - not_null:
+              config:
+                where: "field in ('change_type', 'passed_cause') and code not in ('feed_repeat', 'unplaced')"

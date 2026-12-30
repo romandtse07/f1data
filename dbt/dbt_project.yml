@@ -66,3 +66,68 @@ vars:
   coast_min_kmh: 150
   # neutralised_laps: a race lap whose field median is this far above the session's typical lap.
   neutral_lap_ratio: 1.06
+  # position_changes: the pit lane's length in time where OpenF1 gives no lane_duration, a stop
+  # this soon after the last is the same one sent twice, and how long after the exit the feed can
+  # still report a place lost in the lane.
+  pit_lane_default_s: 30
+  pit_lane_repeat_s: 60
+  # pit_stops: a visit longer than this isn't an ordinary stop (a red flag, a repair).
+  pit_usual_max_s: 60
+  # And how far outside the visit its out-lap can start: some exits are sent late.
+  pit_match_slack_s: 60
+  # pit_rows_missing: OpenF1 has no pit stops before this day; since, a race can miss this share.
+  openf1_pit_from: '2023-06-02'
+  pit_max_missing_share: 0.1
+  pit_exit_slack_s: 5
+  # And how long before the lane it can drop a car turning in; the longest a car takes from the exit
+  # to its first segment boundary.
+  pit_entry_slack_s: 4
+  pit_rejoin_max_s: 20
+  # Place changes this soon after a safety car or VSC ends (about a lap) are the restart's; after a
+  # red flag, which has a lap before the start itself.
+  restart_window_s: 90
+  red_restart_window_s: 240
+  # neutralisations: how long after a red flag's restart is announced a start can still be called.
+  red_start_called_s: 600
+  # red_flags_found: a lap this long for the middle of the field means the race was stopped.
+  stopped_lap_s: 600
+  # A car passed on a lap this far off its own pace (against the field, over its slow_car_window_laps
+  # before, with at least slow_car_min_laps of them) was slow for a reason: damage, a puncture, a
+  # failure, a spin.
+  slow_car_ratio: 1.04
+  slow_car_window_laps: 10
+  slow_car_min_laps: 3
+  # How far back to look for the passer's gap to the car ahead.
+  gap_before_window_s: 20
+  # A place lost this soon after an incident the stewards ruled on is put down to it.
+  incident_window_s: 120
+  # crossing_swaps: two cars closer than this at a boundary could be in either order. A pass spread
+  # over more than pass_max_segments is only roughly placed, over more than pass_max_range not by them.
+  swap_clear_s: 0.1
+  pass_max_segments: 3
+  pass_max_range: 6
+  # The feed's usual lag behind the swap on track, for placing a pass by its time.
+  feed_lag_s: 3
+  # Close behind (battles, traffic's share_close) and in traffic: seconds to the car ahead.
+  close_gap_s: 1
+  traffic_gap_s: 2
+  battle_min_laps: 3
+  battle_min_share: 0.2
+  # Share of a battle a third car must be close for it to count as part of a train.
+  train_min_share: 0.5
+  # inferred_changes: how late the overtakes feed can be with a change made before the line.
+  feed_late_s: 20
+  # position_changes_replay: the share of car pairs per lap a race can have in the wrong order.
+  replay_max_wrong_share: 0.02
+  # places_match_feed: the share of laps a race's cars can start in another place than the feed has.
+  places_max_wrong_share: 0.05
+  # gaps_match_intervals: how far off a race's middle gap can be, in seconds.
+  gaps_max_median_diff_s: 0.15
+  # grid_matches_jolpica: a larger share of car pairs in the other order and the grid was read at the
+  # wrong time; one car sent to the back late stays under it.
+  grid_max_wrong_share: 0.08
+  # How close two cars at the line, in seconds, leaves their order open: lap starts are no better.
+  line_clear_s: 0.5
+  # What the Sporting Regulations add to the race time for a drive-through or stop-go not served.
+  unserved_drive_through_s: 20
+  unserved_stop_go_s: 30

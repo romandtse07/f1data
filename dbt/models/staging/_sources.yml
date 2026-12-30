@@ -34,6 +34,15 @@ sources:
       - name: weather
         identifier: openf1__weather
         description: Weather samples (about one a minute) per session; typed keys, the rest in payload (JSON).
+      - name: overtakes
+        identifier: openf1__overtakes
+        description: One row per change of place in a race or sprint, whatever caused it; typed keys, the rest in payload (JSON).
+      - name: position
+        identifier: openf1__position
+        description: One row per change of a car's place in a session; typed keys, the rest in payload (JSON).
+      - name: session_result
+        identifier: openf1__session_result
+        description: One row per car's classification in a session; typed keys, the rest in payload (JSON).
       - name: intervals
         identifier: openf1__intervals
         description: Gaps to the leader and to the car ahead (a few seconds apart) per race session and driver, typed columns.
@@ -81,6 +90,12 @@ sources:
         description: >
           One row per season document PDF (stewards' decisions, classifications, notes...), from the
           metadata fia_documents_download keeps on it, classified from its title (f1data.fia.document_index).
+      - name: decisions
+        identifier: fia__decisions
+        description: >
+          One row per stewards' decision, read from its PDF (f1data.fia.decisions): outcome,
+          parties, penalties and citations. In penalties, amount is in seconds only where unit says
+          so, and a lap_time_deleted isn't a penalty as such.
       - name: regulation_provisions
         identifier: fia__regulation_provisions
         description: >

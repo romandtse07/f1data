@@ -9,7 +9,7 @@ with laps as (
 -- OpenF1 sometimes sends a stop twice: one row per in-lap.
 pits as (
   select *
-  from {{ ref('stg_openf1__pit') }}
+  from {{ ref('pit_stops') }}
   qualify row_number() over (partition by session_key, driver_number, lap_number order by date) = 1
 )
 
@@ -19,7 +19,7 @@ select
   il.circuit_key,
   p.driver_number,
   p.lap_number as in_lap,
-  p.lane_duration,
+  if(p.is_estimated, null, p.lane_duration) as lane_duration,
   p.stop_duration,
   il.stint_number as stint_before,
   il.compound as compound_before,

@@ -26,7 +26,38 @@ models:
         data_tests: [not_null]
 
   - name: stg_openf1__pit
-    description: OpenF1 pit stops. In a race, lap_number is the in-lap; stop_duration only from 2024.
+    description: OpenF1 pit stops; date is the pit exit. In a race, lap_number is the in-lap (wrong on some stops); stop_duration only from 2024.
+    columns:
+      - name: session_key
+        data_tests: [not_null]
+      - name: driver_number
+        data_tests: [not_null]
+
+  - name: stg_openf1__overtakes
+    description: >
+      OpenF1 overtakes, exact repeats kept once: every change of place in a race or sprint, pit
+      stops and retirements included (position_changes sorts them).
+    columns:
+      - name: session_key
+        data_tests: [not_null]
+      - name: overtaking_driver_number
+        data_tests: [not_null]
+      - name: overtaken_driver_number
+        data_tests: [not_null]
+
+  - name: stg_openf1__position
+    description: OpenF1 running order, one row per change of a car's place, from the grid on.
+    columns:
+      - name: session_key
+        data_tests: [not_null]
+      - name: driver_number
+        data_tests: [not_null]
+
+  - name: stg_openf1__session_result
+    description: OpenF1 classification per session and car; position is null for a car not classified.
+    data_tests:
+      - unique:
+          column_name: "format('%d/%d', session_key, driver_number)"
     columns:
       - name: session_key
         data_tests: [not_null]

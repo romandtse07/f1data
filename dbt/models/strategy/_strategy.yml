@@ -50,3 +50,59 @@ models:
     data_tests:
       - unique:
           column_name: "format('%d/%d/%d', session_key, driver_number, in_lap)"
+
+  - name: pit_stops
+    description: >
+      Every pit lane visit, one row each: OpenF1's own (a stop it sent twice is still two rows), and
+      for races and sprints the ones it is missing, from the out-lap each left in the laps
+      (is_estimated). Read this rather than stg_openf1__pit. A stop whose date OpenF1 has minutes out
+      is in twice, its own row and an estimate at the right time.
+    data_tests:
+      - unique:
+          column_name: "format('%d/%d/%t', session_key, driver_number, date)"
+    columns:
+      - name: lap_number
+        description: The in-lap. OpenF1's is wrong on some stops.
+      - name: date
+        description: >
+          When the car left the lane; for an estimate, the circuit's usual time after the out-lap began,
+          or the restart if a red flag held it longer.
+      - name: lane_duration
+        description: >
+          Seconds in the lane; for an estimate the circuit's usual, or until the restart under a red
+          flag, so no measure of the stop.
+      - name: stop_duration
+        description: Seconds stationary, where OpenF1 has it; null for an estimate.
+      - name: changed_tyres
+        description: A new stint began with the out-lap, give or take a lap. Each stint is one stop's.
+      - name: is_estimated
+        description: Not in OpenF1's pit data.
+        data_tests: [not_null]
+
+  - name: pit_visits
+    description: >
+      Race and sprint pit lane visits by time, one row each, with whether a penalty was served in it.
+    data_tests:
+      - unique:
+          column_name: "format('%d/%d/%t', session_key, driver_number, lane_out)"
+    columns:
+      - name: session_key
+        data_tests: [not_null]
+      - name: driver_number
+        data_tests: [not_null]
+      - name: lane_in
+        data_tests: [not_null]
+      - name: lane_out
+        data_tests: [not_null]
+      - name: loses_from
+        description: From when a place lost is down to the visit, just before lane_in (pit_entry_slack_s).
+      - name: loses_until
+        description: >
+          Until when it is: the car's first segment boundary back on track, or pit_exit_slack_s after
+          the exit if later.
+      - name: is_penalty
+        description: A drive-through or stop-go, no stop for tyres.
+      - name: is_estimated
+        description: As in pit_stops; lane_in and lane_out are then only about right.
+      - name: holds_time_penalty
+        description: A stop that also held the car for a time penalty.
