@@ -32,6 +32,7 @@ external table gets made.
 """
 
 from airflow.sdk import Param, dag, get_current_context, task
+from airflow.sdk.exceptions import AirflowFailException
 from google.api_core.exceptions import NotFound
 from include.lineage import Bronze, Lake, declare, flow
 from include.gcloud_bronze import bronze_rows, bronze_table
@@ -125,11 +126,11 @@ def select_sessions(params=None):
     forced = {int(k) for k in params["session_keys"] or []}
     unknown = forced - in_scope
     if unknown:
-        raise ValueError(f"session_keys without location data or a {METHOD} centerline: {sorted(unknown)}")
+        raise AirflowFailException(f"session_keys without location data or a {METHOD} centerline: {sorted(unknown)}")
     meetings = {int(m) for m in params["meeting_keys"] or []}
     unknown = meetings - {meeting_of[k] for k in in_scope}
     if unknown:
-        raise ValueError(f"meeting_keys with no session with location data and a {METHOD} centerline: {sorted(unknown)}")
+        raise AirflowFailException(f"meeting_keys with no session with location data and a {METHOD} centerline: {sorted(unknown)}")
     forced |= {k for k in in_scope if meeting_of[k] in meetings}
 
     columns = ["meeting_key", "point", "x_m", "y_m", "method"]
@@ -232,8 +233,11 @@ def all_sessions_computed(uploads):
         "meeting_keys": Param(None, type=["array", "null"],
                               description="Compute every session of these meetings even if done (on top of max_sessions)"),
         "max_sessions": Param(50, type="integer", minimum=0,
-                              description="Most due sessions to compute this run, newest first"),
-        "recompute_all": Param(False, type="boolean", description="Treat every session in scope as due"),
+                              description="Most due sessions to compute this run, newest first, besides the named ones "
+                                          "(0 = only session_keys/meeting_keys)"),
+        "recompute_all": Param(False, type="boolean",
+                               description="Treat every session with location data as due, not only "
+                                           "session_keys/meeting_keys (max_sessions still caps them)"),
     },
 )
 def track_crossings():
