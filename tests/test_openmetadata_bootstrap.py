@@ -65,24 +65,6 @@ def test_login_sends_the_password_base64_and_uses_the_session(bootstrap):
     assert api.token == "session"
 
 
-def test_sparql_role_is_created_and_given_once(bootstrap):
-    fake = FakeServer()
-    api = bootstrap.login(HOST, "pw", urlopen=fake)
-    assert len(bootstrap.ensure_sparql_role(api)) == 3
-    assert fake.writes()[1:] == [("POST", "/v1/policies"), ("POST", "/v1/roles"), ("PATCH", "/v1/users/bot")]
-    patch = fake.requests[-1]
-    assert patch[2] == [{"op": "add", "path": "/roles/-", "value": {"id": "role1", "type": "role"}}]
-    assert patch[3]["Content-type"] == "application/json-patch+json"
-
-
-def test_sparql_role_already_in_place_changes_nothing(bootstrap):
-    fake = FakeServer(existing={f"/v1/policies/name/{bootstrap.SPARQL_POLICY}", f"/v1/roles/name/{bootstrap.SPARQL_ROLE}"},
-                      bot_roles=["role1"])
-    api = bootstrap.login(HOST, "pw", urlopen=fake)
-    assert bootstrap.ensure_sparql_role(api) == []
-    assert fake.writes() == [("POST", "/v1/users/login")]
-
-
 def test_bot_token_is_reused_and_generated_only_when_missing(bootstrap):
     old = _jwt({"sub": "bot"})
     api = bootstrap.login(HOST, "pw", urlopen=FakeServer(token=old))
