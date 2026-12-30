@@ -86,7 +86,7 @@ def test_reports_are_created_before_tables_are_attached(scripts):
 
         def put(self, path, body):
             sent.append((path, body))
-            return {"status": "success"} if path.endswith("/assets/add") else {}
+            return {"status": "success"} if path.endswith("/assets/add") else {"id": "i", **body}
 
     scripts.reports.register(Api(), "proj")
     paths = [path for path, _ in sent]
@@ -94,6 +94,27 @@ def test_reports_are_created_before_tables_are_attached(scripts):
     # a data product refuses tables outside its domain
     assert paths.index("/v1/domains/formula1/assets/add") < paths.index("/v1/dataProducts/race_reports/assets/add")
     assert dict(sent)["/v1/metrics/net_places/assets/add"]["assets"][0] == {"id": "fact_place_changes", "type": "table"}
+
+
+def test_a_changed_description_is_patched_where_put_keeps_the_old_one(scripts):
+    patched = []
+
+    class Api:
+        def entity_id(self, ref):
+            return "t"
+
+        def put(self, path, body):
+            if path.endswith("/assets/add"):
+                return {"status": "success"}
+            kept = "old text" if body["name"] == "net_places" else body["description"]
+            return {"id": body["name"], "description": kept}
+
+        def _call(self, method, path, body=None):
+            patched.append((method, path, body))
+
+    scripts.reports.register(Api(), "proj")
+    wanted = next(m.description for m in scripts.reports.METRICS if m.name == "net_places")
+    assert patched == [("PATCH", "/v1/metrics/net_places", [{"op": "replace", "path": "/description", "value": wanted}])]
 
 
 def test_reports_need_the_gold_tables_ingested(scripts):

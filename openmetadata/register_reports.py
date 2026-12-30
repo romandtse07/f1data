@@ -102,7 +102,11 @@ def register(api, project: str) -> None:
         if ids[table] is None:
             raise LookupError(f"OpenMetadata has no {fqn}: run the bigquery step first")
     for path, body in entity_requests():
-        api.put(path, body)
+        stored = api.put(path, body)
+        # A bot's PUT leaves a description that is already there as it is, without an error (2.1.2).
+        if stored["description"] != body["description"]:
+            change = {"op": "replace", "path": "/description", "value": body["description"]}
+            api._call("PATCH", f"{path}/{stored['id']}", [change])
     for path, tables in asset_requests():
         result = api.put(path, {"assets": [{"id": ids[t], "type": TABLE} for t in tables]})
         if result.get("status", "success") != "success":
