@@ -1,4 +1,3 @@
-{{ config(materialized='view') }}
 -- Changes of place OpenF1's overtakes miss, by the evidence for them (source). None comes from the
 -- running order or the classification, so those can check the result.
 --   line_order: two cars start a lap (or finish) in another order than the lap before and the
