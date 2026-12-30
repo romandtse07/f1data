@@ -19,6 +19,8 @@ import os
 import shutil
 import subprocess
 import sys
+import urllib.error
+import urllib.parse
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -143,28 +145,31 @@ def clear_dag_lineage(api) -> int:
 
 
 def prune_dbt_lineage(api, parents: dict[str, set[str]]) -> list[tuple[str, str]]:
-    """Delete the edges dbt's ingestion drew into a model from tables it no longer reads.
+    """Delete the edges dbt's ingestion drew into a table from tables its model no longer reads.
 
     The ingestion only adds edges. `parents` is f1data.openmetadata.dbt_model_parents of the manifest
-    just ingested; edges from anything but dbt (a DAG, one drawn by hand) stay. Returns the
+    just ingested. Goes through every table in the datasets dbt builds into, so one whose model is gone
+    loses its edges too. Edges from anything but dbt (a DAG, one drawn by hand) stay. Returns the
     (from, to) FQNs deleted.
     """
-    from f1data.openmetadata import TABLE, EntityRef
-
     pruned = []
-    for model, reads in parents.items():
-        model_id = api.entity_id(EntityRef(TABLE, model))
-        if model_id is None:
-            continue
-        found = api._call("GET", f"/v1/lineage/table/{model_id}?upstreamDepth=1&downstreamDepth=0")
-        fqns = {node["id"]: node["fullyQualifiedName"] for node in found.get("nodes") or []}
-        for edge in found.get("upstreamEdges") or []:
-            source_id = edge["fromEntity"]
-            if (edge.get("lineageDetails") or {}).get("source") != DBT_LINEAGE or source_id not in fqns:
-                continue
-            if edge["toEntity"] == model_id and fqns[source_id] not in reads:
-                api._call("DELETE", f"/v1/lineage/table/{source_id}/table/{model_id}")
-                pruned.append((fqns[source_id], model))
+    for dataset in sorted({model.rpartition(".")[0] for model in parents}):
+        schema = urllib.parse.quote(dataset, safe="")
+        for table in api._call("GET", f"/v1/tables?databaseSchema={schema}&limit=1000").get("data", []):
+            table_id, reads = table["id"], parents.get(table["fullyQualifiedName"], set())
+            found = api._call("GET", f"/v1/lineage/table/{table_id}?upstreamDepth=1&downstreamDepth=0")
+            fqns = {node["id"]: node["fullyQualifiedName"] for node in found.get("nodes") or []}
+            for edge in found.get("upstreamEdges") or []:
+                source_id = edge["fromEntity"]
+                if (edge.get("lineageDetails") or {}).get("source") != DBT_LINEAGE or source_id not in fqns:
+                    continue
+                if edge["toEntity"] == table_id and fqns[source_id] not in reads:
+                    try:
+                        api._call("DELETE", f"/v1/lineage/table/{source_id}/table/{table_id}")
+                    except urllib.error.HTTPError as e:
+                        if e.code != 404:  # already gone
+                            raise
+                    pruned.append((fqns[source_id], table["fullyQualifiedName"]))
     return pruned
 
 
