@@ -99,6 +99,41 @@ def test_refresh_takes_the_token_from_the_environment_without_an_env_file(script
     assert scripts.refresh.settings({"OM_BOT_JWT": "jwt"}, {}, {})["OM_BOT_JWT"] == "jwt"
 
 
+def test_dbt_edges_are_pruned_only_after_the_ingestion(scripts):
+    conf = scripts.refresh.settings({}, {"OM_BOT_JWT": "jwt"}, {})
+    run = scripts.refresh.commands(["dbt"], conf, python="py", metadata="md", dbt_ready=True)
+    assert run == [["md", "ingest", "-c", "workflows/dbt.yaml"], ["py", "refresh.py", "--prune-dbt-lineage"]]
+    assert scripts.refresh.commands(["dbt"], conf, python="py", metadata="md", dbt_ready=False) == []
+
+
+def test_prune_dbt_lineage_deletes_only_dbts_outdated_edges(scripts):
+    deleted = []
+    lineage = {
+        "nodes": [{"id": i, "fullyQualifiedName": i.upper()} for i in ("kept", "old", "dag", "hand", "model")],
+        "upstreamEdges": [
+            {"fromEntity": "kept", "toEntity": "model", "lineageDetails": {"source": "DbtLineage"}},
+            {"fromEntity": "old", "toEntity": "model", "lineageDetails": {"source": "DbtLineage"}},
+            {"fromEntity": "dag", "toEntity": "model", "lineageDetails": {"source": "PipelineLineage"}},
+            {"fromEntity": "hand", "toEntity": "model"},
+        ],
+    }
+
+    class Api:
+        def entity_id(self, ref):
+            return {"MODEL": "model"}.get(ref.fqn)
+
+        def _call(self, method, path, body=None):
+            if method == "DELETE":
+                deleted.append(path)
+                return {}
+            return lineage
+
+    # a model OpenMetadata doesn't have is skipped
+    pruned = scripts.refresh.prune_dbt_lineage(Api(), {"MODEL": {"KEPT"}, "NOT_INGESTED": set()})
+    assert pruned == [("OLD", "MODEL")]
+    assert deleted == ["/v1/lineage/table/old/table/model"]
+
+
 def test_clear_dag_lineage_deletes_each_dags_edges_once(scripts):
     sent = []
 

@@ -162,7 +162,11 @@ VM's own service account as the ADC source. Profiling and sample data are off: n
    Push-Location ..\dbt; dbt docs generate "--target-path" target/docs; Pop-Location
    $env:DBT_TARGET = (Resolve-Path ..\dbt\target).Path -replace '\\', '/'
    ..\.venv-om\Scripts\metadata ingest -c workflows\dbt.yaml
+   ..\.venv\Scripts\python refresh.py "--prune-dbt-lineage"
    ```
+
+   The ingestion only adds edges, so the last command deletes the dbt edges into each model that
+   the manifest no longer has. Edges that didn't come from dbt stay.
 5. **Airflow**: the DAGs and their declared lineage, from the local stack's metadata database
    (`astro dev start` in `airflow/` first). The connector imports Airflow itself, which doesn't run on
    Windows, so it runs in the image in `ingestion/` (same Airflow version as the stack), reaching the

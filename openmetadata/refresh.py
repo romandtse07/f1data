@@ -4,7 +4,8 @@
 
 Steps (all by default, in this order): apis, bigquery, lake, dbt, airflow. Entities come before the
 lineage that points at them: the API endpoints, tables and containers first, then dbt's model
-lineage, then the DAGs with their declared edges. dbt is skipped while dbt/target has no
+lineage (deleting the model edges dbt no longer has), then the DAGs with their declared edges.
+dbt is skipped while dbt/target has no
 build and docs (README.md). The Airflow step needs the local stack up (its metadata
 database) and runs in the openmetadata/ingestion image, built on first use.
 
@@ -24,10 +25,12 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 STEPS = ("apis", "bigquery", "lake", "dbt", "airflow")
 IMAGE = "f1data-om-ingestion"
+# How OpenMetadata marks the edges its dbt ingestion draws.
+DBT_LINEAGE = "DbtLineage"
 # The local Astro stack's metadata database and UI (airflow/README.md); the database as the
 # ingestion container reaches the host.
 DEFAULTS = {
-    "OM_HOST_PORT": "http://localhost:8585/api",
+    "OM_HOST_PORT": "http://127.0.0.1:8585/api",  # as om_api.DEFAULT_HOST
     "AIRFLOW_HOST_PORT": "http://localhost:8080",
     "AIRFLOW_DB_HOST_PORT": "host.docker.internal:5432",
     "AIRFLOW_DB_USER": "postgres",
@@ -105,6 +108,7 @@ def commands(steps, conf: dict[str, str], *, python: str, metadata: str, dbt_rea
             run.append([metadata, "ingest", "-c", "workflows/gcs.yaml"])
         elif step == "dbt" and dbt_ready:
             run.append([metadata, "ingest", "-c", "workflows/dbt.yaml"])
+            run.append([python, "refresh.py", "--prune-dbt-lineage"])
         elif step == "airflow":
             env = []
             for name in CONTAINER_ENV:
@@ -136,6 +140,32 @@ def clear_dag_lineage(api) -> int:
     for pipeline in found.get("data", []):
         api._call("DELETE", f"/v1/lineage/pipeline/{pipeline['id']}/type/PipelineLineage")
     return len(found.get("data", []))
+
+
+def prune_dbt_lineage(api, parents: dict[str, set[str]]) -> list[tuple[str, str]]:
+    """Delete the edges dbt's ingestion drew into a model from tables it no longer reads.
+
+    The ingestion only adds edges. `parents` is f1data.openmetadata.dbt_model_parents of the manifest
+    just ingested; edges from anything but dbt (a DAG, one drawn by hand) stay. Returns the
+    (from, to) FQNs deleted.
+    """
+    from f1data.openmetadata import TABLE, EntityRef
+
+    pruned = []
+    for model, reads in parents.items():
+        model_id = api.entity_id(EntityRef(TABLE, model))
+        if model_id is None:
+            continue
+        found = api._call("GET", f"/v1/lineage/table/{model_id}?upstreamDepth=1&downstreamDepth=0")
+        fqns = {node["id"]: node["fullyQualifiedName"] for node in found.get("nodes") or []}
+        for edge in found.get("upstreamEdges") or []:
+            source_id = edge["fromEntity"]
+            if (edge.get("lineageDetails") or {}).get("source") != DBT_LINEAGE or source_id not in fqns:
+                continue
+            if edge["toEntity"] == model_id and fqns[source_id] not in reads:
+                api._call("DELETE", f"/v1/lineage/table/{source_id}/table/{model_id}")
+                pruned.append((fqns[source_id], model))
+    return pruned
 
 
 def tofu_outputs() -> dict[str, str]:
@@ -174,13 +204,23 @@ def main(argv=None) -> int:
     parser.add_argument("steps", nargs="*", metavar="STEP", help=f"some of {', '.join(STEPS)} (default: all)")
     parser.add_argument("--dry-run", action="store_true", help="print the commands, run nothing")
     parser.add_argument("--clear-dag-lineage", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--prune-dbt-lineage", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
-    if args.clear_dag_lineage:  # the airflow step's first command
+    if args.clear_dag_lineage or args.prune_dbt_lineage:  # commands of the airflow and dbt steps
         sys.path.insert(0, str(HERE))
         from om_api import DEFAULT_HOST, OpenMetadataApi
 
         api = OpenMetadataApi(os.environ.get("OM_HOST_PORT", DEFAULT_HOST), os.environ["OM_BOT_JWT"])
-        print(f"cleared the lineage of {clear_dag_lineage(api)} DAGs")
+        if args.clear_dag_lineage:
+            print(f"cleared the lineage of {clear_dag_lineage(api)} DAGs")
+        if args.prune_dbt_lineage:
+            from f1data.openmetadata import dbt_model_parents
+
+            manifest = Path(os.environ["DBT_TARGET"]) / "manifest.json"
+            pruned = prune_dbt_lineage(api, dbt_model_parents(json.loads(manifest.read_text(encoding="utf-8"))))
+            print(f"deleted {len(pruned)} dbt edges the manifest no longer has")
+            for source, model in pruned:
+                print(f"  {source} -> {model}")
         return 0
     unknown = [s for s in args.steps if s not in STEPS]
     if unknown:

@@ -168,3 +168,20 @@ def test_xlet_is_the_shape_the_airflow_connector_reads():
     assert xlet(container("openf1/laps"), "k") == {"entity": "container", "fqn": "f1data_lake.bkt.openf1/laps", "key": "k"}
     with pytest.raises(ValueError):
         xlet(container("openf1/laps"), "")
+
+
+def test_dbt_model_parents_names_models_seeds_and_sources_but_not_tests():
+    from f1data.openmetadata import dbt_model_parents
+
+    def node(kind, schema, **names):
+        return {"resource_type": kind, "database": "proj", "schema": schema, **names}
+
+    manifest = {
+        "nodes": {"model.a": node("model", "silver", alias="d__a", name="a"),
+                  "seed.s": node("seed", "silver", alias="d__s", name="s"),
+                  "test.t": node("test", "silver", alias="t", name="t")},
+        "sources": {"source.x": node("source", "bronze", identifier="x__y", name="y")},
+        "parent_map": {"model.a": ["seed.s", "source.x"], "seed.s": [], "test.t": ["model.a"], "source.x": []},
+    }
+    assert dbt_model_parents(manifest) == {
+        "f1data_bigquery.proj.silver.d__a": {"f1data_bigquery.proj.silver.d__s", "f1data_bigquery.proj.bronze.x__y"}}
