@@ -66,3 +66,53 @@ vars:
   coast_min_kmh: 150
   # neutralised_laps: a race lap whose field median is this far above the session's typical lap.
   neutral_lap_ratio: 1.06
+  # position_changes: the pit lane's length in time where OpenF1 gives no lane_duration, a stop
+  # this soon after the last is the same one sent twice, and how long after the exit the feed can
+  # still report a place lost in the lane.
+  pit_lane_default_s: 30
+  pit_lane_repeat_s: 60
+  pit_exit_slack_s: 5
+  # And how long before the lane it can drop a car turning in; the longest a car takes from the exit
+  # to its first segment boundary.
+  pit_entry_slack_s: 4
+  pit_rejoin_max_s: 20
+  # Place changes this soon after a safety car or VSC ends (about a lap) are the restart's; after a
+  # red flag, which has a lap before the start itself.
+  restart_window_s: 90
+  red_restart_window_s: 240
+  # A car passed on a lap this far off its own pace (against the field, over its slow_car_window_laps
+  # before, with at least slow_car_min_laps of them) was slow for a reason: damage, a puncture, a
+  # failure, a spin.
+  slow_car_ratio: 1.04
+  slow_car_window_laps: 10
+  slow_car_min_laps: 3
+  # How far back to look for the passer's gap to the car ahead.
+  gap_before_window_s: 20
+  # A place lost this soon after an incident the stewards ruled on is put down to it.
+  incident_window_s: 120
+  # crossing_swaps: two cars closer than this at a boundary could be in either order. A pass spread
+  # over more than pass_max_segments is only roughly placed, over more than pass_max_range not by them.
+  swap_clear_s: 0.1
+  pass_max_segments: 3
+  pass_max_range: 6
+  # The feed's usual lag behind the swap on track, for placing a pass by its time.
+  feed_lag_s: 3
+  # Close behind (battles, traffic's share_close), in traffic, and in clear air: seconds to the car ahead.
+  close_gap_s: 1
+  traffic_gap_s: 2
+  traffic_clear_s: 5
+  # Clear-air laps a car needs on a compound before its traffic is costed.
+  traffic_min_clear_laps: 3
+  battle_min_laps: 3
+  battle_min_share: 0.2
+  # Share of a battle a third car must be close for it to count as part of a train.
+  train_min_share: 0.5
+  # inferred_changes: how late the overtakes feed can be with a change made before the line.
+  feed_late_s: 20
+  # position_changes_replay: the share of car pairs per lap a race can have in the wrong order.
+  replay_max_wrong_share: 0.02
+  # How close two cars at the line, in seconds, leaves their order open: lap starts are no better.
+  line_clear_s: 0.5
+  # What the Sporting Regulations add to the race time for a drive-through or stop-go not served.
+  unserved_drive_through_s: 20
+  unserved_stop_go_s: 30

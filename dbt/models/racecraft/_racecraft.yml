@@ -1,0 +1,281 @@
+models:
+  - name: position_changes
+    description: >
+      Every change of place in a race or sprint, the feed's and those it misses, one row per car passed, with what caused it
+      (change_type, codes in racecraft_codes). Passes on merit are on_track, with on_track_offset,
+      pit_undercut and pit_overcut beside them; the rest is lap 1, pit cycles, neutralisations and
+      retirements. Leave feed_repeat out of any count: those places never changed hands. Pit visits are matched by time, not by OpenF1's lap number.
+    data_tests:
+      - unique:
+          column_name: "format('%d/%t/%d/%d', session_key, changed_at, passing_driver_number, passed_driver_number)"
+    columns:
+      - name: session_key
+        data_tests: [not_null]
+      - name: source
+        description: The evidence for it, feed or one of inferred_changes' (codes in racecraft_codes).
+        data_tests:
+          - not_null
+          - in_racecraft_codes:
+              arguments:
+                field: source
+      - name: position
+        description: The passer's running place after it, not its finish; null for all but the feed's.
+      - name: pass_segment
+        description: >
+          The segment (track segments) the pass began in: the last one the passed car was still clearly
+          ahead at the start of, so a move under braking is on the straight before. Null where the
+          session's positions are too poor, or neither the crossings nor the feed's time place it.
+      - name: pass_segments_spanned
+        description: Segments from pass_segment on it could have been in; 1 is that one, null for feed_time.
+      - name: pass_located_by
+        description: How far to trust pass_segment (codes in racecraft_codes); feed_time is an estimate.
+        data_tests:
+          - in_racecraft_codes:
+              arguments:
+                field: pass_located_by
+      - name: change_type
+        description: The first that fits, in the model's order.
+        data_tests:
+          - not_null
+          - in_racecraft_codes:
+              arguments:
+                field: change_type
+      - name: is_neutralised
+        description: Under a safety car, VSC or red flag, whatever the change_type (neutralisations).
+      - name: passed_holding_time_penalty
+        description: The passed car was in the pit lane for a stop that also held it for a time penalty.
+      - name: passed_pace_vs_own
+        description: >
+          The passed car's lap against the field's, over its own median for the laps before; above 1
+          is slower than it had been. Null on lap 1 and the next few, near a stop or a
+          neutralisation, and for a lap with no time, where a slow car can't be told.
+      - name: passing_stops
+        description: Tyre stops the passer had finished; a drive-through or stop-go isn't one.
+      - name: passed_stops
+        description: Tyre stops the passed car had made, the one it is in included.
+      - name: gap_before_s
+        description: >
+          The passer's gap to the car ahead in the seconds before, which on lap 1 or in a queue
+          need not be the car it passed. Null for the leader or with no sample.
+      - name: regained_at
+        description: When the passed car first took the place back, if it did.
+      - name: passed_incident_fault
+        description: >
+          The passed car's fault in an incident the stewards ruled on, if the place went within
+          incident_window_s of it; null otherwise.
+        data_tests:
+          - in_race_control_codes:
+              arguments:
+                field: fault
+      - name: passing_cause
+        description: What race_ledger books the place won to, the change_type; null for feed_repeat.
+      - name: passed_cause
+        description: >
+          What it books the place lost to: the incident where the stewards ruled on one shortly before
+          (not for their own decisions at the finish), else the change_type; null for feed_repeat.
+        data_tests:
+          - in_racecraft_codes:
+              arguments:
+                field: change_type
+                or_field: passed_cause
+
+  - name: race_ledger
+    description: >
+      One row per car in a race or sprint: its places from grid to classification, won (positive)
+      and lost by cause. Each net_ cause is a sum over position_changes, +1 where the car is the
+      passer and passing_cause is that cause, -1 where it is the passed car and passed_cause is.
+      net_retirement counts a car's own places lost as it stops as well as those gained from others.
+    data_tests:
+      - unique:
+          column_name: "format('%d/%d', session_key, driver_number)"
+    columns:
+      - name: session_key
+        data_tests: [not_null]
+      - name: grid_position
+        description: As in race_ends.
+      - name: date_start
+        description: The session's start, as scheduled.
+      - name: finish_position
+        description: As classified; null for a car that wasn't.
+      - name: net_pit_neutralised
+        description: The part of the pit_ causes' columns made under a neutralisation (a cheap stop); already in them.
+      - name: net_own_penalty_stop
+        description: >
+          Places lost during a stop that also held the car for a time penalty; already in the pit_
+          causes' columns. Some would have gone in the stop anyway.
+      - name: net_incident_not_at_fault
+        description: Places lost soon after an incident another car was penalised for.
+      - name: net_after_flag_own
+        description: The part of net_penalty_at_finish and net_disqualified this car lost, zero or negative; already in them.
+      - name: net_after_flag_others
+        description: The part it gained from others' penalties and disqualifications; already in them.
+      - name: penalty_seconds_added
+        description: The car's penalties added to its race time (penalties).
+      - name: net_unexplained
+        description: >
+          What the changes don't account for between the grid and the classification. The classification
+          makes no change, so anything but 0 is a real gap: a penalty not on record or timing data that is off.
+
+  - name: race_ends
+    description: >
+      Both ends of each car's race or sprint: its grid place, as OpenF1's running order had it before
+      the first lap, and its last lap. No finishing place is in it.
+    data_tests:
+      - unique:
+          column_name: "format('%d/%d', session_key, driver_number)"
+    columns:
+      - name: session_key
+        data_tests: [not_null]
+      - name: driver_number
+        data_tests: [not_null]
+      - name: started_at
+        description: When the first lap began.
+      - name: grid_position
+        description: Order before the start, so never 0, as Jolpica's grid is for a pit-lane start.
+        data_tests: [not_null]
+      - name: last_lap
+        description: The last lap completed; null for a car with none.
+      - name: finished_at
+        description: When it crossed the line at the end of last_lap, whether or not that was the flag.
+      - name: official_seconds_added
+        description: >
+          Penalty seconds in the official race time, from its gaps against those at the line. Null
+          for a lapped car, which has no official gap, or where the difference isn't a multiple of five.
+
+  - name: crossing_swaps
+    description: >
+      Where two cars' order at the same race distance changed between segment crossings. Noisy on its
+      own, most of all where the positions are off (a badly placed car swaps with all around it):
+      for placing a pass known otherwise, not for counting passes.
+    columns:
+      - name: session_key
+        data_tests: [not_null]
+      - name: passing_driver_number
+        data_tests: [not_null]
+      - name: passed_driver_number
+        data_tests: [not_null]
+      - name: segment
+        description: >
+          The segment starting at the last point the passed car was still ahead; the first one for a
+          place changed between the grid and there.
+      - name: segments_spanned
+        description: Segments between the two points where the order is clear.
+
+  - name: inferred_changes
+    description: >
+      Changes of place OpenF1's overtakes miss, each with the evidence for it (source). None is made
+      from the running order or the classification, so those can check the result.
+    data_tests:
+      - unique:
+          column_name: "format('%d/%t/%d/%d', session_key, date, passing_driver_number, passed_driver_number)"
+    columns:
+      - name: session_key
+        data_tests: [not_null]
+      - name: passing_driver_number
+        data_tests: [not_null]
+      - name: passed_driver_number
+        data_tests: [not_null]
+      - name: source
+        description: Codes in racecraft_codes.
+        data_tests:
+          - not_null
+          - in_racecraft_codes:
+              arguments:
+                field: source
+      - name: date
+        description: >
+          When crossing_swaps saw it, else when both cars had crossed the line. A disqualification is
+          put just after the last car is home, though it was decided later.
+        data_tests: [not_null]
+
+  - name: gaps_ahead
+    description: >
+      The car on the road ahead at every segment boundary of a race or sprint, on whatever lap, and
+      the time to it. None where nobody is ahead for a whole lap, in the pit lane, or in a session
+      whose positions are unusable.
+    data_tests:
+      - unique:
+          column_name: "format('%d/%d/%d/%d/%t', session_key, driver_number, lap_number, segment, crossed_at)"
+    columns:
+      - name: session_key
+        data_tests: [not_null]
+      - name: driver_number
+        data_tests: [not_null]
+      - name: ahead_driver_number
+        data_tests: [not_null]
+      - name: ahead_lap_number
+        description: Below lap_number, a car being lapped; above it, one that has lapped this car.
+      - name: gap_s
+        description: Seconds since the car ahead passed the same point.
+        data_tests: [not_null]
+      - name: train_position
+        description: Place in a train, cars on the same lap each within close_gap_s of the next; 1 leads it, or is alone.
+      - name: train_size
+        description: Cars in that train; 1 for a car alone.
+
+  - name: traffic
+    description: >
+      One row per green lap of a race or sprint: how much of it was run behind another car, and the
+      time that cost against the car's own clear air, corrected for fuel and tyre age. One lap's
+      cost is noisy, and it is missing more often for cars seldom in clear air: check how many
+      laps have one before comparing teams.
+    data_tests:
+      - unique:
+          column_name: "format('%d/%d/%d', session_key, driver_number, lap_number)"
+    columns:
+      - name: session_key
+        data_tests: [not_null]
+      - name: driver_number
+        data_tests: [not_null]
+      - name: lap_number
+        data_tests: [not_null]
+      - name: share_close
+        description: Share of the lap's segments started within close_gap_s of the car ahead.
+      - name: share_in_traffic
+        description: Within traffic_gap_s.
+      - name: share_behind_lapped_cars
+        description: The part of share_in_traffic behind a car being lapped.
+      - name: traffic_cost_s
+        description: >
+          Seconds lost in the segments in traffic; negative when they were quicker than clear air (a
+          tow, a fresh push). Null where the car has too few clear laps on the compound, or the
+          lap's segments aren't clean.
+      - name: lapped_cars_cost_s
+        description: The part of traffic_cost_s behind cars being lapped.
+
+  - name: battles
+    description: >
+      One row per spell of a car close behind another on the same lap: battle_min_laps laps running
+      or more, within close_gap_s for battle_min_share of each. A battle that swaps round is one
+      row each way, and a train is a row for each pair in it (battle_context).
+    data_tests:
+      - unique:
+          column_name: "format('%d/%d/%d/%d', session_key, chaser_driver_number, defender_driver_number, first_lap)"
+    columns:
+      - name: session_key
+        data_tests: [not_null]
+      - name: chaser_driver_number
+        data_tests: [not_null]
+      - name: defender_driver_number
+        data_tests: [not_null]
+      - name: avg_gap_s
+        description: Over the points within close_gap_s only.
+      - name: battle_context
+        description: Whether a third car was part of it, from the two shares below (train_min_share).
+        data_tests:
+          - not_null
+          - in_racecraft_codes:
+              arguments:
+                field: battle_context
+      - name: defender_chasing_share
+        description: Share of the battle the defender was itself close behind another car.
+      - name: chaser_chased_share
+        description: Share of the battle another car was close behind the chaser.
+      - name: chaser_tyre_age
+        description: At the first lap, as defender_tyre_age and the compounds.
+      - name: battle_outcome
+        data_tests:
+          - not_null
+          - in_racecraft_codes:
+              arguments:
+                field: battle_outcome

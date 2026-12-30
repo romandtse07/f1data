@@ -70,8 +70,9 @@ The crossings themselves are computed in Airflow (the track_crossings DAG) into
 - Strategy (`silver.strategy__*`): `stint_laps` is every race, sprint and practice lap in a known
   tyre stint, with tyre age, the gap to the car ahead, weather, `lap_telemetry` (how much of the
   lap was flat out or lift-and-coast, from car_data) and `is_green` for laps a degradation fit
-  can use; `neutralised_laps` finds SC, VSC and red-flag laps by the field's pace; `pit_loss` is
-  each stop's cost against the field on the same laps. The fit and the pit-strategy simulator
+  can use; `neutralised_laps` finds SC, VSC and red-flag laps by the field's pace; `pit_visits` is
+  each race pit lane visit by time, and from when to when a place lost is down to it; `pit_loss`
+  is each stop's cost against the field on the same laps. The fit and the pit-strategy simulator
   over them are Python, in `f1data.strategy`.
 
 ### How far to trust segment_times
@@ -105,12 +106,39 @@ Race control (`silver.race_control__*`), from OpenF1's race control messages, re
 - `penalties`: one row per penalty, with how it was served (`served_how`). A time penalty is
   served at the car's next stop if it makes one, else added to its race time. A stop is
   paired with a "PENALTY SERVED" message where there is one, else placed at the next stop
-  (`served_inferred`).
+  (`served_inferred`). For races the stewards' documents add the ones never announced, and the
+  official race time tells which were really added to it.
+- `neutralisations`: safety cars, VSCs and red flags by race control's messages, start to end.
+- `incident_fault`: who the stewards held at fault in incidents between cars in a race, from
+  `bronze.fia__decisions`.
 - `race_control_codes` (a seed, `seeds/race_control/`): every code the models above emit, by
   field, with what it means. The tests check each coded column against it, so a new code goes
   there first.
 - `affected_laps`: the laps a decision touched: a serving stop's in-lap and out-lap (slower for
   it), and laps whose time was deleted (still in the laps data, but not counted).
+
+Racecraft (`silver.racecraft__*`): where places were won and lost.
+
+- `race_ledger`: each car's places from grid to classification by cause, incidents split by fault: a
+  plain sum of `position_changes`. To see what is behind a number, list that car's rows where
+  `passing_cause` (won) or `passed_cause` (lost) is the cause.
+- `position_changes`: every change of place, with what caused it: on track, undercut, overcut, pit
+  cycle, lap 1, neutralised, retirement and so on. `source` says how it is known: OpenF1's overtakes
+  (`feed`) or `inferred_changes`. `feed_repeat` rows aren't changes at all; leave them out of counts.
+  `pass_segment` is where a pass began, and `pass_located_by` how far to trust it.
+- `inferred_changes`: the ones the feed misses, from the order at the line, laps completed, penalties
+  added to finish times, and disqualifications. Never from finishing places, so the classification
+  can check it: the test `race_ledger_adds_up` warns about any car that doesn't get there, and
+  `position_changes_replay` about any race whose changes don't give the order at the line lap by lap
+  (`replay_max_wrong_share`).
+- What they are built from: `race_ends` (grid and finish time), `crossing_swaps` (order by the
+  crossings: good for where a pass was, too noisy to count by), `strategy`'s `pit_visits` and
+  `race_control`'s `incident_fault` and `neutralisations`.
+- `gaps_ahead`: the car ahead on the road at every segment boundary; `traffic` (time spent behind
+  others per lap, and what it cost) and `battles` (who chased whom, for how long, how it ended, and
+  whether alone or in a train) are
+  built on it.
+- `racecraft_codes` (a seed, `seeds/racecraft/`): every code the models above emit.
 
 FIA documents (`silver.documents__*`), from `bronze.fia__document_index`: every season document in
 the lake, classified from its title in Python (`f1data.fia.document_index`, the

@@ -1,5 +1,6 @@
--- One row per penalty the stewards gave a car in the session, with how it was served and so
--- whether it cost lap time (served in the pits) or was added to the result.
+-- One row per penalty the stewards gave a car in the session, by race control's messages and, in a
+-- race, their documents, with how it was served and so whether it cost lap time (served in the pits)
+-- or was added to the result.
 with messages as (
   select
     *,
@@ -106,10 +107,178 @@ served as (
   from imposed as i
   join {{ ref('stg_openf1__sessions') }} as ses using (session_key)
   left join serving_stop as stop using (message_id)
+),
+
+-- The stewards' documents have the penalties race control never announced, most of them given after
+-- the race.
+documented as (
+  select
+    ses.session_key,
+    ses.meeting_key,
+    ses.session_type,
+    ses.session_name,
+    p.car_number as driver_number,
+    case when p.type = 'disqualification' then 'disqualified' when p.unit = 'laps' then 'lap' else p.type end
+      as penalty_type,
+    if(p.unit = 'laps', cast(p.amount as int64), null) as laps_deducted,
+    -- A drive-through's seconds are what it was turned into.
+    if(p.type != 'drive_through' and p.unit = 'seconds', cast(p.amount as int64), null) as penalty_seconds,
+    safe.parse_time('%H:%M', d.incident_time) as incident_time,
+    d.document,
+    d.reason_summary as reason
+  from {{ source('fia', 'decisions') }} as d
+  join {{ ref('fia_documents') }} as doc using (document)
+  join {{ ref('stg_openf1__sessions') }} as ses
+    on ses.meeting_key = doc.meeting_key and ses.session_name = d.session
+  cross join unnest(d.penalties) as p
+  where ses.session_type = 'Race'
+    and (p.type in ('time', 'drive_through', 'stop_go', 'disqualification') or p.unit = 'laps')
+    and p.car_number is not null
+    and not coalesce(p.suspended, false)
+),
+
+-- A decision can be issued again: the same penalty for the same minute in another document is one,
+-- though a document can give the same one more than once (nth).
+decisions as (
+  select
+    * except (document, reason),
+    max(document) as document,
+    any_value(reason) as reason
+  from (
+    select *, row_number() over (
+      partition by document, driver_number, penalty_type, laps_deducted, penalty_seconds, incident_time
+    ) as nth
+    from documented
+  )
+  group by all
+),
+
+-- A car's k-th document for a penalty of a type (and length, for a time penalty) is its k-th message.
+unannounced as (
+  select d.*
+  from (
+    select *, row_number() over (
+      partition by session_key, driver_number, penalty_type, if(penalty_type = 'time', penalty_seconds, null)
+      order by incident_time, document, nth
+    ) as k
+    from decisions
+  ) as d
+  left join (
+    select session_key, driver_number, penalty_type, if(penalty_type = 'time', penalty_seconds, null) as time_s,
+      count(*) as announced
+    from imposed
+    group by 1, 2, 3, 4
+  ) as a
+    on a.session_key = d.session_key
+    and a.driver_number = d.driver_number
+    and a.penalty_type = d.penalty_type
+    and coalesce(a.time_s, -1) = coalesce(if(d.penalty_type = 'time', d.penalty_seconds, null), -1)
+  where d.k > coalesce(a.announced, 0)
+),
+
+given as (
+  select
+    message_id as penalty_id,
+    session_key,
+    meeting_key,
+    session_type,
+    session_name,
+    driver_number,
+    name_acronym,
+    penalty_type,
+    penalty_seconds,
+    reason,
+    incident_time,
+    imposed_at,
+    imposed_race_lap,
+    imposed_after_session,
+    served_how,
+    served_message_id,
+    served_message_at,
+    in_lap_number,
+    lane_duration,
+    stop_duration,
+    message,
+    cast(null as string) as document,
+    cast(null as int64) as laps_deducted
+  from served
+  union all
+  select
+    farm_fingerprint(format('%s/%d/%s/%t/%d', u.document, u.driver_number, u.penalty_type, u.penalty_seconds, u.k)),
+    u.session_key,
+    u.meeting_key,
+    u.session_type,
+    u.session_name,
+    u.driver_number,
+    dr.name_acronym,
+    u.penalty_type,
+    u.penalty_seconds,
+    u.reason,
+    u.incident_time,
+    null,
+    null,
+    null,
+    if(u.penalty_type = 'disqualified', 'disqualified', 'race_time'),
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    u.document,
+    u.laps_deducted
+  from unannounced as u
+  left join {{ ref('stg_openf1__drivers') }} as dr
+    on dr.session_key = u.session_key and dr.driver_number = u.driver_number
+),
+
+-- Seconds on the race time. An unserved drive-through or stop-go becomes the regulations' time penalty.
+costed as (
+  select
+    *,
+    case penalty_type
+      when 'time' then penalty_seconds
+      when 'drive_through' then {{ var('unserved_drive_through_s') }}
+      when 'stop_go' then {{ var('unserved_stop_go_s') }}
+    end as race_time_s
+  from given
+),
+
+-- The official race time says how much was really added, for a car on the lead lap.
+checked as (
+  select
+    c.*,
+    e.official_seconds_added,
+    sum(if(c.served_how = 'race_time', c.race_time_s, 0)) over (partition by c.session_key, c.driver_number)
+      as added_s,
+    c.served_how = 'pit_stop' and c.served_message_id is null as is_guess,
+    sum(if(c.served_how = 'pit_stop' and c.served_message_id is null, c.race_time_s, 0)) over (
+      partition by c.session_key, c.driver_number order by c.imposed_at desc, c.penalty_id
+    ) as guessed_s,
+    -- The ones only a document has first: it can repeat what another turned it into.
+    sum(if(c.served_how = 'race_time', c.race_time_s, 0)) over (
+      partition by c.session_key, c.driver_number order by c.document is null, c.imposed_at desc, c.penalty_id
+    ) as added_so_far_s
+  from costed as c
+  left join {{ ref('race_ends') }} as e
+    on e.session_key = c.session_key and e.driver_number = c.driver_number and c.session_type = 'Race'
+),
+
+settled as (
+  select
+    * replace (
+      case
+        -- Not served at the next stop after all, the last given first.
+        when is_guess and guessed_s <= official_seconds_added - added_s then 'race_time'
+        when served_how = 'race_time' and added_so_far_s <= added_s - official_seconds_added then 'not_added'
+        else served_how
+      end as served_how
+    )
+  from checked
 )
 
 select
-  message_id as penalty_id,
+  penalty_id,
   session_key,
   meeting_key,
   session_type,
@@ -137,8 +306,9 @@ select
     as seconds_held_in_pit,
   if(served_how in ('pit_stop', 'pit_lane'), lane_duration, null) as pit_lane_duration,
   if(served_how in ('pit_stop', 'pit_lane'), stop_duration, null) as stop_duration,
-  -- Added to the car's race time instead: a time penalty with no stop after it. A drive-through
-  -- or stop-go left unserved becomes a time penalty set by the regulations, so its seconds are null.
-  if(served_how = 'race_time' and penalty_type = 'time', penalty_seconds, null) as seconds_added_to_result,
-  message
-from served
+  -- Added to the car's race time instead, with no stop after it.
+  if(served_how = 'race_time', race_time_s, null) as seconds_added_to_result,
+  laps_deducted,
+  message,
+  document
+from settled
