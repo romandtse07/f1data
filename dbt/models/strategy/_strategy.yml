@@ -51,6 +51,29 @@ models:
       - unique:
           column_name: "format('%d/%d/%d', session_key, driver_number, in_lap)"
 
+  - name: pit_stops
+    description: >
+      Every pit lane visit, one row each: OpenF1's own (a stop it sent twice is still two rows), and
+      for races and sprints the ones it is missing, from the out-lap each left in the laps
+      (is_estimated). Read this rather than stg_openf1__pit.
+    data_tests:
+      - unique:
+          column_name: "format('%d/%d/%t', session_key, driver_number, date)"
+    columns:
+      - name: lap_number
+        description: The in-lap. OpenF1's is wrong on some stops.
+      - name: date
+        description: When the car left the lane; for an estimate, the circuit's usual time after the out-lap began.
+      - name: lane_duration
+        description: Seconds in the lane; for an estimate the circuit's usual, so no measure of the stop.
+      - name: stop_duration
+        description: Seconds stationary, where OpenF1 has it; null for an estimate.
+      - name: changed_tyres
+        description: A new stint began with the out-lap, give or take a lap.
+      - name: is_estimated
+        description: Not in OpenF1's pit data.
+        data_tests: [not_null]
+
   - name: pit_visits
     description: >
       Race and sprint pit lane visits by time, one row each, with whether a penalty was served in it.
@@ -74,5 +97,7 @@ models:
           the exit if later.
       - name: is_penalty
         description: A drive-through or stop-go, no stop for tyres.
+      - name: is_estimated
+        description: As in pit_stops; lane_in and lane_out are then only about right.
       - name: holds_time_penalty
         description: A stop that also held the car for a time penalty.

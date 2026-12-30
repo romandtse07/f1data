@@ -26,7 +26,7 @@ laps as (
 
 in_laps as (
   select distinct session_key, driver_number, lap_number
-  from {{ ref('stg_openf1__pit') }}
+  from {{ ref('pit_stops') }}
 ),
 
 -- Gap samples take the lap of the last lap start before them, as in lap_telemetry.

@@ -69,11 +69,12 @@ serving_stop as (
   select
     i.message_id,
     pit.lap_number,
-    pit.lane_duration,
+    -- Not one that is only the circuit's usual.
+    if(pit.is_estimated, null, pit.lane_duration) as lane_duration,
     pit.stop_duration
   from imposed as i
   left join lap_at_imposition as li using (message_id)
-  join {{ ref('stg_openf1__pit') }} as pit
+  join {{ ref('pit_stops') }} as pit
     on pit.session_key = i.session_key
     and pit.driver_number = i.driver_number
     and pit.date > i.imposed_at

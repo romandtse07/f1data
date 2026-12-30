@@ -70,7 +70,8 @@ The crossings themselves are computed in Airflow (the track_crossings DAG) into
 - Strategy (`silver.strategy__*`): `stint_laps` is every race, sprint and practice lap in a known
   tyre stint, with tyre age, the gap to the car ahead, weather, `lap_telemetry` (how much of the
   lap was flat out or lift-and-coast, from car_data) and `is_green` for laps a degradation fit
-  can use; `neutralised_laps` finds SC, VSC and red-flag laps by the field's pace; `pit_visits` is
+  can use; `neutralised_laps` finds SC, VSC and red-flag laps by the field's pace; `pit_stops`
+  is every pit lane visit, with OpenF1's missing ones estimated from the out-laps; `pit_visits` is
   each race pit lane visit by time, and from when to when a place lost is down to it; `pit_loss`
   is each stop's cost against the field on the same laps. The fit and the pit-strategy simulator
   over them are Python, in `f1data.strategy`.

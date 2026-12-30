@@ -71,6 +71,11 @@ vars:
   # still report a place lost in the lane.
   pit_lane_default_s: 30
   pit_lane_repeat_s: 60
+  # pit_stops: a visit longer than this isn't an ordinary stop (a red flag, a repair).
+  pit_usual_max_s: 60
+  # pit_rows_missing: OpenF1 has no pit stops before this day; since, a race can miss this share.
+  openf1_pit_from: '2023-06-02'
+  pit_max_missing_share: 0.1
   pit_exit_slack_s: 5
   # And how long before the lane it can drop a car turning in; the longest a car takes from the exit
   # to its first segment boundary.
@@ -112,6 +117,10 @@ vars:
   feed_late_s: 20
   # position_changes_replay: the share of car pairs per lap a race can have in the wrong order.
   replay_max_wrong_share: 0.02
+  # places_match_feed: the share of laps a race's cars can start in another place than the feed has.
+  places_max_wrong_share: 0.05
+  # gaps_match_intervals: how far off a race's middle gap can be, in seconds.
+  gaps_max_median_diff_s: 0.15
   # grid_matches_jolpica: a larger share of car pairs in the other order and the grid was read at the
   # wrong time; one car sent to the back late stays under it.
   grid_max_wrong_share: 0.08
