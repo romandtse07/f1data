@@ -110,11 +110,11 @@ def extract(session: requests.Session, article: Article, *, project: str, model:
 
 
 def to_rows(report: str, article: Article, response: dict) -> list[dict]:
-    """SCHEMA rows for the saved report `report` (its lake object) from extract()'s response."""
+    """SCHEMA rows for the saved report `report` (its lake object) from extract()'s response, one per driver."""
     _, race = split_report_name(report)
     text = _comparable(article.text)
     rows = []
-    for r in gemini.answer(response, "retirements")["retirements"]:
+    for r in _one_per_driver(gemini.answer(response, "retirements")["retirements"]):
         quote = _comparable(r["quote"])
         rows.append({
             "report": report,
@@ -133,6 +133,22 @@ def to_rows(report: str, article: Article, response: dict) -> list[dict]:
             **gemini.usage(response),
         })
     return rows
+
+
+def _one_per_driver(retirements: list[dict]) -> list[dict]:
+    """A driver listed twice (an early knock, then the retirement) keeps the firmest cause, the later of equals."""
+    def firmness(r: dict) -> int:
+        if r["category"] == "not_stated":
+            return 0
+        certainties = list(CERTAINTIES)  # firmest first
+        return len(certainties) - certainties.index(r["certainty"]) if r.get("certainty") in certainties else 1
+
+    kept: dict[str, dict] = {}
+    for r in retirements:
+        key = _comparable(r["driver"])
+        if key not in kept or firmness(r) >= firmness(kept[key]):
+            kept[key] = r
+    return list(kept.values())
 
 
 def _comparable(text: str) -> str:

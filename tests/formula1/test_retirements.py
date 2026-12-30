@@ -45,6 +45,18 @@ def test_rows_fit_the_schema_and_check_the_quote():
     assert table["output_tokens"].to_pylist() == [5, 5] and table["version"].to_pylist() == [VERSION] * 2
 
 
+def test_a_driver_listed_twice_keeps_the_firmest_cause():
+    def entry(driver, category, certainty, cause):
+        return {"driver": driver, "category": category, "certainty": certainty, "cause": cause, "quote": "C retired."}
+
+    rows = to_rows(REPORT, ARTICLE, _response([
+        entry("B", "collision", "inferred", "early contact"), entry("B", "gearbox", "stated", "gearbox"),
+        entry("C", "brakes", "suspected", "brakes"), entry("C", "not_stated", None, None),
+        entry("D", "collision", "stated", "first"), entry("D", "crash", "stated", "second"),
+    ]))
+    assert [(r["driver"], r["cause"]) for r in rows] == [("B", "gearbox"), ("C", "brakes"), ("D", "second")]
+
+
 def test_a_race_everyone_finished_is_an_empty_table():
     assert to_table(to_rows(REPORT, ARTICLE, _response([]))).num_rows == 0
 

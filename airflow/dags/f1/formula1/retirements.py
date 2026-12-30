@@ -68,10 +68,13 @@ def select_reports(params=None):
 @task(map_index_template="{{ label }}", pool="vertex", inlets=[FORMULA1_RACE_REPORTS])
 def read_report(report):
     get_current_context()["label"] = " ".join(map(str, split_report_name(report)))
+    # Outside the with: it takes a storage or credentials error for one no retry can fix.
+    page = read_object(report).decode("utf-8")
+    session = AuthorizedSession(GCSHook().get_credentials())
+    project = Variable.get("gcp_project")
     with retry_only_transient(report):
-        article = read_article(read_object(report).decode("utf-8"))
-        session = AuthorizedSession(GCSHook().get_credentials())
-        rows = to_rows(report, article, extract(session, article, project=Variable.get("gcp_project")))
+        article = read_article(page)
+        rows = to_rows(report, article, extract(session, article, project=project))
         table = to_table(rows)
     for r in rows:
         print(f"{r['driver']}: {r['category']} ({r['certainty']}), {r['cause']}"

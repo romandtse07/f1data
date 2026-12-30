@@ -1,5 +1,6 @@
 -- Every DNF since 2023 with its cause from Formula1.com's race report. A report belongs to the
--- season's last race on or before the day it was published. Drivers match on family name, as any
+-- season's last race on or before the day it was published, and none if that race is over two days
+-- older: its own results aren't loaded yet, and it mustn't land on the race before. Drivers match on family name, as any
 -- word of the name the report prints ("Zhou Guanyu", accents or not).
 with report_rows as (
   select
@@ -13,7 +14,9 @@ reports as (
     rr.report,
     ra.race_seq
   from (select distinct report, year, published from report_rows) as rr
-  join {{ ref('races') }} as ra on ra.season = rr.year and ra.race_date <= date(rr.published)
+  join {{ ref('races') }} as ra
+    on ra.season = rr.year
+    and ra.race_date between date_sub(date(rr.published), interval 2 day) and date(rr.published)
   qualify row_number() over (partition by rr.report order by ra.race_date desc) = 1
 ),
 
