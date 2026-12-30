@@ -17,23 +17,21 @@ Nothing here knows who it acts as: the caller passes a session that adds credent
     row = to_row("fia/documents/year=2025/event=.../....pdf", response)
 """
 import base64
-import json
 import re
 
 import pyarrow as pa
 import requests
 
+from f1data import gemini
 from f1data.fia import DECISIONS_ENDPOINT, SOURCE
 from f1data.fia.document_index import SESSIONS
+from f1data.gemini import MODEL
 from f1data.lake import lake_name
-from f1data.web import REQUEST_TIMEOUT_S
 
 ENDPOINT = DECISIONS_ENDPOINT
 # The document_index kinds that are stewards' decisions: an infringement is one that found a breach
 # (and carries the penalty), a decision any other (mostly no further action, protests, reviews).
 KINDS = ("infringement", "decision")
-MODEL = "gemini-3.8-flash"
-LOCATION = "global"
 # Thinking adds tokens without helping on these short, fixed-form documents.
 THINKING = "low"
 # Bump when the prompt, the schema or the clean-up changes, so files from before can be told apart
@@ -167,31 +165,11 @@ _PARAGRAPH = re.compile(r"^(.*?\d)[\s.]*\(?([a-z]|[ivx]+)\)?$")
 _ARTICLE = re.compile(r"^(?:art(?:icle)?s?\.?\s+)", re.IGNORECASE)
 
 
-class ExtractionError(Exception):
-    """Gemini answered, but not with a usable decision (blocked, cut off, not the schema).
-
-    Not a requests.HTTPError, so f1data.web.is_transient says no and nothing retries it.
-    """
-
-
-def url(project: str, model: str = MODEL) -> str:
-    return (f"https://aiplatform.googleapis.com/v1/projects/{project}/locations/{LOCATION}"
-            f"/publishers/google/models/{model}:generateContent")
-
-
 def request_body(pdf: bytes) -> dict:
-    return {
-        "contents": [{"role": "user", "parts": [
-            {"inlineData": {"mimeType": "application/pdf", "data": base64.b64encode(pdf).decode()}},
-            {"text": PROMPT},
-        ]}],
-        "generationConfig": {
-            "temperature": 0,
-            "responseMimeType": "application/json",
-            "responseSchema": RESPONSE_SCHEMA,
-            "thinkingConfig": {"thinkingLevel": THINKING},
-        },
-    }
+    return gemini.request_body([
+        {"inlineData": {"mimeType": "application/pdf", "data": base64.b64encode(pdf).decode()}},
+        {"text": PROMPT},
+    ], RESPONSE_SCHEMA, thinking=THINKING)
 
 
 def extract(session: requests.Session, pdf: bytes, *, project: str, model: str = MODEL) -> dict:
@@ -200,35 +178,19 @@ def extract(session: requests.Session, pdf: bytes, *, project: str, model: str =
     requests.HTTPError on an error status (a 429 or 5xx is transient: f1data.web.is_transient).
     ExtractionError when the answer isn't a decision (see decision()).
     """
-    r = session.post(url(project, model), json=request_body(pdf), timeout=REQUEST_TIMEOUT_S)
-    r.raise_for_status()
-    response = r.json()
+    response = gemini.generate(session, request_body(pdf), project=project, model=model)
     decision(response)
     return response
 
 
 def decision(response: dict) -> dict:
     """The decision Gemini returned, as RESPONSE_SCHEMA's object; ExtractionError if there is none."""
-    candidates = response.get("candidates") or []
-    if not candidates:
-        raise ExtractionError(f"no answer: {response.get('promptFeedback')}")
-    finish = candidates[0].get("finishReason")
-    if finish != "STOP":
-        raise ExtractionError(f"answer not finished: {finish}")
-    text = "".join(p.get("text", "") for p in candidates[0].get("content", {}).get("parts", []) if not p.get("thought"))
-    try:
-        found = json.loads(text)
-    except json.JSONDecodeError as e:
-        raise ExtractionError(f"answer is not JSON: {text[:200]!r}") from e
-    if not isinstance(found, dict) or "outcome" not in found:
-        raise ExtractionError(f"answer is not a decision: {text[:200]!r}")
-    return found
+    return gemini.answer(response, "outcome")
 
 
 def to_row(document: str, response: dict) -> dict:
     """One SCHEMA row for the decision PDF `document` (its lake object) from extract()'s response."""
     d = decision(response)
-    usage = response.get("usageMetadata", {})
     return {
         "document": document,
         "document_number": d.get("document_number"),
@@ -241,10 +203,8 @@ def to_row(document: str, response: dict) -> dict:
         "parties": [{k: p.get(k) for k in _PARTY.names} for p in d.get("parties") or []],
         "penalties": [{k: p.get(k) for k in _PENALTY.names} for p in d.get("penalties") or []],
         "citations": [_citation(c) for c in d.get("citations") or []],
-        "model": response.get("modelVersion"),
         "version": VERSION,
-        "input_tokens": usage.get("promptTokenCount"),
-        "output_tokens": (usage.get("candidatesTokenCount") or 0) + (usage.get("thoughtsTokenCount") or 0),
+        **gemini.usage(response),
     }
 
 

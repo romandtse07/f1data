@@ -1,6 +1,6 @@
 # f1data
 
-An extract package (`src/f1data`, one subpackage per source: `openf1`, `jolpica`, `multiviewer`, `fia`, and `track` for what we compute about the track), Astro Airflow DAGs (`airflow/`, one folder per source) and GCS/BigQuery infrastructure in OpenTofu (`infra/`). Developed on Windows.
+An extract package (`src/f1data`, one subpackage per source: `openf1`, `jolpica`, `multiviewer`, `fia`, `formula1`, and `track` for what we compute about the track), Astro Airflow DAGs (`airflow/`, one folder per source) and GCS/BigQuery infrastructure in OpenTofu (`infra/`). Developed on Windows.
 
 ## Where code goes
 - `src/f1data`: APIs, schemas, the parquet format and the lake layout. It must not import Airflow. Source-specific code goes in `src/f1data/<source>/`; only what every source shares sits at the top. A new kind of document for a source reuses that source's HTTP helper.
