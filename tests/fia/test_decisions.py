@@ -16,7 +16,6 @@ from f1data.fia.decisions import (
     SESSIONS,
     UNITS,
     VERSION,
-    ExtractionError,
     _citation,
     _time,
     decision,
@@ -26,6 +25,7 @@ from f1data.fia.decisions import (
     to_row,
     to_table,
 )
+from f1data.gemini import ExtractionError
 from f1data.web import is_transient
 
 FIXTURES = Path(__file__).parent / "fixtures"

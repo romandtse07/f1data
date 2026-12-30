@@ -21,6 +21,35 @@ models:
                 to: ref('nationality_countries')
                 field: nationality
 
+  - name: retirements
+    description: >
+      Every DNF in driver_race since 2023, when Jolpica stopped saying why a car retired (earlier
+      causes are in driver_race.status), with the cause from Formula1.com's race report. A report is
+      written on race day, so it's the first explanation, not always the last. Codes in category and
+      certainty are described in the retirement_codes seed. A driver who stopped late but was still
+      classified isn't a DNF, so isn't here.
+    data_tests:
+      - unique:
+          column_name: "format('%d/%s', race_seq, driver_id)"
+    columns:
+      - name: has_report
+        description: False where the race's report hasn't been read, or names no retirement at all.
+      - name: category
+        description: Null where the race has no report, or its report doesn't mention the driver.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('retirement_codes')
+                field: code
+      - name: certainty
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('retirement_codes')
+                field: code
+      - name: quote_in_report
+        description: False where the quote isn't word for word in the report; read the report itself (url).
+
   - name: calendar
     description: >
       Every championship race on the calendar, run or not: Jolpica's, and OpenF1's meetings for

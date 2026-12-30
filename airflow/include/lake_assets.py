@@ -36,6 +36,10 @@ FIA_DOCUMENTS = Asset(name="fia_documents")
 FIA_LAKE_DOCUMENT_INDEX = Asset(name="fia_lake_document_index")
 # What each stewards' decision decided, one file per decision PDF (f1data.fia.decisions).
 FIA_LAKE_DECISIONS = Asset(name="fia_lake_decisions")
+# Formula1.com race reports, as published (files, not a lake table): a new one can be read for retirements.
+FORMULA1_RACE_REPORTS = Asset(name="formula1_race_reports")
+# Who retired and why, one file per race report (f1data.formula1.retirements).
+FORMULA1_LAKE_RETIREMENTS = Asset(name="formula1_lake_retirements")
 # Jolpica (not OpenF1) season history: races, results, qualifying, sprint, final standings.
 JOLPICA_LAKE_HISTORY = Asset(name="jolpica_lake_history")
 
