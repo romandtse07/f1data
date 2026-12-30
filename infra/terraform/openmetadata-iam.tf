@@ -1,4 +1,4 @@
-# OpenMetadata's ingestion identity: reads BigQuery metadata (bronze, silver) and lists
+# OpenMetadata's ingestion identity: reads BigQuery metadata (bronze, silver, gold) and lists
 # the lake bucket. No data reads in BigQuery (profiling is off), no writes anywhere.
 resource "google_service_account" "openmetadata_service_acct" {
   account_id   = "openmetadata-reader"

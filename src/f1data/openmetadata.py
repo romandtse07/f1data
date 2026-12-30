@@ -34,10 +34,11 @@ from f1data.openf1.extract import DIM_KEYS, FCT_ENDPOINTS
 
 LAKE_SERVICE = "f1data_lake"
 BIGQUERY_SERVICE = "f1data_bigquery"
-# The dbt project's one dataset (google_bigquery_dataset.layer in infra/terraform/bigquery.tf).
+# The dbt project's datasets (google_bigquery_dataset.layer in infra/terraform/bigquery.tf).
 SILVER_DATASET = "silver"
+GOLD_DATASET = "gold"
 # The datasets openmetadata/bigquery.yaml ingests; lineage to others is skipped.
-INGESTED_DATASETS = (BRONZE_DATASET, SILVER_DATASET)
+INGESTED_DATASETS = (BRONZE_DATASET, SILVER_DATASET, GOLD_DATASET)
 # OpenMetadata's column type for the lake's integer partition folders (INT64 in BigQuery).
 PARTITION_DATA_TYPE = "BIGINT"
 PIPELINE_SERVICE = "f1data_airflow"

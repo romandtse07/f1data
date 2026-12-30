@@ -8,7 +8,7 @@ f1data:
       method: oauth
       impersonate_service_account: "{{ env_var('DBT_SERVICE_ACCOUNT') }}"
       project: "{{ env_var('GCP_PROJECT') }}"
-      # Every model builds into it, as <domain>__<model> (macros/generate_alias_name.sql).
+      # Every model but gold's builds into it, as <domain>__<model> (macros/generate_alias_name.sql).
       dataset: silver
       # The datasets' location (tofu output bronze_location): a query can't span locations.
       location: "{{ env_var('BQ_LOCATION', 'us-central1') }}"

@@ -1,91 +1,155 @@
-# Using these tables in a BI tool
+# Building reports in Power BI
 
-For anyone, or any agent, building reports on where teams gain and lose time and places. Column
-definitions are in `models/*/_*.yml`, codes in the `racecraft_codes` seed, and every cut-off named
-here is a var in `dbt_project.yml`.
+For anyone, or any agent, building reports on where teams gain and lose time and places. Import the
+`gold` tables. Column definitions are in `models/gold/_gold.yml`, codes in the `racecraft_codes` seed
+(`silver.racecraft__racecraft_codes`), and every cut-off named here is a var in `dbt_project.yml`.
 
 The tables keep the detail and leave the choices to the report: laps are flagged, never removed.
 
 ## Tables
 
-All in the BigQuery dataset `silver`.
+| Table | One row per |
+|---|---|
+| `fact_segments` | car, lap, corner or straight: time, speeds, gap ahead |
+| `fact_laps` | lap: time, sectors, speed trap |
+| `fact_place_changes` | place won or lost by a car, races and sprints |
+| `dim_session` | race, sprint or qualifying session |
+| `dim_entry` | car in a session: driver, team, standings, grid, finish |
+| `dim_segment` | corner or straight at a race, with what its class was decided on |
+| `dim_lap` | lap: tyre, weather, traffic, flags |
 
-| Table | One row per | Joins on |
-|---|---|---|
-| `pace__lap_segments` (fact) | car, lap, corner or straight | `lap_key`, `segment_key`, `session_key`, `entry_key` |
-| `racecraft__race_ledger` (fact) | car and place won or lost, races and sprints | `change_id`, `segment_key`, `session_key`, `entry_key` |
-| `pace__laps` (dimension, and the fact for speed traps and lap times) | lap | `lap_key`, `session_key`, `entry_key` |
-| `pace__segments` (dimension) | corner or straight at a meeting | `segment_key` |
-| `season__sessions` (dimension) | session | `session_key` |
-| `season__entries` (dimension) | car in a session: driver, team, standings | `entry_key` |
-| `racecraft__position_change_context` (detail) | change of place | `change_id` |
+They start at `gold_from_year`. Practice, earlier seasons and unrounded values are in silver (below).
 
-Relationships are many to one, from the facts to the dimensions, filtering one way.
+## Setting up the model
 
-- `pace__laps` also carries `session_key` and `entry_key`, so relating it to both the segments fact
-  and those dimensions gives two paths. In a tool that objects (Power BI), load it twice: once as a
-  dimension of `pace__lap_segments` on `lap_key` alone, once as a fact of its own.
-- Don't join the two facts to each other. Put them side by side through the shared dimensions.
-- `pace__lap_segments` has millions of rows: query it live or load the seasons needed. It is
-  clustered on `session_key`, then `segment_key`, so filtering on them directly is cheapest.
+1. Get data, Google BigQuery, dataset `gold`, the seven tables, **Import**.
+2. Relationships, all one to many from the dimension, cross-filter direction **single**:
+
+| From | To |
+|---|---|
+| `dim_session[session_id]` | `fact_segments`, `fact_laps`, `fact_place_changes` |
+| `dim_entry[entry_id]` | `fact_segments`, `fact_laps`, `fact_place_changes` |
+| `dim_lap[lap_id]` | `fact_segments`, `fact_laps`, `fact_place_changes` |
+| `dim_segment[segment_id]` | `fact_segments`, `fact_place_changes` |
+
+- Power BI guesses `dim_lap` to `fact_laps` is one to one, both ways. Change it to one to many, single.
+- Don't relate the dimensions to each other or the facts to each other: that gives two paths.
+- Hide the `_id` columns and set them to not summarise. Turn off auto date/time.
+- `dim_session[race_label]` sorts by itself. For corners in track order, pick one race, add `segment_order` to
+  the visual and sort on that. "Sort by column" is refused: a name has another order at another track.
 
 ## Measures
 
-| Question | Measure |
-|---|---|
-| Slower or faster than the field, any grouping | `sum(vs_field_s) / sum(field_time_s)`, positive is slower |
-| Seconds a lap | `sum(vs_field_s) / count(distinct if(vs_field_s is not null, lap_key, null))`, only with every segment of the lap in |
-| Corner exit, entry, minimum, top speed | `avg(exit_vs_field_kmh)` and likewise `entry_`, `min_`, `max_` |
-| Speed trap | `avg(speed_trap_vs_field_kmh)` on `pace__laps` |
-| Net places | `sum(places)` on `race_ledger`; won and lost by its sign |
+```dax
+% vs field = DIVIDE ( SUM ( fact_segments[vs_field_s] ), SUM ( fact_segments[field_time_s] ) )
 
-**Two teams against each other:** the difference of their measures. No other baseline is needed.
+Seconds a lap vs field =
+DIVIDE (
+    SUM ( fact_segments[vs_field_s] ),
+    CALCULATE ( DISTINCTCOUNT ( fact_segments[lap_id] ), NOT ISBLANK ( fact_segments[vs_field_s] ) )
+)
 
-**Raw speeds and times** (`exit_kmh`, `time_s`) are for one corner at one meeting. Averaged over several,
-they mislead as soon as a filter leaves teams with different corners or laps; use the `vs_field` columns.
+Corner exit vs field = CALCULATE ( AVERAGE ( fact_segments[exit_vs_field_kmh] ), KEEPFILTERS ( dim_segment[kind] = "corner" ) )
 
-Don't average per-row percentages; use the ratio of sums.
+Top speed vs field = CALCULATE ( AVERAGE ( fact_segments[max_vs_field_kmh] ), KEEPFILTERS ( dim_segment[kind] = "straight" ) )
+
+Speed trap vs field = AVERAGE ( fact_laps[speed_trap_vs_field_kmh] )
+
+Net places = SUM ( fact_place_changes[places] )
+
+Places won = CALCULATE ( COUNTROWS ( fact_place_changes ), KEEPFILTERS ( fact_place_changes[places] = 1 ) )
+
+Places lost = CALCULATE ( COUNTROWS ( fact_place_changes ), KEEPFILTERS ( fact_place_changes[places] = -1 ) )
+
+Laps = DISTINCTCOUNT ( fact_segments[lap_id] )
+```
+
+Positive is slower for times, faster for speeds.
+
+**Against another team**, picked by the reader: add a table related to nothing, and a measure.
+
+```dax
+Compare with = DISTINCT ( dim_entry[team] )
+
+% vs other team =
+VAR other = SELECTEDVALUE ( 'Compare with'[team] )
+VAR ours = [% vs field]
+VAR theirs = CALCULATE ( [% vs field], REMOVEFILTERS ( dim_entry ), dim_entry[team] = other )
+RETURN
+    IF ( NOT ISBLANK ( other ) && NOT ISBLANK ( ours ) && NOT ISBLANK ( theirs ), ours - theirs )
+```
+
+The difference of the two teams' figures is their gap, for any `vs field` measure. Blank until one team
+is picked, and where either has no data: DAX would subtract a blank as 0.
+
+- `Seconds a lap vs field` is for whole laps, or for a kind of corner as its part of the lap. Once segments
+  are filtered by `is_following` or `gap_ahead_s`, a lap with a few left still counts as one and the figure
+  comes out too small: use `% vs field` there.
+- `vs field` percentages are ratios of sums: don't average them.
+- Raw speeds and times (`exit_kmh`, `time_s`) are for one corner at one race. Averaged over several, they
+  mislead once a filter leaves teams with different corners or laps: use the `vs_field` columns.
 
 ## Filters
 
+**Lap filters cut places too.** `dim_lap` also filters `fact_place_changes`, and `is_representative` leaves out
+lap 1, stops and safety cars, where many places change hands. Put it on the pace visuals (a visual-level
+filter), not on the page or in a slicer that reaches the places visuals.
+
 Nothing is applied for you. Without a filter, in-laps, safety car laps and cool-down laps are all in.
 
-| To choose | Column | Table |
-|---|---|---|
-| Laps fit to compare, ready made | `is_representative` | `laps` |
-| The same by hand | `is_clean_lap`, `is_out_lap`, `is_in_lap`, `is_neutralised`, `lap_number`, `ratio_to_fastest` | `laps` |
-| Tow or dirty air, per corner or straight | `gap_ahead_s` (any cut-off), or `is_following` (`traffic_gap_s`) | `lap_segments` |
-| Traffic over the lap | `share_in_traffic`, null but for dry racing laps | `laps` |
-| Wet | `is_wet`, `is_raining`, `compound`; `wet_lap_share` for a session | `laps`, `sessions` |
-| Sessions with poor timing data | `timing_grade` | `sessions` |
-| Rivals | `team_season_position`, `team_name` | `entries` |
-| Corner type | `speed_class`, `class_full_throttle_share` for flat-out kinks | `segments` |
+| To choose | Column |
+|---|---|
+| Laps fit to compare, ready made | `dim_lap[is_representative]` |
+| The same by hand | `dim_lap`: `is_clean_lap`, `is_out_lap`, `is_in_lap`, `is_neutralised`, `lap_number`, `ratio_to_fastest` |
+| Tow or dirty air, per corner or straight | `fact_segments[gap_ahead_s]` (any cut-off), or `is_following` (`traffic_gap_s`) |
+| Traffic over the lap | `dim_lap[share_in_traffic]`, only for dry green race laps |
+| Wet | `dim_lap[is_wet]`, `is_raining`, `compound`; `dim_session[wet_lap_share]` |
+| Sessions with poor timing data | `dim_session[timing_grade]` |
+| Rivals | `dim_entry[team_season_position]`, `team` |
+| Corner type | `dim_segment[speed_class]`; `class_full_throttle_share` for flat-out kinks |
 
-- `is_representative` is each car's best clean lap in qualifying and practice, and the ordinary racing
-  laps of a race. Wet laps are in it.
-- **Keep qualifying, races and practice apart.** They answer different questions, so put
-  `session_type` or `session_name` on every page. A sprint has `session_type` Race: the grand prix is
-  `session_name = 'Race'`.
+- `is_representative` is each car's best clean lap in qualifying, and the ordinary racing laps of a
+  race. Wet laps are in it.
+- **Keep qualifying and races apart**: put `session_name` on every page. A sprint's `session_type` is
+  Race too; the grand prix is `session_name` Race.
 - **Filter tows by segment, not by lap.** A filter on whole laps loses far more data.
-- `gap_ahead_s` is null both when no other car was ahead and when the positions can't say;
-  `is_following` is null only for the second. So clean air with a cut-off of your own is
-  `gap_ahead_s > x or (gap_ahead_s is null and is_following is not null)`, or else `not is_following`.
-- `is_neutralised` is for races and sprints. It is null in other sessions, where red flags aren't marked.
-  Null is not false: `not is_neutralised` drops them, `is_neutralised is not true` keeps them.
 - A tow helps on straights, and following hurts in corners. The gap is as the segment starts.
+
+**Blanks.** DAX counts a blank as 0 and as FALSE, so these go wrong without an error:
+
+- `gap_ahead_s < 1` also takes the blanks, where nobody was ahead. Add `NOT ISBLANK ( ... )`.
+- `is_following = FALSE ()` also takes the rows where the positions can't say. Use `== FALSE ()`.
+- `is_neutralised` is blank for qualifying, where it isn't known. A slicer on False drops all of it.
+- `gap_ahead_s` is blank both with nobody ahead and where the positions can't say. `is_following` is
+  blank only for the second.
+
+## Drill-through
+
+From a team's figure down to laps that can be checked against a replay:
+
+1. **Team page**: `% vs field` by `speed_class`, net places by `reason`; slicers for year and
+   session, and `is_representative` as a filter on the pace visuals only.
+2. **Race page**: the same by `race_label` and `segment`.
+3. **Laps page**, drill-through on `team`, `race_label`, `session_name` and `segment`: a table of `driver`,
+   `lap_number`, `compound`, `tyre_age`, `time_s`, `field_time_s`, `vs_field_s`, `exit_kmh`, `gap_ahead_s`,
+   `lap_start_utc` and `seconds_into_lap`. The replay time is the last two added up.
+4. **Places page**, drill-through on `team`, `race_label` and `reason`: `changed_at_utc`, `lap_number`,
+   `driver`, `other_driver`, `places`, `sub_reason`, `context`, `segment`.
+
+Keep all filters on, so a detail page shows the rows behind the number that was clicked.
 
 ## What is fixed
 
 The field value behind the `vs_field` columns is worked out before any filter:
 
 - It is the middle value of the cars' representative laps there: on the same lap in a race, so fuel
-  cancels; each car's best in other sessions. Tows and wet laps are in it.
+  cancels; each car's best in qualifying. Tows and wet laps are in it.
 - So with tows filtered out, top speeds come out mostly below zero for everyone. Compare teams with
   each other, not with zero.
-- It is null where fewer than `field_min_cars` cars have such a lap with that value (`field_cars` counts those with a time). The raw values are
-  still there, to build another baseline from.
+- It is blank where fewer than `field_min_cars` cars have such a lap with that value (`field_cars`
+  counts those with a time). The raw values are still there.
 
-Also fixed: the class of each corner (`segments` shows the speed and limits it was decided on), and the
+Also fixed: the class of each corner (`dim_segment` shows the speed and limits it was decided on), and the
 standings, which are the season's to date, not as they were at each race.
 
 ## Reading the numbers
@@ -95,53 +159,46 @@ standings, which are the season's to date, not as they were at each race.
 - **Full throttle** (`full_throttle_share`) reads differently from team to team: compare a car with
   itself, not with others.
 - **Minimum and top speeds** are sampled a few times a second, so a short peak can be missed.
-- **Speed traps** include any tow; `pace__laps` has only the whole lap's traffic to filter on.
-- **A corner across the start line** is two segments with one label.
-- **From year to year**, match corners on `circuit_short_name` and `label`, only if the layout is the same.
-- **Times** are UTC. `changed_at` in the ledger is usually a few seconds (`feed_lag_s`) after the pass.
+- **Speed traps** include any tow; only the whole lap's traffic is there to filter on.
+- **A corner across the start line** is two segments with one name.
+- **From year to year**, match corners on `circuit` and `segment`, only if the layout is the same.
+- **Times** are UTC. `changed_at_utc` is usually a few seconds (`feed_lag_s`) after the pass.
 
-## The ledger
+## Places won and lost
 
-- Each change of place is there twice, once per car. Always filter or group by driver or team: over
-  everyone, `sum(places)` is zero.
+- Each change of place is there twice, once per car, so over everyone `Net places` is zero. Always
+  filter or group by driver or team.
 - `reason` and `sub_reason` are facts, and about the car that was passed: a retirement with
-  `places = 1` is the other car's. A car passed while pitting is `pit_stop`, whatever the strategy.
-- Undercuts, tyre strategy, slow cars and incidents are judgements, kept in
-  `position_change_context`. Places lost after an incident are under `on_track` or another reason in the ledger.
+  `places` 1 is the other car's. A car passed while pitting is `pit_stop`, whatever the strategy.
+- `context` (undercut, overcut, slow car, other strategy) and `passed_incident_fault` are judgements, by
+  our own cut-offs. They too are about the change as a whole, or the car passed.
+- Places lost after an incident are under `on_track` or another reason; `passed_incident_fault` finds them.
 - For a classified car the places add up to grid less finish. A car that retired also loses places as
-  it stops: `is_classified` tells them apart.
-- `segment_key` is null where the pass couldn't be placed. Keep those rows, or totals won't add up.
+  it stops: `dim_entry[is_classified]` tells them apart.
+- A change that couldn't be placed is at the `Unknown` segment. Keep those, or totals won't add up.
 - The tests `position_changes_replay` and `places_match_feed` list the races whose order is less reliable.
 
-## Examples
+## More detail, in silver
 
-Corner exit against the teams outside the top four, no car close ahead:
+Gold is made from `silver.pace__lap_segments`, `pace__laps`, `pace__segments`, `season__sessions`,
+`season__entries`, `racecraft__race_ledger` and `racecraft__position_change_context`: every session and
+season, practice included, unrounded, with text keys. Too big to import whole; query it live, or raise or
+lower `gold_from_year`. A gold id reads back to silver: `session_id` is `session_key`; `lap_id` is the session,
+the car in two digits and the lap in three; `change_id` is the same in both.
+
+A check in SQL, corner exit against the teams outside the top four with no car close ahead:
 
 ```sql
-select e.team_name, g.speed_class, avg(f.exit_vs_field_kmh) as exit_vs_field_kmh, count(*) as corners
-from silver.pace__lap_segments as f
-join silver.pace__laps as l on l.lap_key = f.lap_key
-join silver.pace__segments as g on g.segment_key = f.segment_key
-join silver.season__sessions as s on s.session_key = f.session_key
-join silver.season__entries as e on e.entry_key = f.entry_key
+select e.team, g.speed_class, avg(f.exit_vs_field_kmh) as exit_vs_field_kmh, count(*) as corners
+from gold.fact_segments as f
+join gold.dim_lap as l using (lap_id)
+join gold.dim_segment as g using (segment_id)
+join gold.dim_session as s using (session_id)
+join gold.dim_entry as e using (entry_id)
 where s.year = 2026 and s.session_name = 'Race'
   and l.is_representative and not l.is_wet
   and g.kind = 'corner' and not f.is_following
   and e.team_season_position > 4
 group by 1, 2
 order by 2, 3 desc
-```
-
-Where a team wins and loses places on track:
-
-```sql
-select g.label, s.meeting_name, sum(p.places) as net, countif(p.places > 0) as won, countif(p.places < 0) as lost
-from silver.racecraft__race_ledger as p
-join silver.season__sessions as s on s.session_key = p.session_key
-join silver.season__entries as e on e.entry_key = p.entry_key
-left join silver.pace__segments as g on g.segment_key = p.segment_key
-where s.year = 2026 and s.session_name = 'Race'
-  and e.team_name = 'Williams' and p.reason = 'on_track'
-group by 1, 2
-order by net
 ```

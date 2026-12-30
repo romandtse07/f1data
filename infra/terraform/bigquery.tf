@@ -4,6 +4,7 @@
 #   (gs://<bucket>/<source>/<endpoint>/...), created by the f1_bigquery_external_tables DAG (DDL
 #   from f1data.external_tables), and the few native tables other DAGs write.
 # - silver.<domain>__<model>: the dbt project's models (dbt/), named after their folder.
+# - gold.dim_<name>, gold.fact_<name>: the dbt project's star schema for reports, made from silver.
 locals {
   bq_location = "us-central1" # same as the raw bucket: external tables must sit with their data
 }
@@ -12,11 +13,12 @@ resource "google_bigquery_dataset" "layer" {
   for_each = {
     bronze = { managed_by = "airflow", description = "External tables over the raw Parquet lake and native tables, made by Airflow, <source>__<endpoint>" }
     silver = { managed_by = "dbt", description = "Models built by the dbt project in dbt/ from bronze, <domain>__<model>" }
+    gold   = { managed_by = "dbt", description = "The star schema reports import, built by dbt from silver, dim_<name> and fact_<name>" }
   }
 
   dataset_id  = each.key
   description = each.value.description
-  location    = local.bq_location # one for both: a query can't span locations
+  location    = local.bq_location # one for all: a query can't span locations
 
   labels = {
     managed_by = each.value.managed_by

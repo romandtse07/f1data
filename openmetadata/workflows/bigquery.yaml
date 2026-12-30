@@ -1,5 +1,5 @@
 # No apostrophes in this file: on Windows os.path.expandvars stops expanding inside single quotes.
-# BigQuery metadata (the bronze and silver datasets) into the f1data_bigquery service
+# BigQuery metadata (the bronze, silver and gold datasets) into the f1data_bigquery service
 # (f1data.openmetadata.BIGQUERY_SERVICE). Run from openmetadata/ with .venv-om (README.md):
 #   ..\.venv-om\Scripts\metadata ingest -c workflows\bigquery.yaml
 # No key file: ADC (the gcloud login on the host) impersonates OM_SERVICE_ACCOUNT, which can read
@@ -23,11 +23,13 @@ source:
   sourceConfig:
     config:
       type: DatabaseMetadata
-      # f1data.openmetadata.INGESTED_DATASETS: bronze.<source>__<endpoint>, silver.<domain>__<model>.
+      # f1data.openmetadata.INGESTED_DATASETS: bronze.<source>__<endpoint>, silver.<domain>__<model>,
+      # gold.dim_<name> and gold.fact_<name>.
       schemaFilterPattern:
         includes:
           - ^bronze$
           - ^silver$
+          - ^gold$
       includeViews: true
       includeDDL: true
       includeTags: false
