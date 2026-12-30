@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "openmetadata": {
+      "type": "http",
+      "url": "${OM_MCP_URL:-http://localhost:8585/mcp}"
+    }
+  }
+}
