@@ -99,6 +99,43 @@ def test_refresh_takes_the_token_from_the_environment_without_an_env_file(script
     assert scripts.refresh.settings({"OM_BOT_JWT": "jwt"}, {}, {})["OM_BOT_JWT"] == "jwt"
 
 
+def test_dbt_edges_are_pruned_only_after_the_ingestion(scripts):
+    conf = scripts.refresh.settings({}, {"OM_BOT_JWT": "jwt"}, {})
+    run = scripts.refresh.commands(["dbt"], conf, python="py", metadata="md", dbt_ready=True)
+    assert run == [["md", "ingest", "-c", "workflows/dbt.yaml"], ["py", "refresh.py", "--prune-dbt-lineage"]]
+    assert scripts.refresh.commands(["dbt"], conf, python="py", metadata="md", dbt_ready=False) == []
+
+
+def test_prune_dbt_lineage_deletes_only_dbts_outdated_edges(scripts):
+    import urllib.error
+
+    def edge(source, target, drawn_by="DbtLineage"):
+        return {"fromEntity": source, "toEntity": target, "lineageDetails": {"source": drawn_by}}
+
+    upstream = {
+        "model": [edge("kept", "model"), edge("old", "model"), edge("dag", "model", "PipelineLineage"),
+                  {"fromEntity": "hand", "toEntity": "model"}],
+        "retired": [edge("kept", "retired")],  # still in BigQuery, no model builds it
+    }
+    deleted = []
+
+    class Api:
+        def _call(self, method, path, body=None):
+            if path == "/v1/tables?databaseSchema=bq.p.silver&limit=1000":
+                return {"data": [{"id": i, "fullyQualifiedName": f"bq.p.silver.{i}"} for i in upstream]}
+            if method == "DELETE":
+                deleted.append(path)
+                if "/old/" in path:  # gone meanwhile: not an error
+                    raise urllib.error.HTTPError(path, 404, "Lineage edge not found", None, None)
+                return {}
+            nodes = [{"id": i, "fullyQualifiedName": f"bq.p.silver.{i}"} for i in ("kept", "old", "dag", "hand")]
+            return {"nodes": nodes, "upstreamEdges": upstream[path.split("/")[4].split("?")[0]]}
+
+    pruned = scripts.refresh.prune_dbt_lineage(Api(), {"bq.p.silver.model": {"bq.p.silver.kept"}})
+    assert pruned == [("bq.p.silver.old", "bq.p.silver.model"), ("bq.p.silver.kept", "bq.p.silver.retired")]
+    assert deleted == ["/v1/lineage/table/old/table/model", "/v1/lineage/table/kept/table/retired"]
+
+
 def test_clear_dag_lineage_deletes_each_dags_edges_once(scripts):
     sent = []
 
