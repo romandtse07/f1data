@@ -24,6 +24,7 @@ import hashlib
 import json
 
 from airflow.sdk import Param, dag, get_current_context, task
+from airflow.sdk.exceptions import AirflowFailException
 from include.lineage import Bronze, Lake, declare, flow
 from include.gcloud_bronze import bronze_column, bronze_rows, bronze_table
 from include.gcloud_lake import (
@@ -86,7 +87,7 @@ def select_drawings(params=None):
     forced = {int(k) for k in params["meeting_keys"] or []}
     unknown = forced - {m["meeting_key"] for m in meetings}
     if unknown:
-        raise ValueError(f"meeting_keys whose circuit has no drawn corners: {sorted(unknown)}")
+        raise AirflowFailException(f"meeting_keys whose circuit has no drawn corners: {sorted(unknown)}")
 
     todo = []
     for m in meetings:

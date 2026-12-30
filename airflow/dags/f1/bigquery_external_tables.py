@@ -10,6 +10,7 @@ Set `rebuild` to recreate the tables after a deliberate schema change.
 """
 
 from airflow.sdk import Param, dag, get_current_context, task
+from airflow.sdk.exceptions import AirflowFailException
 from include.lineage import Bronze, Lake, declare, flow
 from include.gcloud_external_tables import create_external_table
 from include.lake_assets import (
@@ -39,7 +40,7 @@ def tables_to_check(params=None, triggering_asset_events=None):
     requested = params["tables"] or list(LAKE_TABLES)
     unknown = [t for t in requested if t not in LAKE_TABLES]
     if unknown:
-        raise ValueError(f"unknown lake tables {unknown}; expected some of {list(LAKE_TABLES)}")
+        raise AirflowFailException(f"unknown lake tables {unknown}; expected some of {list(LAKE_TABLES)}")
     return requested
 
 

@@ -23,6 +23,7 @@ Publishes jolpica_lake_history when it writes files, so the BigQuery external ta
 """
 
 from airflow.sdk import Param, dag, get_current_context, task
+from airflow.sdk.exceptions import AirflowFailException
 from include.lineage import Api, Lake, declare, flow
 from include.gcloud_lake import lake_files, write_and_upload
 from include.lake_assets import JOLPICA_LAKE_HISTORY, publish_lake_update
@@ -44,7 +45,7 @@ def select_seasons(params=None):
     forced = sorted({int(y) for y in params["years"] or []})
     unknown = set(forced) - set(seasons)
     if unknown:
-        raise ValueError(f"years Jolpica doesn't have: {sorted(unknown)}")
+        raise AirflowFailException(f"years Jolpica doesn't have: {sorted(unknown)}")
     if forced:
         print(f"pulling the {len(forced)} seasons asked for")
         return forced

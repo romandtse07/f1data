@@ -42,7 +42,7 @@ import tempfile
 from pathlib import Path
 
 from airflow.sdk import Param, dag, get_current_context, task
-from airflow.sdk.exceptions import AirflowSkipException
+from airflow.sdk.exceptions import AirflowFailException, AirflowSkipException
 from include.lineage import Api, Lake, declare, flow
 from include.fia_refusals import fia_requests
 from include.gcloud_lake import bucket_names, upload
@@ -80,14 +80,14 @@ def select_new(params=None):
     if years:
         unknown = set(years) - {reg.season for reg in listed}
         if unknown:
-            raise ValueError(f"seasons fia.com doesn't list: {sorted(unknown)}")
+            raise AirflowFailException(f"seasons fia.com doesn't list: {sorted(unknown)}")
         listed = [reg for reg in listed if reg.season in set(years)]
         print(f"only seasons {years}")
     files = [f for f in params["files"] or [] if f.strip()]
     if files:
         unmatched = [f for f in files if not any(reg.matches(f) for reg in listed)]
         if unmatched:
-            raise ValueError(f"not in the listing{' for those seasons' if years else ''}: {unmatched}")
+            raise AirflowFailException(f"not in the listing{' for those seasons' if years else ''}: {unmatched}")
         listed = [reg for reg in listed if any(reg.matches(f) for f in files)]
         print(f"only {len(listed)} named file(s)")
     new = sorted(missing(listed, bucket_names(lake_prefix())), key=lambda r: (-r.season, r.published))

@@ -28,6 +28,7 @@ Publishes multiviewer_lake_track_layout when it writes files, so the BigQuery ex
 """
 
 from airflow.sdk import Param, dag, get_current_context, task
+from airflow.sdk.exceptions import AirflowFailException
 from include.lineage import Api, Bronze, Lake, declare, flow
 from include.gcloud_bronze import bronze_column
 from include.gcloud_lake import lake_files, write_and_upload
@@ -58,7 +59,7 @@ def select_meetings(params=None):
 
     unknown = forced - {m["meeting_key"] for m in meetings}
     if unknown:
-        raise ValueError(f"meeting_keys not in bronze meetings: {sorted(unknown)}")
+        raise AirflowFailException(f"meeting_keys not in bronze meetings: {sorted(unknown)}")
 
     in_scope = [m for m in meetings if not years or m["year"] in years]
     # Only per-meeting files count; anything else under the endpoint can't say which meeting it covers.

@@ -27,7 +27,7 @@ track_lake_outline when it writes files, for track_segments.
 import json
 
 from airflow.sdk import Param, dag, get_current_context, task
-from airflow.sdk.exceptions import AirflowSkipException
+from airflow.sdk.exceptions import AirflowFailException, AirflowSkipException
 from include.lineage import Bronze, Lake, declare, flow
 from include.gcloud_bronze import bronze_rows, bronze_table
 from include.gcloud_lake import (
@@ -105,7 +105,7 @@ def select_builds(params=None):
     forced = {int(m) for m in params["meeting_keys"] or []}
     unknown = forced - {b["meeting_key"] for b in builds}
     if unknown:
-        raise ValueError(f"meeting_keys with no race to build an outline from: {sorted(unknown)}")
+        raise AirflowFailException(f"meeting_keys with no race to build an outline from: {sorted(unknown)}")
     done = {b["session_key"] for b in builds
             if any(existing.get((b["year"], b["meeting_key"])) == _metadata_of(b, k) for k in _sessions_of(b))}
     if params["rebuild_all"]:
@@ -177,9 +177,9 @@ def all_built(uploads):
     max_active_runs=1,
     params={
         "meeting_keys": Param(None, type=["array", "null"],
-                              description="Build the outlines whose race is in these meetings, even if built"),
-        "max_builds": Param(100, type="integer", minimum=0, description="Most due outlines to build this run, newest first"),
-        "rebuild_all": Param(False, type="boolean", description="Build every outline again"),
+                              description="Build the outlines whose race is in these meetings, even if built (on top of max_builds)"),
+        "max_builds": Param(100, type="integer", minimum=0, description="Most due outlines to build this run, newest first, besides meeting_keys (0 = only those)"),
+        "rebuild_all": Param(False, type="boolean", description="Build every outline again, not only meeting_keys, ignoring max_builds"),
     },
 )
 def track_outline():

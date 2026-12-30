@@ -57,7 +57,7 @@ import tempfile
 from pathlib import Path
 
 from airflow.sdk import Param, dag, get_current_context, task
-from airflow.sdk.exceptions import AirflowSkipException
+from airflow.sdk.exceptions import AirflowFailException, AirflowSkipException
 from include import fia_walk
 from include.lineage import Api, Lake, declare, flow
 from include.fia_refusals import fia_requests
@@ -95,7 +95,7 @@ def select_new(params=None):
     """Shown documents in the time window with no object of the same file name yet: newest first, at most max_files."""
     # The schema's bounds guard the form; this guards a run triggered with a conf that skips them.
     if not 1 <= params["max_files"] <= MAX_FILES:
-        raise ValueError(f"max_files must be 1 to {MAX_FILES}, got {params['max_files']!r}")
+        raise AirflowFailException(f"max_files must be 1 to {MAX_FILES}, got {params['max_files']!r}")
     max_files = params["max_files"]
     # Every param is checked before fia.com is asked anything; the event name, against the season page's dropdown.
     walking = get_current_context()["dag_run"].run_type == "scheduled"
@@ -104,7 +104,7 @@ def select_new(params=None):
     event = "" if walking else (params.get("event") or "").strip()
     if page_of(url)[1] is not None:
         # An event page is only ever reached through the season page's dropdown (see find_event).
-        raise ValueError(f"season_url {url!r} is an event's page; give the season page, and the event as event")
+        raise AirflowFailException(f"season_url {url!r} is an event's page; give the season page, and the event as event")
     start = paris_time(params["published_from"]) if (params.get("published_from") or "").strip() else None
     end = paris_time(params["published_to"], end=True) if (params.get("published_to") or "").strip() else None
     published_between([], start, end)
