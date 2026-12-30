@@ -17,15 +17,15 @@ dbt has its own venv, so its dependencies stay out of `.venv`. From the repo roo
 
 dbt runs as its own service account, impersonated from the host's gcloud login
 (`gcloud auth application-default login`); no key file. The account reads bronze
-and the lake files under them, and writes only to silver (`infra/terraform/dbt-iam.tf`).
+and the lake files under them, and writes only to silver and gold (`infra/terraform/dbt-iam.tf`).
 The profile (`profiles.yml`, here) reads:
 
 - `GCP_PROJECT`: tofu output `project_id`
 - `DBT_SERVICE_ACCOUNT`: tofu output `dbt_sa_email`
 - optionally `BQ_LOCATION` (tofu output `bronze_location`); default in `profiles.yml`
 
-The dataset, `silver`, is fixed in `profiles.yml`: it is the only one the dbt account can write
-to, so there's no scratch dataset to point it at.
+The dataset, `silver`, is fixed in `profiles.yml`, and `gold` in `dbt_project.yml` for `models/gold`. They
+are the only ones the dbt account can write to, so there's no scratch dataset to point it at.
 
 Run from this folder:
 
@@ -143,7 +143,7 @@ Racecraft (`silver.racecraft__*`): where places were won and lost.
 - `racecraft_codes` (a seed, `seeds/racecraft/`): every code the models above emit.
 
 Pace (`silver.pace__*`) and season (`silver.season__*`): a star schema for a BI tool, at the finest
-detail there is, with every qualifier as a column to filter on. Building a report: read [BI.md](BI.md).
+detail there is, with every qualifier as a column to filter on.
 
 - `lap_segments` (fact): a car through a corner or straight on a lap, with its times and speeds.
   `sum(vs_field_s) / sum(field_time_s)` is how much slower than the field, however it is grouped;
@@ -151,6 +151,10 @@ detail there is, with every qualifier as a column to filter on. Building a repor
 - `laps`: tyre, weather, traffic, speed trap. Filter on `is_representative`, or on what it's made of.
 - `segments`: the corners and straights, with the speeds and limits each corner was classed by.
 - `sessions` and `entries` (driver, team, standings) also join to `race_ledger`.
+
+Gold (`gold.dim_*`, `gold.fact_*`, in `models/gold`): the same as a smaller star for Power BI to import:
+races, sprints and qualifying from `gold_from_year` on, number keys, rounded values, every lap still there.
+Building a report: read [BI.md](BI.md).
 
 FIA documents (`silver.documents__*`), from `bronze.fia__document_index`: every season document in
 the lake, classified from its title in Python (`f1data.fia.document_index`, the

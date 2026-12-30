@@ -1,4 +1,4 @@
-# Silver models over the bronze datasets. Run from this folder; see README.md.
+# Silver models over the bronze datasets, and the gold ones over those. Run from this folder; see README.md.
 name: f1data
 version: "1.0.0"
 profile: f1data
@@ -13,6 +13,9 @@ models:
     +materialized: table
     staging:
       +materialized: view
+    # What reports import, in a dataset of its own: gold.dim_<...>, gold.fact_<...>.
+    gold:
+      +schema: gold
 
 vars:
   # The method (outline.METHOD or segments.METHOD) whose crossings and segments the models read.
@@ -38,6 +41,8 @@ vars:
   corner_fast_above_kmh: 200
   # lap_segments: fewer cars than this on a lap give no field time to compare with.
   field_min_cars: 5
+  # The first season in the gold tables: each one more adds about as many rows again.
+  gold_from_year: 2025
   # crofty_lines.weight: years_since, capped here, so first-evers and decades-old records weigh
   # the same instead of swamping a random pick.
   crofty_weight_cap_years: 30
