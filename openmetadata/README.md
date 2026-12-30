@@ -146,19 +146,28 @@ VM's own service account as the ADC source. Profiling and sample data are off: n
 The service names in the workflows are `f1data.openmetadata.LAKE_SERVICE` and
 `BIGQUERY_SERVICE`; the lineage script resolves names under them, so change both together.
 
-## Ontology glossary
+## Ontology
 
-`load_ontology.py` loads `src/f1data/ontology/core.ttl` as the glossary
-`f1data.openmetadata.GLOSSARY`: classes under their superclass, individuals under their class,
-datatype properties under one `PROPERTIES_TERM`. Object properties and other axioms stay out, and
-reasoning stays in `f1data.ontology`. The repo is the master copy: change `core.ttl`, then delete
-and reload.
+`load_ontology.py` loads a Turtle file as a native OpenMetadata ontology, binds its concepts to
+tables and columns from a CSV (`f1data.openmetadata.BINDING_COLUMNS`; a column always comes with
+the property of its concept that it holds), then captures a release and activates it. The file
+stays the master copy: to change the ontology, delete it here and load again. `--dry-run`
+previews the import and checks every binding against what is ingested, writing nothing.
 
 ```powershell
-..\.venv\Scripts\python load_ontology.py "--dry-run"
-..\.venv\Scripts\python load_ontology.py
-..\.venv\Scripts\python load_ontology.py "--delete"
+$env:GCP_PROJECT = tofu "-chdir=../infra/terraform" output "-var-file=prod.tfvars" "-raw" project_id
+..\.venv\Scripts\python load_ontology.py NAME TTL "--bindings" CSV "--dry-run"
+..\.venv\Scripts\python load_ontology.py NAME TTL "--bindings" CSV
+..\.venv\Scripts\python load_ontology.py NAME "--delete"
 ```
+
+What it keeps: classes become concepts, datatype and object properties become properties with
+their domain, range and characteristics; annotations it doesn't support (`skos:altLabel` on a
+property) are listed by `--dry-run`. Drafted SQL joins two concepts' tables only along a foreign
+key or a binding of an object property, so bind those with care: never across id systems.
+Agents reach it through the plain API (concept context, SPARQL on the active release); the MCP
+`get_concept_context` tool reads glossary terms and metrics only, and its semantic tools need
+embeddings configured.
 
 ## Moving to a VM
 
