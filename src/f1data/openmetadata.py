@@ -19,9 +19,10 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import NamedTuple
 
-from f1data import fia, jolpica, multiviewer, openf1
+from f1data import fia, formula1, jolpica, multiviewer, openf1
 from f1data.external_tables import BRONZE_DATASET, LAKE_TABLES
 from f1data.fia import documents as fia_documents, regulations as fia_regulations
+from f1data.formula1.race_reports import BASE_URL as FORMULA1_URL, reports_prefix as formula1_reports_prefix
 from f1data.jolpica.api import BASE_URL as JOLPICA_URL
 from f1data.jolpica.history import ENDPOINTS as JOLPICA_ENDPOINTS
 from f1data.lake import lake_table_of, partition_keys
@@ -40,8 +41,11 @@ INGESTED_DATASETS = (BRONZE_DATASET, SILVER_DATASET)
 # OpenMetadata's column type for the lake's integer partition folders (INT64 in BigQuery).
 PARTITION_DATA_TYPE = "BIGINT"
 PIPELINE_SERVICE = "f1data_airflow"
-# Folders of source files as published (PDFs), not lake tables: one unstructured container each.
-FILE_FOLDERS: tuple[str, ...] = (fia_documents.lake_prefix().strip("/"), fia_regulations.lake_prefix().strip("/"))
+# Folders of source files as published (PDFs, saved pages), not lake tables: one container each.
+FILE_FOLDERS: tuple[str, ...] = (
+    fia_documents.lake_prefix().strip("/"), fia_regulations.lake_prefix().strip("/"),
+    formula1_reports_prefix().strip("/"),
+)
 # Every source API service holds one collection of this name, with an endpoint per thing pulled.
 API_COLLECTION = "endpoints"
 TABLE = "table"
@@ -190,6 +194,7 @@ def api_endpoints() -> dict[str, tuple[ApiEndpoint, ...]]:
             ApiEndpoint(fia.SOURCE, fia_documents.FOLDER, fia_documents.SEASON_URL),
             ApiEndpoint(fia.SOURCE, fia_regulations.FOLDER, fia_regulations.LIST_URL),
         ),
+        formula1.SOURCE: (ApiEndpoint(formula1.SOURCE, formula1.REPORTS_FOLDER, f"{FORMULA1_URL}/en/latest/article/:slug"),),
     }
 
 

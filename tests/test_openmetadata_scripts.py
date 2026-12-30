@@ -33,7 +33,7 @@ def test_manifest_from_a_gcloud_listing(scripts, tmp_path):
     out = tmp_path / "generated" / "manifest.json"
     empty = scripts.manifest.write_manifest(listing, "bkt", out)
     entries = json.loads(out.read_text())["entries"]
-    assert [e["dataPath"] for e in entries] == ["openf1/laps", "fia/documents", "fia/regulations"]
+    assert [e["dataPath"] for e in entries] == ["openf1/laps", "fia/documents", "fia/regulations", "formula1/race_reports"]
     assert "openf1/laps" not in empty and "openf1/drivers" in empty
 
 

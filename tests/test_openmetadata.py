@@ -139,7 +139,7 @@ def test_catalog_uses_its_service_names():
 def test_manifest_ends_with_one_container_per_file_folder():
     entries = lake_manifest("bkt", {"openf1/laps": ("year",)})["entries"]
     assert entries[-len(FILE_FOLDERS):] == [{"containerName": "bkt", "dataPath": f} for f in FILE_FOLDERS]
-    assert FILE_FOLDERS == ("fia/documents", "fia/regulations")
+    assert FILE_FOLDERS == ("fia/documents", "fia/regulations", "formula1/race_reports")
 
 
 def test_catalog_resolves_the_file_folders():
@@ -152,7 +152,7 @@ def test_api_endpoints_cover_every_source_lake_table():
     for source in ("openf1", "jolpica", "multiviewer"):
         names = {e.name for e in endpoints[source]}
         assert {t.split("/")[1] for t in LAKE_TABLES if t.startswith(source + "/")} <= names
-    assert {e.name for e in endpoints["fia"]} == {f.split("/")[1] for f in FILE_FOLDERS}
+    assert {f"{s}/{e.name}" for s in ("fia", "formula1") for e in endpoints[s]} == set(FILE_FOLDERS)
 
 
 def test_api_endpoint_names():

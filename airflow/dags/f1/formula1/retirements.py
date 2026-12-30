@@ -25,6 +25,7 @@ from datetime import timedelta
 from airflow.providers.google.cloud.hooks.gcs import GCSHook
 from airflow.sdk import Param, Variable, dag, get_current_context, task
 from google.auth.transport.requests import AuthorizedSession
+from include.lineage import Lake, declare, flow
 from include.gcloud_lake import (
     bucket_names,
     lake_files_metadata,
@@ -49,8 +50,13 @@ from f1data.formula1.retirements import (
 )
 from f1data.lake import lake_table
 
+# Lineage names: the saved pages and the retirements read from them.
+REPORTS = reports_prefix().strip("/")
+RETIREMENTS = lake_table(formula1.SOURCE, formula1.RETIREMENTS_ENDPOINT)
 
-@task
+
+
+@task(**declare(checks=[Lake(REPORTS), Lake(RETIREMENTS)]))
 def select_reports(params=None):
     """Saved reports to read this run, as lake object names, oldest season first."""
     years = {int(y) for y in params["years"] or []}
@@ -65,7 +71,9 @@ def select_reports(params=None):
     return todo
 
 
-@task(map_index_template="{{ label }}", pool="vertex", inlets=[FORMULA1_RACE_REPORTS])
+@task(map_index_template="{{ label }}", pool="vertex", **declare(
+    flow("retirements", [Lake(REPORTS)], [Lake(RETIREMENTS)]), inlets=[FORMULA1_RACE_REPORTS]
+))
 def read_report(report):
     get_current_context()["label"] = " ".join(map(str, split_report_name(report)))
     # Outside the with: it takes a storage or credentials error for one no retry can fix.

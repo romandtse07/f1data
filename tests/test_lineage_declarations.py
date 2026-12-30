@@ -133,6 +133,8 @@ def test_checks_draw_no_edges(dags, edges):
     (lake("fia/documents"), lake("fia/decisions"), "fia_decisions"),
     (lake("fia/documents"), lake("fia/document_index"), "fia_document_index"),
     (lake("fia/regulations"), lake("fia/regulation_provisions"), "fia_regulation_provisions"),
+    (api_endpoint_fqn("formula1", "race_reports"), lake("formula1/race_reports"), "formula1_race_reports"),
+    (lake("formula1/race_reports"), lake("formula1/retirements"), "formula1_retirements"),
     # The track tables: MultiViewer layouts, our drawn ones and outlines, placed on OpenF1 meetings.
     (bronze("multiviewer", "track_layout"), bronze("track", "segments"), "track_segments"),
     (bronze("openf1", "meetings"), bronze("track", "segments"), "track_segments"),
