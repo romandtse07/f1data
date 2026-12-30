@@ -128,6 +128,7 @@ documented as (
     if(p.type != 'drive_through' and p.unit = 'seconds', cast(p.amount as int64), null) as penalty_seconds,
     safe.parse_time('%H:%M', d.incident_time) as incident_time,
     d.document,
+    doc.offence,
     d.reason_summary as reason
   from {{ source('fia', 'decisions') }} as d
   join {{ ref('fia_documents') }} as doc using (document)
@@ -140,16 +141,17 @@ documented as (
 ),
 
 -- A decision can be issued again: the same penalty for the same minute in another document is one,
--- though a document can give the same one more than once (nth). With no minute, nothing says so.
+-- though a document can give the same one more than once (nth). With no minute, the
+-- same offence says so, and a car is only disqualified once.
 decisions as (
   select
-    * except (document, reason),
+    * except (document, reason, offence),
     max(document) as document,
     any_value(reason) as reason
   from (
     select
       *,
-      if(incident_time is null, document, null) as untimed_document,
+      if(incident_time is null and penalty_type != 'disqualified', offence, null) as untimed_offence,
       row_number() over (
         partition by document, driver_number, penalty_type, laps_deducted, penalty_seconds, incident_time
       ) as nth

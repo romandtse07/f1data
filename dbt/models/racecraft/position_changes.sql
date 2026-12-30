@@ -261,7 +261,8 @@ gaps as (
 ),
 
 -- The last incident between cars the passed car was in shortly before (incident_at is to the minute).
--- Once it has lost a place and taken it back since, losing it again is down to racing.
+-- Once it has lost a place and taken it back since, losing it again is down to racing; a swap inside
+-- the incident's minute may have come before it.
 incidents as (
   select
     j.session_key,
@@ -280,7 +281,7 @@ incidents as (
     where b.session_key = j.session_key
       and b.passing_driver_number = j.passing_driver_number
       and b.passed_driver_number = j.passed_driver_number
-      and b.changed_at >= f.incident_at
+      and b.changed_at >= timestamp_add(f.incident_at, interval 60 second)
       and b.regained_at < j.changed_at
   )
   group by 1, 2, 3, 4

@@ -12,7 +12,9 @@ with laps as (
       timestamp_add(l.date_start, interval cast(l.lap_duration * 1000 as int64) millisecond),
       if(lead(l.lap_number) over w = l.lap_number + 1, lead(l.date_start) over w, null)
     ) as date_end,
-    coalesce(e.last_lap, max(l.lap_number) over (partition by l.session_key, l.driver_number)) as last_lap
+    -- The last on record, which a car may have stopped on, and the last it completed.
+    max(l.lap_number) over (partition by l.session_key, l.driver_number) as last_lap,
+    e.last_lap as last_completed_lap
   from {{ ref('stg_openf1__laps') }} as l
   left join {{ ref('race_ends') }} as e using (session_key, driver_number)
   window w as (partition by l.session_key, l.driver_number order by l.lap_number)
@@ -96,6 +98,7 @@ timed as (
     e.date_end as ended_at,
     timestamp_add(coalesce(n.date_end, e.date_end), interval 5 second) as settled_by,
     e.last_lap as chaser_last_lap,
+    coalesce(e.last_completed_lap, e.last_lap) as chaser_last_completed_lap,
     d.last_lap as defender_last_lap
   from runs as r
   join laps as f
@@ -173,7 +176,7 @@ select
       select 1 from {{ ref('neutralisations') }} as z
       where z.session_key = t.session_key and z.started_at between t.started_at and t.settled_by
     ) then 'neutralised'
-    when t.last_lap >= t.chaser_last_lap then 'finish'
+    when t.last_lap >= t.chaser_last_completed_lap then 'finish'
     else 'broken_off'
   end as battle_outcome
 from timed as t

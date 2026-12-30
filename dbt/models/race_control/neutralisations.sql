@@ -50,6 +50,16 @@ neutralised as (
       where f.session_key = m.session_key and f.event = 'finished' and f.date <= m.date
     )
   group by 1, 2, 3, 4, 5
+),
+
+-- The next red flag: a start called after it is that one's.
+in_order as (
+  select
+    *,
+    min(if(neutralisation_type = 'red_flag', started_at, null)) over (
+      partition by session_key order by started_at rows between 1 following and unbounded following
+    ) as next_red_flag_at
+  from neutralised
 )
 
 select
@@ -59,9 +69,10 @@ select
   n.started_at,
   n.race_lap_number,
   if(n.neutralisation_type = 'red_flag', coalesce(max(c.date), n.ended_at), n.ended_at) as ended_at
-from neutralised as n
+from in_order as n
 left join messages as c
   on c.session_key = n.session_key
   and c.event = 'start_called'
   and c.date between n.ended_at and timestamp_add(n.ended_at, interval {{ var('red_start_called_s') }} second)
+  and (n.next_red_flag_at is null or c.date < n.next_red_flag_at)
 group by n.session_key, n.meeting_key, n.neutralisation_type, n.started_at, n.race_lap_number, n.ended_at

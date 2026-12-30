@@ -7,12 +7,17 @@ with laps as (
   where s.session_type = 'Race'
 ),
 
--- After a red flag on lap 1, OpenF1 can give the restart as its start (Japan, Monaco 2024), and it has
--- no early laps at all for Miami 2025: the first overtake, if sooner, shows the race was on.
+-- After a red flag on lap 1, OpenF1 can give the restart as its start (Japan, Monaco 2024: lap 2 then
+-- starts before it, or seconds after), and it has no early laps at all for Miami 2025. The first
+-- overtake shows the race was on; anywhere else it could be from the formation lap.
 starts as (
   select session_key, any_value(s.date_start) as scheduled_at,
-    least(min(l.date_start), coalesce(timestamp_sub(any_value(o.first_at), interval 1 second), min(l.date_start)))
-      as started_at
+    if(
+      coalesce(min(if(l.lap_number = 2, l.date_start, null))
+        >= timestamp_add(min(if(l.lap_number = 1, l.date_start, null)), interval 30 second), false),
+      min(l.date_start),
+      least(min(l.date_start), coalesce(timestamp_sub(any_value(o.first_at), interval 1 second), min(l.date_start)))
+    ) as started_at
   from laps as l
   join {{ ref('stg_openf1__sessions') }} as s using (session_key)
   left join (
@@ -25,13 +30,16 @@ starts as (
   group by 1
 ),
 
--- The feed's last places before the scheduled start.
+-- The feed's last places before the scheduled start; its first for a car it only has later.
 grid as (
   select p.session_key, p.meeting_key, p.driver_number, s.started_at, p.position as grid_position
   from {{ ref('stg_openf1__position') }} as p
   join starts as s using (session_key)
-  where p.date <= s.scheduled_at
-  qualify row_number() over (partition by p.session_key, p.driver_number order by p.date desc) = 1
+  where p.date <= greatest(s.scheduled_at, s.started_at)
+  qualify row_number() over (
+    partition by p.session_key, p.driver_number
+    order by p.date <= s.scheduled_at desc, if(p.date <= s.scheduled_at, p.date, null) desc, p.date
+  ) = 1
 ),
 
 -- The last lap a car completed. Some have one more on record, begun after the flag and never timed.
