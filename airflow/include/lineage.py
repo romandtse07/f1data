@@ -64,7 +64,7 @@ def _report(is_input: bool, name_dataset, args: tuple) -> None:
         log.warning("lineage: %s%r not reported: %r", name_dataset.__name__, args, e)
         return
     try:
-        _check_declared(dataset)
+        _check_declared(dataset, is_input)
     except Exception as e:  # noqa: BLE001 - nor may the check
         log.warning("lineage: declaration not checked for %s%r: %r", name_dataset.__name__, args, e)
 
@@ -143,13 +143,17 @@ def declare(*flows: Flow, checks: Iterable = (), inlets: Iterable = (), outlets:
 CHECKS_KEY = "checks"
 
 
-def declared_fqns(task) -> set[str]:
-    """The FQNs a task's xlets name, inlets and outlets together."""
-    return {x["fqn"] for x in (*(task.inlets or ()), *(task.outlets or ())) if isinstance(x, dict) and "fqn" in x}
+def declared_fqns(task, side: str) -> set[str]:
+    """The FQNs a task's xlets name on one side, "inlets" or "outlets"."""
+    return {x["fqn"] for x in getattr(task, side) or () if isinstance(x, dict) and "fqn" in x}
 
 
-def _check_declared(dataset: DatasetId) -> None:
-    """Warn when the running task reports a dataset it didn't declare."""
+def _check_declared(dataset: DatasetId, is_input: bool) -> None:
+    """Warn when the running task reads a dataset its inlets don't list, or writes one its outlets don't.
+
+    Writes are checked against outlets alone: a dataset declared only as an input or a check draws no
+    edge into it.
+    """
     from airflow.sdk import get_current_context
 
     cat = catalog()
@@ -157,5 +161,7 @@ def _check_declared(dataset: DatasetId) -> None:
         return
     ref = cat.entity(dataset)
     task = get_current_context()["task"]
-    if ref is not None and ref.fqn not in declared_fqns(task):
-        log.warning("lineage: %s touched %s, which its declare() doesn't list", task.task_id, ref.fqn)
+    side = "inlets" if is_input else "outlets"
+    if ref is not None and ref.fqn not in declared_fqns(task, side):
+        log.warning("lineage: %s %s %s, which its declare() %s don't list",
+                    task.task_id, "read" if is_input else "wrote", ref.fqn, side)

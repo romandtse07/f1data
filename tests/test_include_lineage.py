@@ -360,4 +360,18 @@ def test_a_report_the_task_didnt_declare_is_a_warning(located, collector, monkey
         located.report_input(located.lake_dataset, "bkt", "openf1/laps/year=2024/part-0.parquet")
         assert caplog.messages == []
         located.report_input(located.lake_dataset, "bkt", "openf1/location/year=2024/part-0.parquet")
-    assert caplog.messages == ["lineage: build touched f1data_lake.bkt.openf1/location, which its declare() doesn't list"]
+    assert caplog.messages == ["lineage: build read f1data_lake.bkt.openf1/location, which its declare() inlets don't list"]
+
+
+def test_writing_what_the_task_declared_only_as_a_check_is_a_warning(located, collector, monkeypatch, caplog):
+    import airflow.sdk
+
+    # A check draws no edge, so writing there would lose one.
+    declared = located.declare(checks=[located.Lake("openf1/laps")])
+    task = SimpleNamespace(task_id="build", **declared)
+    monkeypatch.setattr(airflow.sdk, "get_current_context", lambda: {"task": task})
+    with caplog.at_level("WARNING", logger=located.log.name):
+        located.report_input(located.lake_dataset, "bkt", "openf1/laps/year=2024/part-0.parquet")
+        assert caplog.messages == []
+        located.report_output(located.lake_dataset, "bkt", "openf1/laps/year=2024/part-0.parquet")
+    assert caplog.messages == ["lineage: build wrote f1data_lake.bkt.openf1/laps, which its declare() outlets don't list"]

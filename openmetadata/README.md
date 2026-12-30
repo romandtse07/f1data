@@ -177,7 +177,8 @@ VM's own service account as the ADC source. Profiling and sample data are off: n
      f1data-om-ingestion ingest -c workflows/airflow.yaml
    ```
 
-   The database settings are Astro's local defaults. `refresh.py` first deletes every DAG's edges
+   The database settings are Astro's local defaults. `refresh.py` checks the image can reach that
+   database, then deletes every DAG's edges
    (`--clear-dag-lineage`), so an edge a declaration drops goes too; the workflow's own
    `overrideLineage` would do that before every edge it writes, leaving one per DAG (2.1.2.0), so
    it's off. By hand, clear first the same way. Edges only land on entities that exist, so steps 1
