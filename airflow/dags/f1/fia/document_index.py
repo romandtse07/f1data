@@ -29,11 +29,16 @@ from f1data import fia
 from f1data.fia.document_index import index_lake_name, index_rows, to_table
 from f1data.fia.documents import lake_prefix
 from f1data.lake import lake_table
+from include.lineage import Lake, declare, flow
+
+# Lineage names: the season PDFs and their index.
+DOCUMENTS = lake_prefix().strip("/")
+INDEX = lake_table(fia.SOURCE, fia.DOCUMENT_INDEX_ENDPOINT)
 from include.gcloud_lake import bucket_metadata, lake_files_metadata, write_and_upload
 from include.lake_assets import FIA_DOCUMENTS, FIA_LAKE_DOCUMENT_INDEX, publish_lake_update
 
 
-@task(inlets=[FIA_DOCUMENTS])
+@task(**declare(flow("index", [Lake(DOCUMENTS)], [Lake(INDEX)]), checks=[Lake(INDEX)], inlets=[FIA_DOCUMENTS]))
 def write_index(params=None):
     years = {int(y) for y in params["years"] or []}
     # A PDF without its metadata fails the run, but only if its season is one asked for.

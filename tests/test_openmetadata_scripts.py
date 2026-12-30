@@ -1,133 +1,26 @@
-"""openmetadata/'s scripts, with OpenMetadata's HTTP API faked."""
+"""openmetadata/'s scripts, offline: what they would send and run."""
 
-import io
 import json
 import sys
-import urllib.error
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-from f1data.lineage import BIGQUERY_NAMESPACE, external_table_dataset
-from f1data.openmetadata import Catalog
 
 OM_DIR = Path(__file__).parents[1] / "openmetadata"
-HOST = "http://om:8585/api"
 
 
 @pytest.fixture(scope="module")
 def scripts():
     sys.path.insert(0, str(OM_DIR))
     try:
-        import push_lineage
+        import refresh
+        import register_apis
         import write_lake_manifest
     finally:
         sys.path.remove(str(OM_DIR))
-    return SimpleNamespace(push=push_lineage, manifest=write_lake_manifest)
-
-
-class FakeOpenMetadata:
-    """urlopen for a server holding `entities` (FQN path -> id); records what it was sent."""
-
-    def __init__(self, entities):
-        self.entities = entities
-        self.requests = []
-
-    def __call__(self, request):
-        self.requests.append(request)
-        path = request.full_url.removeprefix(HOST)
-        if request.get_method() == "GET":
-            if path not in self.entities:
-                raise urllib.error.HTTPError(request.full_url, 404, "Not Found", {}, None)
-            body = {"id": self.entities[path]}
-        else:
-            body = {}
-        return io.BytesIO(json.dumps(body).encode())
-
-    def puts(self):
-        return [(r.full_url, json.loads(r.data)) for r in self.requests if r.get_method() == "PUT"]
-
-
-def lines(*events):
-    return [json.dumps(e) + "\n" for e in events]
-
-
-def complete(inputs, outputs, job="dag.task"):
-    return {
-        "eventType": "COMPLETE",
-        "job": {"namespace": "f1data", "name": job},
-        "inputs": [{"namespace": ns, "name": n} for ns, n in inputs],
-        "outputs": [{"namespace": ns, "name": n} for ns, n in outputs],
-    }
-
-
-LAPS_CONTAINER = "/v1/containers/name/f1data_lake.bkt.openf1%2Flaps"
-# What the renamed external tables report: <project>.bronze.<source>__<endpoint>.
-BRONZE_LAPS = external_table_dataset("proj", "openf1/laps").name
-LAPS_TABLE = f"/v1/tables/name/f1data_bigquery.{BRONZE_LAPS}"
-
-
-def test_bronze_name_is_the_renamed_layout():
-    assert BRONZE_LAPS == "proj.bronze.openf1__laps"
-
-
-def test_push_resolves_ids_and_puts_lineage(scripts):
-    om = FakeOpenMetadata({LAPS_CONTAINER: "c1", LAPS_TABLE: "t1"})
-    api = scripts.push.OpenMetadataApi(HOST + "/", "tok", urlopen=om)
-    events = lines(complete([("gs://bkt", "openf1/laps")], [(BIGQUERY_NAMESPACE, BRONZE_LAPS)]))
-    counts = scripts.push.push(events, Catalog("bkt", "proj"), api, out=io.StringIO())
-
-    assert counts == {"edges": 1, "sent": 1, "missing": 0, "skipped_datasets": 0}
-    (url, body), = om.puts()
-    assert url == HOST + "/v1/lineage"
-    assert body["edge"]["fromEntity"] == {"id": "c1", "type": "container"}
-    assert body["edge"]["toEntity"] == {"id": "t1", "type": "table"}
-    assert all(r.get_header("Authorization") == "Bearer tok" for r in om.requests)
-
-
-def test_push_skips_edges_to_entities_not_ingested_and_looks_each_up_once(scripts):
-    om = FakeOpenMetadata({LAPS_CONTAINER: "c1"})
-    api = scripts.push.OpenMetadataApi(HOST, "tok", urlopen=om)
-    pair = ([("gs://bkt", "openf1/laps")], [(BIGQUERY_NAMESPACE, BRONZE_LAPS)])
-    out = io.StringIO()
-    counts = scripts.push.push(lines(complete(*pair, job="a"), complete(*pair, job="b")), Catalog("bkt", "proj"), api, out=out)
-
-    assert counts["sent"] == 0 and counts["missing"] == 1
-    assert om.puts() == []
-    assert len(om.requests) == 2
-    assert "missing in OpenMetadata" in out.getvalue()
-
-
-def test_push_reports_unresolved_datasets(scripts):
-    om = FakeOpenMetadata({})
-    api = scripts.push.OpenMetadataApi(HOST, "tok", urlopen=om)
-    out = io.StringIO()
-    events = lines(complete([("gs://bkt", "fia/regulations")], [("gs://bkt", "fia/regulation_provisions")]))
-    counts = scripts.push.push(events, Catalog("bkt", "proj"), api, out=out)
-    assert counts == {"edges": 0, "sent": 0, "missing": 0, "skipped_datasets": 1}
-    assert "skip (not ingested by OpenMetadata): gs://bkt fia/regulations" in out.getvalue()
-    assert om.requests == []
-
-
-def test_push_raises_on_errors_other_than_not_found(scripts):
-    def failing(request):
-        raise urllib.error.HTTPError(request.full_url, 401, "Unauthorized", {}, None)
-
-    api = scripts.push.OpenMetadataApi(HOST, "tok", urlopen=failing)
-    events = lines(complete([("gs://bkt", "openf1/laps")], [(BIGQUERY_NAMESPACE, BRONZE_LAPS)]))
-    with pytest.raises(urllib.error.HTTPError):
-        scripts.push.push(events, Catalog("bkt", "proj"), api, out=io.StringIO())
-
-
-def test_dry_run_sends_nothing(scripts, tmp_path, monkeypatch, capsys):
-    events = tmp_path / "events.jsonl"
-    events.write_text("".join(lines(complete([("gs://bkt", "openf1/laps")], [(BIGQUERY_NAMESPACE, BRONZE_LAPS)]))))
-    monkeypatch.setenv("LAKE_BUCKET", "bkt")
-    monkeypatch.setenv("GCP_PROJECT", "proj")
-    monkeypatch.delenv("OM_BOT_JWT", raising=False)
-    assert scripts.push.main([str(events), "--dry-run"]) == 0
-    assert f"f1data_lake.bkt.openf1/laps -> f1data_bigquery.{BRONZE_LAPS}" in capsys.readouterr().out
+    return SimpleNamespace(refresh=refresh, apis=register_apis, manifest=write_lake_manifest)
 
 
 def test_manifest_from_a_gcloud_listing(scripts, tmp_path):
@@ -140,7 +33,7 @@ def test_manifest_from_a_gcloud_listing(scripts, tmp_path):
     out = tmp_path / "generated" / "manifest.json"
     empty = scripts.manifest.write_manifest(listing, "bkt", out)
     entries = json.loads(out.read_text())["entries"]
-    assert [e["dataPath"] for e in entries] == ["openf1/laps"]
+    assert [e["dataPath"] for e in entries] == ["openf1/laps", "fia/documents", "fia/regulations"]
     assert "openf1/laps" not in empty and "openf1/drivers" in empty
 
 
@@ -153,3 +46,64 @@ def test_manifest_refuses_objects_from_another_bucket(scripts, tmp_path):
 def test_workflow_templates_have_no_single_quotes(workflow):
     # metadata ingest fills ${VARS} with os.path.expandvars, which on Windows skips quoted text.
     assert "'" not in workflow.read_text(encoding="utf-8")
+
+
+def test_register_apis_puts_services_then_collections_then_endpoints(scripts):
+    from f1data.openmetadata import ApiEndpoint
+
+    calls = scripts.apis.requests({"openf1": (ApiEndpoint("openf1", "laps", "https://api.openf1.org/v1/laps"),)})
+    assert [(path, body["name"]) for path, body in calls] == [
+        ("/v1/services/apiServices", "openf1_api"),
+        ("/v1/apiCollections", "endpoints"),
+        ("/v1/apiEndpoints", "laps"),
+    ]
+    assert calls[1][1]["service"] == "openf1_api"
+    assert calls[2][1] | {} == {"name": "laps", "apiCollection": "openf1_api.endpoints",
+                                "endpointURL": "https://api.openf1.org/v1/laps", "requestMethod": "GET"}
+
+
+def test_refresh_settings_later_sources_win(scripts):
+    conf = scripts.refresh.settings(
+        {"LAKE_BUCKET": "from-env", "UNRELATED": "x"}, {"OM_BOT_JWT": "jwt", "LAKE_BUCKET": "from-file"},
+        {"raw_bucket": "from-tofu", "project_id": "proj"},
+    )
+    assert conf["LAKE_BUCKET"] == "from-env"
+    assert conf["GCP_PROJECT"] == conf["GOOGLE_CLOUD_PROJECT"] == "proj"
+    assert conf["OM_BOT_JWT"] == "jwt" and "UNRELATED" not in conf
+
+
+def test_refresh_reports_what_a_step_lacks(scripts):
+    conf = scripts.refresh.settings({}, {}, {})
+    assert scripts.refresh.missing(["lake"], conf) == ["GCP_PROJECT", "LAKE_BUCKET", "OM_BOT_JWT", "OM_SERVICE_ACCOUNT"]
+
+
+def test_refresh_runs_steps_in_lineage_order_and_keeps_secrets_off_the_command_line(scripts):
+    conf = scripts.refresh.settings({}, {"OM_BOT_JWT": "secret-jwt"}, {
+        "raw_bucket": "bkt", "project_id": "proj", "bronze_location": "EU", "openmetadata_sa_email": "sa"})
+    run = scripts.refresh.commands(["airflow", "apis", "dbt"], conf, python="py", metadata="md", dbt_ready=False)
+    # apis before airflow; dbt skipped; the DAG edges cleared once, then drawn again
+    assert [c[1:3] for c in run] == [["register_apis.py"], ["refresh.py", "--clear-dag-lineage"], ["run", "--rm"]]
+    docker = run[2]
+    assert "secret-jwt" not in " ".join(docker) and ["-e", "OM_BOT_JWT"] == docker[docker.index("OM_BOT_JWT") - 1:][:2]
+    assert "OM_HOST_PORT=http://host.docker.internal:8585/api" in docker
+    assert "AIRFLOW_HOST_PORT=http://localhost:8080" in docker
+
+
+def test_refresh_takes_the_token_from_the_environment_without_an_env_file(scripts):
+    assert scripts.refresh.settings({"OM_BOT_JWT": "jwt"}, {}, {})["OM_BOT_JWT"] == "jwt"
+
+
+def test_clear_dag_lineage_deletes_each_dags_edges_once(scripts):
+    sent = []
+
+    class Api:
+        def _call(self, method, path, body=None):
+            sent.append((method, path))
+            return {"data": [{"id": "p1"}, {"id": "p2"}]} if method == "GET" else {}
+
+    assert scripts.refresh.clear_dag_lineage(Api()) == 2
+    assert sent == [
+        ("GET", "/v1/pipelines?service=f1data_airflow&limit=1000"),
+        ("DELETE", "/v1/lineage/pipeline/p1/type/PipelineLineage"),
+        ("DELETE", "/v1/lineage/pipeline/p2/type/PipelineLineage"),
+    ]

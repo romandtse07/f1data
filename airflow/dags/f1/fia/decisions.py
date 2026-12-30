@@ -39,6 +39,7 @@ from airflow.providers.google.cloud.hooks.gcs import GCSHook
 from airflow.sdk import Param, Variable, conf, dag, get_current_context, task
 from airflow.sdk.exceptions import AirflowFailException
 from google.auth.transport.requests import AuthorizedSession
+from include.lineage import Lake, declare, flow
 from include.gcloud_lake import (
     bucket_metadata,
     lake_files_metadata,
@@ -62,6 +63,10 @@ from f1data.fia.documents import lake_prefix
 from f1data.lake import lake_table
 from f1data.web import is_transient
 
+# Lineage names: the season PDFs and the decisions read from them.
+DOCUMENTS = lake_prefix().strip("/")
+DECISIONS = lake_table(fia.SOURCE, fia.DECISIONS_ENDPOINT)
+
 MAX_FILES = 50
 # One read_decision task is mapped per PDF, and Airflow fails a run that maps more than this.
 MAX_MAPPED = conf.getint("core", "max_map_length")
@@ -70,7 +75,7 @@ FAILED = "failed"
 _ERROR_CHARS = 500
 
 
-@task
+@task(**declare(checks=[Lake(DOCUMENTS), Lake(DECISIONS)]))
 def select_pdfs(params=None):
     """Decision PDFs to read this run, as lake object names: newest season first, at most max_files."""
     decisions = _decisions(params["years"] if not params["documents"] else None)
@@ -142,7 +147,9 @@ def _named(documents: list[str], decisions: list[tuple[int, str]]) -> list[str]:
     return todo
 
 
-@task(map_index_template="{{ label }}", pool="vertex", inlets=[FIA_DOCUMENTS])
+@task(map_index_template="{{ label }}", pool="vertex", **declare(
+    flow("decisions", [Lake(DOCUMENTS)], [Lake(DECISIONS)]), inlets=[FIA_DOCUMENTS]
+))
 def read_decision(name):
     get_current_context()["label"] = name.rsplit("/", 1)[-1]
     pdf = read_object(name)

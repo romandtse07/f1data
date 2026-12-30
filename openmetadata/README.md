@@ -1,9 +1,11 @@
 # OpenMetadata
 
 A self-hosted OpenMetadata catalog of the lake bucket, the `bronze` and `silver` datasets
-(`bronze.<source>__<endpoint>`, `silver.<domain>__<model>`) and the dbt project, with table-level lineage from Airflow. It runs on demand from this folder: server,
-PostgreSQL, OpenSearch and Fuseki (the RDF store, beta, on). Ingestion runs from the host in its
-own venv, `.venv-om`; nothing in the stack schedules it.
+(`bronze.<source>__<endpoint>`, `silver.<domain>__<model>`), the dbt project, the source APIs and
+the Airflow DAGs, with lineage from each source API through the DAGs and dbt. It runs on demand
+from this folder: server, PostgreSQL, OpenSearch and Fuseki (the RDF store, beta, on). Ingestion
+runs from the host in its own venv, `.venv-om`, except the Airflow connector, which runs in the
+`ingestion/` image; nothing in the stack schedules it.
 
 The versions are pinned in `docker-compose.yml` (server image, Fuseki image) and
 `requirements-om.txt` (the ingestion CLI); the server and the CLI move together. The Fuseki tag
@@ -84,10 +86,31 @@ The ingestion CLI has its own venv, like `.venv-dbt`. From the repo root:
 .venv-om\Scripts\python -m pip install -r openmetadata\requirements-om.txt
 ```
 
-The two scripts here (`write_lake_manifest.py`, `push_lineage.py`) use only `f1data` and the
-standard library, and run with the main `.venv`.
+The scripts here (`refresh.py`, `register_apis.py`, `write_lake_manifest.py`, `bootstrap.py`) use
+only `f1data` and the standard library, and run with the main `.venv`.
+
+## Lineage
+
+Declared in the DAGs, not reported by runs: each task's decorator lists what it reads and writes
+(`declare` in `airflow/include/lineage.py`), and the Airflow connector reads those from the
+serialized DAGs and draws source API endpoint -> lake table -> bronze table edges, each through its
+DAG. dbt's ingestion adds bronze -> silver. Nothing has to run for an edge to exist, skipped paths
+and the FIA downloads included. While a task runs, the tables it really touches are checked against
+its declaration, and one it didn't declare is logged as a warning in the task log: that's the sign a
+declaration needs updating. `tests/test_lineage_declarations.py` holds the graph to the edges we
+rely on (where each lake table comes from, what the track tables are built from).
 
 ## Ingestion
+
+Everything below in one command, in order, from the repo root with the local Airflow stack up:
+
+```powershell
+.venv\Scripts\python openmetadata\refresh.py "--dry-run"
+.venv\Scripts\python openmetadata\refresh.py
+```
+
+It reads `.env` and the tofu outputs itself; steps can be named (`refresh.py airflow`). The rest of
+this section is what it runs, for doing one step by hand.
 
 The workflows in `workflows/` are templates: secrets and names come from environment variables.
 Load them from `.env` and the tofu outputs, in a PowerShell session in this folder:
@@ -113,8 +136,12 @@ VM's own service account as the ADC source. Profiling and sample data are off: n
 
 ### Order
 
-1. **BigQuery**: `..\.venv-om\Scripts\metadata ingest -c workflows\bigquery.yaml`
-2. **Lake**: the GCS connector needs a manifest saying which prefixes are tables. List the
+1. **Source APIs**: `..\.venv\Scripts\python register_apis.py` registers each source API as an
+   API service with an endpoint per thing the extracts pull (`f1data.openmetadata.api_endpoints`),
+   the start of every lineage path. Rerun it when an extract pulls something new.
+2. **BigQuery**: `..\.venv-om\Scripts\metadata ingest -c workflows\bigquery.yaml`
+3. **Lake**: the GCS connector needs a manifest saying which prefixes are tables (and which hold
+   source files, the FIA PDFs: one container each, no schema). List the
    bucket, then write it to `generated/` (gitignored), where `workflows\gcs.yaml` reads it:
 
    ```powershell
@@ -126,7 +153,7 @@ VM's own service account as the ADC source. Profiling and sample data are off: n
 
    Rewrite the manifest when a lake table gets its first files. A Python caller (a later Airflow
    task) can build it with `f1data.openmetadata.lake_manifest` from any listing.
-3. **dbt**: after a `dbt build` in `dbt/`, write `catalog.json` to a subfolder so that
+4. **dbt**: after a `dbt build` in `dbt/`, write `catalog.json` to a subfolder so that
    `run_results.json` keeps the build's test results (`docs generate` writes its own), point
    `DBT_TARGET` at `dbt/target` as an absolute path (the reader doesn't resolve relative ones),
    then ingest:
@@ -136,21 +163,33 @@ VM's own service account as the ADC source. Profiling and sample data are off: n
    $env:DBT_TARGET = (Resolve-Path ..\dbt\target).Path -replace '\\', '/'
    ..\.venv-om\Scripts\metadata ingest -c workflows\dbt.yaml
    ```
-4. **Airflow lineage**: the local stack's OpenLineage transport writes events to a file in the
-   scheduler container (`log_file_path` in `airflow/Dockerfile`'s transport setting; see
-   `airflow/README.md`). Copy it out with `docker cp` into `generated/`, then:
+5. **Airflow**: the DAGs and their declared lineage, from the local stack's metadata database
+   (`astro dev start` in `airflow/` first). The connector imports Airflow itself, which doesn't run on
+   Windows, so it runs in the image in `ingestion/` (same Airflow version as the stack), reaching the
+   database and this server on the host:
 
    ```powershell
-   ..\.venv\Scripts\python push_lineage.py generated\openlineage_events.jsonl "--dry-run"
-   ..\.venv\Scripts\python push_lineage.py generated\openlineage_events.jsonl
+   docker build -t f1data-om-ingestion ingestion
+   docker run --rm --add-host=host.docker.internal:host-gateway -v "${PWD}/workflows:/om/workflows:ro" `
+     -e OM_HOST_PORT=http://host.docker.internal:8585/api -e OM_BOT_JWT `
+     -e AIRFLOW_HOST_PORT=http://localhost:8080 -e AIRFLOW_DB_HOST_PORT=host.docker.internal:5432 `
+     -e AIRFLOW_DB_USER=postgres -e AIRFLOW_DB_PASSWORD=postgres -e AIRFLOW_DB_NAME=postgres `
+     f1data-om-ingestion ingest -c workflows/airflow.yaml
    ```
 
-   It sends one edge per input and output of each completed task, between the entities steps 1
-   and 2 created (a lake table's container and its `bronze.<source>__<endpoint>` table, say) (names from `f1data.openmetadata`), and lists what it skipped: datasets nothing
-   ingests (the FIA PDFs) and entities not ingested yet. Re-sending an edge is harmless.
+   The database settings are Astro's local defaults. `refresh.py` first deletes every DAG's edges
+   (`--clear-dag-lineage`), so an edge a declaration drops goes too; the workflow's own
+   `overrideLineage` would do that before every edge it writes, leaving one per DAG (2.1.2.0), so
+   it's off. By hand, clear first the same way. Edges only land on entities that exist, so steps 1
+   to 3 come first.
 
-The service names in the workflows are `f1data.openmetadata.LAKE_SERVICE` and
-`BIGQUERY_SERVICE`; the lineage script resolves names under them, so change both together.
+The service names in the workflows are `f1data.openmetadata.LAKE_SERVICE`, `BIGQUERY_SERVICE` and
+`PIPELINE_SERVICE`; the declarations name entities under them, so change them together.
+
+OpenMetadata's OpenLineage endpoint (`/v1/openlineage/lineage`) isn't used: it looks for a pipeline
+named `<namespace>-<job>`, never the DAG the connector ingests, and an edge it wrote would replace
+the DAG on an edge the connector drew. Its `autoCreateEntities` setting is best off, so nothing posted
+there can create tables.
 
 ## Moving to a VM
 

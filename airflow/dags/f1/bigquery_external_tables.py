@@ -10,6 +10,7 @@ Set `rebuild` to recreate the tables after a deliberate schema change.
 """
 
 from airflow.sdk import Param, dag, get_current_context, task
+from include.lineage import Bronze, Lake, declare, flow
 from include.gcloud_external_tables import create_external_table
 from include.lake_assets import (
     FIA_LAKE_DECISIONS,
@@ -26,6 +27,7 @@ from include.lake_assets import (
 )
 
 from f1data.external_tables import LAKE_TABLES
+from f1data.lake import split_lake_table
 
 
 @task
@@ -40,7 +42,9 @@ def tables_to_check(params=None, triggering_asset_events=None):
     return requested
 
 
-@task(map_index_template="{{ label }}")
+@task(map_index_template="{{ label }}", **declare(
+    *(flow(t, [Lake(t)], [Bronze(*split_lake_table(t))]) for t in LAKE_TABLES)
+))
 def ensure_external_table(table, params=None):
     get_current_context()["label"] = table
     return create_external_table(table, replace=params["rebuild"])

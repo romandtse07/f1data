@@ -59,13 +59,16 @@ from pathlib import Path
 from airflow.sdk import Param, dag, get_current_context, task
 from airflow.sdk.exceptions import AirflowSkipException
 from include import fia_walk
+from include.lineage import Api, Lake, declare, flow
 from include.fia_refusals import fia_requests
 from include.gcloud_lake import bucket_names, upload
 from include.lake_assets import FIA_DOCUMENTS
 from include.retries import retry_only_transient
 
 from f1data.fia.client import MIME_TYPE
+from f1data import fia
 from f1data.fia.documents import (
+    FOLDER,
     SEASON_URL,
     Document,
     download,
@@ -78,13 +81,16 @@ from f1data.fia.documents import (
     published_between,
 )
 
+# Where the PDFs land, for lineage: a FILE_FOLDERS container in OpenMetadata.
+FILES = lake_prefix().strip("/")
+
 MAX_FILES = 5
 # How often the unattended stack starts a walk run (one at a time; MAX_FILES files a run at most).
 # A run takes about a minute at the request pace, so fia.com gets a rest about as long between runs.
 SCHEDULE = "*/2 * * * *"
 
 
-@task
+@task(**declare(checks=[Lake(FILES)]))
 def select_new(params=None):
     """Shown documents in the time window with no object of the same file name yet: newest first, at most max_files."""
     # The schema's bounds guard the form; this guards a run triggered with a conf that skips them.
@@ -129,7 +135,9 @@ def select_new(params=None):
 
 
 # One file per task, one task at a time.
-@task(map_index_template="{{ label }}", max_active_tis_per_dag=1, outlets=[FIA_DOCUMENTS])
+@task(map_index_template="{{ label }}", max_active_tis_per_dag=1, **declare(
+    flow("download", [Api(fia.SOURCE, FOLDER)], [Lake(FILES)]), outlets=[FIA_DOCUMENTS]
+))
 def fetch_file(doc):
     d = Document.from_dict(doc)
     ti = get_current_context()["ti"]

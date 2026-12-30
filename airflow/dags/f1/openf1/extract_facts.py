@@ -15,7 +15,8 @@ from airflow.sdk import Param, dag, get_current_context, task
 
 from f1data.openf1 import SOURCE
 from f1data.openf1.extract import FCT_ENDPOINTS, list_sessions, pull_fct_session, session_year
-from f1data.lake import lake_name
+from f1data.lake import lake_name, lake_table
+from include.lineage import Api, Lake, declare, flow
 from include.lake_assets import OPENF1_LAKE_FACTS, publish_lake_update
 from include.gcloud_lake import write_and_upload
 from include.retries import retry_only_transient
@@ -45,7 +46,9 @@ def select_endpoints(params=None):
     return [e for e in params["endpoints"] or [] if e in FCT_ENDPOINTS]
 
 
-@task(map_index_template="{{ label }}", execution_timeout=timedelta(hours=1))
+@task(map_index_template="{{ label }}", execution_timeout=timedelta(hours=1), **declare(
+    *(flow(e, [Api(SOURCE, e)], [Lake(lake_table(SOURCE, e))]) for e in FCT_ENDPOINTS)
+))
 def extract_fact(session, endpoint):
     get_current_context()["label"] = (
         f"{endpoint} · {session_year(session)} {session['country_name']} · {session['session_name']}"

@@ -33,6 +33,7 @@ external table gets made.
 
 from airflow.sdk import Param, dag, get_current_context, task
 from google.api_core.exceptions import NotFound
+from include.lineage import Bronze, Lake, declare, flow
 from include.gcloud_bronze import bronze_rows, bronze_table
 from include.gcloud_lake import (
     lake_files,
@@ -107,7 +108,11 @@ def _session_files(endpoint: str) -> dict[int, int]:
     return found
 
 
-@task
+@task(**declare(checks=[
+    Lake(lake_table(OPENF1, "location")), Lake(lake_table(OPENF1, "car_data")), Bronze(OPENF1, "sessions"),
+    Bronze(track.SOURCE, SEGMENTS_ENDPOINT), Bronze(track.SOURCE, CENTERLINE_ENDPOINT),
+    Lake(lake_table(track.SOURCE, CROSSINGS_ENDPOINT)), Lake(lake_table(track.SOURCE, ALIGNMENT_ENDPOINT)),
+]))
 def select_sessions(params=None):
     location = _session_files("location")
     car_data = _session_files("car_data")
@@ -163,7 +168,13 @@ def select_sessions(params=None):
 @task(
     map_index_template="{{ label }}",
     max_active_tis_per_dag=4,
-    inlets=[OPENF1_LAKE_FACTS, TRACK_SEGMENTS],
+    **declare(
+        flow(CROSSINGS_ENDPOINT,
+             [Lake(lake_table(OPENF1, "location")), Lake(lake_table(OPENF1, "car_data")), Bronze(track.SOURCE, SEGMENTS_ENDPOINT),
+              Bronze(track.SOURCE, CENTERLINE_ENDPOINT), Bronze(track.SOURCE, ALIGNMENT_ENDPOINT)],
+             [Lake(lake_table(track.SOURCE, CROSSINGS_ENDPOINT)), Lake(lake_table(track.SOURCE, ALIGNMENT_ENDPOINT))]),
+        inlets=[OPENF1_LAKE_FACTS, TRACK_SEGMENTS],
+    ),
 )
 def compute_crossings(session):
     key, meeting, year = session["session_key"], session["meeting_key"], session["year"]

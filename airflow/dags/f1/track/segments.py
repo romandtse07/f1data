@@ -33,6 +33,7 @@ import pyarrow as pa
 from airflow.sdk import dag, task
 from airflow.sdk.exceptions import AirflowFailException
 from google.api_core.exceptions import NotFound
+from include.lineage import Bronze, Lake, declare, flow
 from include.gcloud_bronze import bronze_rows, replace_bronze_table
 from include.gcloud_lake import lake_files_metadata, read_lake_file
 from include.lake_assets import (
@@ -91,7 +92,13 @@ def _outlines() -> list[dict]:
     return found
 
 
-@task(inlets=[MULTIVIEWER_LAKE_TRACK_LAYOUT, TRACK_LAKE_DRAWN_LAYOUT, TRACK_LAKE_OUTLINE], outlets=[TRACK_SEGMENTS])
+@task(**declare(
+    flow(SEGMENTS_ENDPOINT,
+         [Bronze(multiviewer.SOURCE, LAYOUT_ENDPOINT), Bronze(track.SOURCE, DRAWN_LAYOUT_ENDPOINT), Bronze(OPENF1, "meetings"),
+          Lake(lake_table(track.SOURCE, OUTLINE_ENDPOINT))],
+         [Bronze(track.SOURCE, SEGMENTS_ENDPOINT), Bronze(track.SOURCE, CENTERLINE_ENDPOINT)]),
+    inlets=[MULTIVIEWER_LAKE_TRACK_LAYOUT, TRACK_LAKE_DRAWN_LAYOUT, TRACK_LAKE_OUTLINE], outlets=[TRACK_SEGMENTS],
+))
 def build_segments():
     layouts = with_drawn(bronze_rows(multiviewer.SOURCE, LAYOUT_ENDPOINT, _LAYOUT_COLUMNS), _drawn_layouts())
     year_of = {r["meeting_key"]: r["year"] for r in bronze_rows(OPENF1, "meetings", ["meeting_key", "year"])}
