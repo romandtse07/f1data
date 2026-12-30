@@ -226,7 +226,7 @@ sorted as (
     case
       when c.source = 'disqualification' then 'disqualified'
       when c.source = 'finish_times' then 'penalty_at_finish'
-      when c.passed_retiring and not c.is_lap_1 then 'retirement'
+      when c.passed_retiring then if(c.is_lap_1, 'lap_1', 'retirement')
       when p.is_penalty then 'penalty_served'
       when p.in_lane then 'in_pit_lane'
       when p.session_key is not null then 'leaving_pits'
