@@ -36,6 +36,8 @@ vars:
   push_lap_ratio: 1.07
   corner_slow_below_kmh: 120
   corner_fast_above_kmh: 200
+  # lap_segments: fewer cars than this on a lap give no field time to compare with.
+  field_min_cars: 5
   # crofty_lines.weight: years_since, capped here, so first-evers and decades-old records weigh
   # the same instead of swamping a random pick.
   crofty_weight_cap_years: 30

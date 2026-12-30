@@ -1,0 +1,130 @@
+models:
+  - name: lap_segments
+    description: >
+      A car through a corner or straight on a lap, one row each: the detail to compare teams, drivers,
+      corners and races from. Joins laps on lap_key, segments on segment_key, and the season domain's
+      sessions on session_key and entries on entry_key. Filter laps.is_representative, then
+      sum(vs_field_s) / sum(field_time_s) is how much slower than the field, in any grouping; two
+      teams' gap is the difference of theirs.
+    data_tests:
+      - unique:
+          column_name: "format('%s/%s', lap_key, segment_key)"
+    columns:
+      - name: lap_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('laps')
+                field: lap_key
+      - name: entry_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('entries')
+                field: entry_key
+      - name: segment_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('segments')
+                field: segment_key
+      - name: session_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('sessions')
+                field: session_key
+      - name: time_s
+        description: By speed_fit (segment_times). Good over many laps; a single one only to about a tenth.
+      - name: field_time_s
+        description: >
+          The middle time there of the cars' representative laps: in a race on the same lap, so fuel
+          cancels; in other sessions each car's best. Null with fewer than field_min_cars of them.
+      - name: vs_field_s
+        description: time_s less field_time_s; positive is slower.
+      - name: entry_kmh
+        description: Speed as it starts, between the car_data samples either side; on a straight, out of the corner before.
+      - name: min_kmh
+        description: Lowest sampled in it; a corner's minimum.
+      - name: max_kmh
+        description: Highest sampled in it; a straight's top speed.
+      - name: exit_kmh
+        description: Speed as it ends, the next segment's entry_kmh; a corner's exit speed.
+      - name: exit_vs_field_kmh
+        description: >
+          exit_kmh less the middle one, on the same laps as field_time_s and with as many cars needed. Average this and not
+          exit_kmh once laps or corners are filtered, as teams then keep different ones. Likewise
+          entry_, min_ and max_vs_field_kmh.
+      - name: ahead_driver_number
+        description: The car on the road ahead as the segment starts, on any lap. Null if there was none, or if is_following is null.
+      - name: gap_ahead_s
+        description: Seconds to it.
+      - name: is_following
+        description: >
+          gap_ahead_s within traffic_gap_s, so perhaps a tow on a straight and dirty air in a corner.
+          Null where the positions can't say.
+      - name: full_throttle_share
+        description: >
+          Share of its samples flat out (full_throttle_min). The throttle reads a little differently from
+          team to team, so better for one car over time than between teams.
+
+  - name: laps
+    description: >
+      Every lap of every session, with what it was run in. Nothing is filtered out; is_representative
+      picks the ones to compare cars on, wet ones included (is_wet).
+    columns:
+      - name: lap_key
+        data_tests: [unique, not_null]
+      - name: entry_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('entries')
+                field: entry_key
+      - name: is_representative
+        description: >
+          In a race or sprint, a clean lap that isn't lap 1, an in- or out-lap or neutralised. In
+          qualifying and practice, the car's best clean lap, if within push_lap_ratio of the fastest.
+        data_tests: [not_null]
+      - name: is_clean_lap
+        description: Its segments add up to lap_duration (segment_times); no word on how it was driven.
+      - name: timing_error_s
+        description: By how much they don't; null where a segment has no time.
+      - name: is_wet
+        description: Rain as the lap began, or on intermediates or wets. Null, like is_raining, where neither is known.
+      - name: is_in_lap
+        description: It ended in the pits, by the out-lap after it or, in a race, the time the car came in.
+      - name: is_neutralised
+        description: Any of it under a safety car, VSC or red flag (neutralisations). Races and sprints only, null elsewhere.
+      - name: share_in_traffic
+        description: Share of the lap within traffic_gap_s of the car ahead (traffic); only for dry green race laps.
+      - name: ratio_to_fastest
+        description: lap_duration over the session's fastest.
+      - name: speed_trap_vs_field_kmh
+        description: speed_trap_kmh less the middle one of the session's representative laps; a tow isn't taken out.
+
+  - name: segments
+    description: >
+      The corners and straights of each meeting's track. Every corner's class comes with what decided it.
+      A circuit's corners match from year to year on circuit_short_name and label, if the layout is the same.
+    columns:
+      - name: segment_key
+        data_tests: [unique, not_null]
+      - name: speed_class
+        description: slow, medium or fast for a corner (corner until there are laps to tell), else straight.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [slow, medium, fast, straight, corner]
+      - name: class_min_kmh
+        description: The field's middle minimum speed in the corner, which slow_below_kmh and fast_above_kmh are held against.
+      - name: class_full_throttle_share
+        description: How much of the corner the middle car takes flat out; near 1, a kink that counts as a fast corner.
+      - name: class_laps
+        description: Laps the class was decided on.

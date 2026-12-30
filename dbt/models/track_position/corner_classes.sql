@@ -24,6 +24,7 @@ select
   any_value(corner_name) as corner_name,
   count(*) as laps,
   approx_quantiles(min_kmh, 2)[offset(1)] as median_min_kmh,
+  approx_quantiles(full_throttle_share, 2)[offset(1)] as median_full_throttle_share,
   case
     when approx_quantiles(min_kmh, 2)[offset(1)] < {{ var('corner_slow_below_kmh') }} then 'slow'
     when approx_quantiles(min_kmh, 2)[offset(1)] > {{ var('corner_fast_above_kmh') }} then 'fast'
