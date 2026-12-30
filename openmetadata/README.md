@@ -1,7 +1,7 @@
 # OpenMetadata
 
-A self-hosted OpenMetadata catalog of the lake bucket, the `bronze` and `silver` datasets
-(`bronze.<source>__<endpoint>`, `silver.<domain>__<model>`), the dbt project, the source APIs and
+A self-hosted OpenMetadata catalog of the lake bucket, the `bronze`, `silver` and `gold` datasets
+(`bronze.<source>__<endpoint>`, `silver.<domain>__<model>`, `gold.dim_*` and `gold.fact_*`), the dbt project, the source APIs and
 the Airflow DAGs, with lineage from each source API through the DAGs and dbt. It runs on demand
 from this folder: server, PostgreSQL, OpenSearch and Fuseki (the RDF store, beta, on). Ingestion
 runs from the host in its own venv, `.venv-om`, except the Airflow connector, which runs in the
@@ -94,7 +94,7 @@ only `f1data` and the standard library, and run with the main `.venv`.
 Declared in the DAGs, not reported by runs: each task's decorator lists what it reads and writes
 (`declare` in `airflow/include/lineage.py`), and the Airflow connector reads those from the
 serialized DAGs and draws source API endpoint -> lake table -> bronze table edges, each through its
-DAG. dbt's ingestion adds bronze -> silver. Nothing has to run for an edge to exist, skipped paths
+DAG. dbt's ingestion adds bronze -> silver -> gold. Nothing has to run for an edge to exist, skipped paths
 and the FIA downloads included. While a task runs, the tables it really touches are checked against
 its declaration, and one it didn't declare is logged as a warning in the task log: that's the sign a
 declaration needs updating. `tests/test_lineage_declarations.py` holds the graph to the edges we
@@ -129,8 +129,8 @@ $env:OM_SERVICE_ACCOUNT = tofu "-chdir=../infra/terraform" output "-var-file=pro
 
 No key file. The BigQuery and GCS workflows use the connectors' `gcp_adc` credentials (the
 host's `gcloud auth application-default login`) with `gcpImpersonateServiceAccount` set to
-`OM_SERVICE_ACCOUNT`, so every call runs as that account: metadata viewer on the bronze and
-silver datasets, job user for the connector's `INFORMATION_SCHEMA` queries, and read-only on the
+`OM_SERVICE_ACCOUNT`, so every call runs as that account: metadata viewer on the bronze,
+silver and gold datasets, job user for the connector's `INFORMATION_SCHEMA` queries, and read-only on the
 lake bucket (`infra/terraform/openmetadata-iam.tf`). On a GCP VM the same templates work with the
 VM's own service account as the ADC source. Profiling and sample data are off: nothing reads rows.
 

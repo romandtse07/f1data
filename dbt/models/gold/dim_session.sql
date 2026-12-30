@@ -10,10 +10,13 @@ with sessions as (
     and s.session_key in (select session_key from {{ ref('laps') }})
 ),
 
+-- From the calendar and not the sessions above, so a race whose laps are missing keeps its number.
 rounds as (
-  select meeting_key, row_number() over (partition by year order by min(date_start)) as round
-  from sessions
-  group by year, meeting_key
+  select m.meeting_key, row_number() over (partition by m.year order by min(s.date_start)) as round
+  from {{ ref('stg_openf1__meetings') }} as m
+  join {{ ref('stg_openf1__sessions') }} as s using (meeting_key)
+  where s.session_name = 'Race' and not m.is_cancelled
+  group by m.year, m.meeting_key
 )
 
 select

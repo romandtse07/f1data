@@ -6,7 +6,7 @@ models:
         description: OpenF1's session_key, to trace a row back to silver.
         data_tests: [unique, not_null]
       - name: round
-        description: By date among the weekends run; a cancelled race has none.
+        description: By date among the races not cancelled.
       - name: race_label
         description: Year, round and race, which sorts in order.
       - name: session_name

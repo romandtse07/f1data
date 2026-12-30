@@ -74,17 +74,25 @@ Compare with = DISTINCT ( dim_entry[team] )
 % vs other team =
 VAR other = SELECTEDVALUE ( 'Compare with'[team] )
 RETURN
-    [% vs field]
-        - CALCULATE ( [% vs field], REMOVEFILTERS ( dim_entry ), dim_entry[team] = other )
+    IF (
+        NOT ISBLANK ( other ),
+        [% vs field]
+            - CALCULATE ( [% vs field], REMOVEFILTERS ( dim_entry ), dim_entry[team] = other )
+    )
 ```
 
-The difference of the two teams' figures is their gap, for any `vs field` measure.
+The difference of the two teams' figures is their gap, for any `vs field` measure. Blank until one team
+is picked.
 
 - `vs field` percentages are ratios of sums: don't average them.
 - Raw speeds and times (`exit_kmh`, `time_s`) are for one corner at one race. Averaged over several, they
   mislead once a filter leaves teams with different corners or laps: use the `vs_field` columns.
 
 ## Filters
+
+**Lap filters cut places too.** `dim_lap` also filters `fact_place_changes`, and `is_representative` leaves out
+lap 1, stops and safety cars, where many places change hands. Put it on the pace visuals (a visual-level
+filter), not on the page or in a slicer that reaches the places visuals.
 
 Nothing is applied for you. Without a filter, in-laps, safety car laps and cool-down laps are all in.
 
@@ -118,8 +126,8 @@ Nothing is applied for you. Without a filter, in-laps, safety car laps and cool-
 
 From a team's figure down to laps that can be checked against a replay:
 
-1. **Team page**: `% vs field` by `speed_class`, net places by `reason`; slicers for year, session and
-   `is_representative`.
+1. **Team page**: `% vs field` by `speed_class`, net places by `reason`; slicers for year and
+   session, and `is_representative` as a filter on the pace visuals only.
 2. **Race page**: the same by `race_label` and `segment`.
 3. **Laps page**, drill-through on `team`, `race_label`, `session_name` and `segment`: a table of `driver`,
    `lap_number`, `compound`, `tyre_age`, `time_s`, `field_time_s`, `vs_field_s`, `exit_kmh`, `gap_ahead_s`,

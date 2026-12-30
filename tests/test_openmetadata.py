@@ -5,6 +5,7 @@ from f1data.lineage import BIGQUERY_NAMESPACE, DatasetId
 from f1data.openmetadata import (
     BIGQUERY_SERVICE,
     CONTAINER,
+    GOLD_DATASET,
     LAKE_SERVICE,
     PARTITION_DATA_TYPE,
     SILVER_DATASET,
@@ -112,6 +113,7 @@ def test_manifest_refuses_unknown_tables_and_missing_keys():
      table(BRONZE_DATASET, bronze_table_name("track", "crossings"))),
     (DatasetId(BIGQUERY_NAMESPACE, f"proj.{SILVER_DATASET}.strategy__stints"), table(SILVER_DATASET, "strategy__stints")),
     (DatasetId(BIGQUERY_NAMESPACE, f"proj.{SILVER_DATASET}.stg_openf1__laps"), table(SILVER_DATASET, "stg_openf1__laps")),
+    (DatasetId(BIGQUERY_NAMESPACE, f"proj.{GOLD_DATASET}.fact_segments"), table(GOLD_DATASET, "fact_segments")),
 ])
 def test_catalog_resolves_ingested_datasets(dataset, expected):
     assert CATALOG.entity(dataset) == expected
