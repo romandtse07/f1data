@@ -97,15 +97,9 @@ vars:
   pass_max_range: 6
   # The feed's usual lag behind the swap on track, for placing a pass by its time.
   feed_lag_s: 3
-  # Close behind (battles, traffic's share_close), in traffic, and in clear air: seconds to the car ahead.
+  # Close behind (battles, traffic's share_close) and in traffic: seconds to the car ahead.
   close_gap_s: 1
   traffic_gap_s: 2
-  traffic_clear_s: 5
-  # Clear-air laps a car needs on a compound before its traffic is costed.
-  traffic_min_clear_laps: 3
-  # traffic: tell laps run and tyre age apart only when this share of their movement (1 - r squared)
-  # isn't shared.
-  traffic_min_separation: 0.01
   battle_min_laps: 3
   battle_min_share: 0.2
   # Share of a battle a third car must be close for it to count as part of a train.

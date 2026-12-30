@@ -215,10 +215,8 @@ models:
 
   - name: traffic
     description: >
-      One row per green lap of a race or sprint: how much of it was run behind another car, and the
-      time that cost against the car's own clear air, corrected for fuel and tyre age. One lap's
-      cost is noisy, and it is missing more often for cars seldom in clear air: check how many
-      laps have one before comparing teams.
+      One row per green lap of a race or sprint: how much of it was run behind another car. Shares of the
+      lap's segments, not seconds.
     data_tests:
       - unique:
           column_name: "format('%d/%d/%d', session_key, driver_number, lap_number)"
@@ -235,13 +233,6 @@ models:
         description: Within traffic_gap_s.
       - name: share_behind_lapped_cars
         description: The part of share_in_traffic behind a car being lapped.
-      - name: traffic_cost_s
-        description: >
-          Seconds lost in the segments in traffic; negative when they were quicker than clear air (a
-          tow, a fresh push). Null where the car has too few clear laps on the compound, or the
-          lap's segments aren't clean.
-      - name: lapped_cars_cost_s
-        description: The part of traffic_cost_s behind cars being lapped.
 
   - name: battles
     description: >
