@@ -1,0 +1,18 @@
+field,code,description
+category,collision,"Contact with another car, or damage or a puncture from it, however long the car carried on."
+category,crash,"Spun, crashed or got stuck with no other car involved and no car failure given as the reason."
+category,power_unit,"Engine or power unit, including a loss of power."
+category,gearbox,"Gearbox, clutch or transmission."
+category,hydraulics,Hydraulics.
+category,brakes,Brakes.
+category,cooling,"Overheating, or a water or cooling system fault."
+category,electrical,Electrics or electronics.
+category,suspension,"Suspension or steering, not broken by contact."
+category,wheel,A wheel loose or badly fitted.
+category,puncture,A puncture or tyre failure not caused by contact.
+category,technical,"A technical or mechanical problem the report doesn't name, or one that fits nothing above."
+category,other,"Anything else: the driver unwell, withdrawn by the team, excluded."
+category,not_stated,The report says the car retired but not why.
+certainty,stated,The report gives the cause as fact.
+certainty,suspected,"The report hedges: suspected, apparent, seemingly."
+certainty,inferred,The report tells of a problem earlier in the race but doesn't say it ended the race.
