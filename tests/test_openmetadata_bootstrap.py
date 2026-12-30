@@ -1,0 +1,97 @@
+"""openmetadata/bootstrap.py against a faked OpenMetadata."""
+
+import base64
+import io
+import json
+import sys
+import urllib.error
+from pathlib import Path
+
+import pytest
+
+OM_DIR = Path(__file__).parents[1] / "openmetadata"
+HOST = "http://om:8585/api"
+
+
+@pytest.fixture(scope="module")
+def bootstrap():
+    sys.path.insert(0, str(OM_DIR))
+    try:
+        import bootstrap
+    finally:
+        sys.path.remove(str(OM_DIR))
+    return bootstrap
+
+
+class FakeServer:
+    def __init__(self, existing=(), bot_roles=(), token=None):
+        self.existing = set(existing)  # paths that answer GET
+        self.bot_roles = list(bot_roles)
+        self.token = token
+        self.requests = []
+
+    def __call__(self, request):
+        method, path = request.get_method(), request.full_url.removeprefix(HOST)
+        body = json.loads(request.data) if request.data else None
+        self.requests.append((method, path, body, request.headers))
+        reply = {}
+        if (method, path) == ("POST", "/v1/users/login"):
+            reply = {"accessToken": "session"}
+        elif method == "GET" and path == "/v1/users/name/ingestion-bot?fields=roles":
+            reply = {"id": "bot", "roles": [{"id": r} for r in self.bot_roles]}
+        elif method == "GET" and path == "/v1/users/name/ingestion-bot":
+            reply = {"id": "bot"}
+        elif method == "GET" and path == "/v1/users/token/bot":
+            reply = {"JWTToken": self.token}
+        elif method == "PUT" and path == "/v1/users/generateToken/bot":
+            self.token = "fresh"
+        elif method == "POST" and path == "/v1/roles":
+            reply = {"id": "role1"}
+        elif method == "GET":
+            if path not in self.existing:
+                raise urllib.error.HTTPError(request.full_url, 404, "Not Found", {}, None)
+            reply = {"id": "role1"}
+        return io.BytesIO(json.dumps(reply).encode())
+
+    def writes(self):
+        return [(m, p) for m, p, _, _ in self.requests if m != "GET"]
+
+
+def test_login_sends_the_password_base64_and_uses_the_session(bootstrap):
+    fake = FakeServer()
+    api = bootstrap.login(HOST, "s3cret", urlopen=fake)
+    assert fake.requests[0][2] == {"email": bootstrap.ADMIN_EMAIL, "password": base64.b64encode(b"s3cret").decode()}
+    assert "Authorization" not in fake.requests[0][3]
+    assert api.token == "session"
+
+
+def test_sparql_role_is_created_and_given_once(bootstrap):
+    fake = FakeServer()
+    api = bootstrap.login(HOST, "pw", urlopen=fake)
+    assert len(bootstrap.ensure_sparql_role(api)) == 3
+    assert fake.writes()[1:] == [("POST", "/v1/policies"), ("POST", "/v1/roles"), ("PATCH", "/v1/users/bot")]
+    patch = fake.requests[-1]
+    assert patch[2] == [{"op": "add", "path": "/roles/-", "value": {"id": "role1", "type": "role"}}]
+    assert patch[3]["Content-type"] == "application/json-patch+json"
+
+
+def test_sparql_role_already_in_place_changes_nothing(bootstrap):
+    fake = FakeServer(existing={f"/v1/policies/name/{bootstrap.SPARQL_POLICY}", f"/v1/roles/name/{bootstrap.SPARQL_ROLE}"},
+                      bot_roles=["role1"])
+    api = bootstrap.login(HOST, "pw", urlopen=fake)
+    assert bootstrap.ensure_sparql_role(api) == []
+    assert fake.writes() == [("POST", "/v1/users/login")]
+
+
+def test_bot_token_is_reused_and_generated_only_when_missing(bootstrap):
+    api = bootstrap.login(HOST, "pw", urlopen=FakeServer(token="old"))
+    assert bootstrap.bot_token(api) == ("old", False)
+    fake = FakeServer(token=None)
+    assert bootstrap.bot_token(bootstrap.login(HOST, "pw", urlopen=fake)) == ("fresh", True)
+    assert ("PUT", "/v1/users/generateToken/bot") in fake.writes()
+
+
+def test_env_var_replaces_its_line_or_is_appended(bootstrap):
+    text = "# OM_BOT_JWT= is the bot's\nA=1\nOM_BOT_JWT=\nB=2\n"
+    assert bootstrap.set_env_var(text, "OM_BOT_JWT", "t") == "# OM_BOT_JWT= is the bot's\nA=1\nOM_BOT_JWT=t\nB=2\n"
+    assert bootstrap.set_env_var("A=1", "OM_BOT_JWT", "t") == "A=1\nOM_BOT_JWT=t\n"

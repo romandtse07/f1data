@@ -57,17 +57,26 @@ Astro's containers, networks or volumes. Ports bind to localhost only (`OM_BIND`
 API on 8585, the admin port on 8586, Fuseki on 3030. By default nothing restarts when Docker
 does; `OM_RESTART=unless-stopped` is for a VM.
 
-## First login
+## First login and the bot
 
-Open http://localhost:8585 and sign in as `admin@open-metadata.org` with OpenMetadata's default
-password (`admin`), then change it at once: profile menu, Change password. It lives only in
-OpenMetadata's database, never in `.env`. Self sign-up is off.
+`bootstrap.py` does the admin setup through the API, so nothing needs clicking through. On a
+fresh database, once the server answers:
 
-## Bot token
+```powershell
+..\.venv\Scripts\python bootstrap.py "--first-login"
+```
 
-Ingestion authenticates as OpenMetadata's `ingestion-bot`, with a JWT signed by the key in
-`keys/`. Once the server is up: Settings, Bots, `ingestion-bot`, generate a token (no expiry, or
-a long one), and put it in `.env` as `OM_BOT_JWT`. It's the only credential the workflows hold.
+It replaces OpenMetadata's default admin password (login `admin@open-metadata.org`) with one you
+type, which lives only in OpenMetadata's database, never in `.env`. Then, and on any later run
+without `--first-login` (it asks for the admin password), it:
+
+- gives `ingestion-bot` the role `bootstrap.SPARQL_ROLE`, which allows read-only SPARQL only, for
+  the MCP `sparql_query` tool;
+- writes the bot's token (a JWT signed by the key in `keys/`) into `.env` as `OM_BOT_JWT`,
+  generating one without expiry only if the bot has none. It's the only credential the workflows
+  hold. Self sign-up is off.
+
+Rerunning it changes nothing that is already in place.
 
 ## .venv-om
 

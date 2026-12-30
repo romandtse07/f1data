@@ -41,13 +41,15 @@ class OpenMetadataApi:
         self.token = token
         self.urlopen = urlopen
 
-    def _call(self, method: str, path: str, body: dict | None = None) -> dict:
+    def _call(self, method: str, path: str, body: dict | list | None = None) -> dict:
         data = json.dumps(body).encode() if body is not None else None
-        request = urllib.request.Request(f"{self.host}{path}", data=data, method=method, headers={
-            "Authorization": f"Bearer {self.token}",
-            "Content-Type": "application/json",
+        headers = {
+            "Content-Type": "application/json-patch+json" if method == "PATCH" else "application/json",
             "Accept": "application/json",
-        })
+        }
+        if self.token:  # none before logging in
+            headers["Authorization"] = f"Bearer {self.token}"
+        request = urllib.request.Request(f"{self.host}{path}", data=data, method=method, headers=headers)
         with self.urlopen(request) as response:
             raw = response.read()
         return json.loads(raw) if raw else {}
