@@ -14,12 +14,12 @@ The tables keep the detail and leave the choices to the report: laps are flagged
 | `fact_laps` | lap: time, sectors, speed trap |
 | `fact_place_changes` | place won or lost by a car, races and sprints |
 | `dim_date` | day, racing or not: race weekend, sessions, breaks |
-| `dim_session` | race, sprint or qualifying session |
+| `dim_session` | session: race, sprint, qualifying, practice, testing |
 | `dim_entry` | car in a session: driver, team, standings, grid, finish |
 | `dim_segment` | corner or straight at a race, with what its class was decided on |
 | `dim_lap` | lap: tyre, weather, traffic, flags |
 
-They start at `gold_from_year`. Practice, earlier seasons and unrounded values are in silver (below).
+Every season and every session with laps is in them. Leave out what you don't want, on import or in the report.
 
 ## Setting up the model
 
@@ -34,6 +34,10 @@ They start at `gold_from_year`. Practice, earlier seasons and unrounded values a
 | `dim_lap[lap_id]` | `fact_segments`, `fact_laps`, `fact_place_changes` |
 | `dim_segment[segment_id]` | `fact_segments`, `fact_place_changes` |
 
+- **To import less**, filter in Power Query, before loading, and BigQuery does the work: filter `dim_session` by
+  `year` and `session_type`, then merge each fact with it on `session_id` (inner join) and remove the merged
+  column. For seasons alone, a date filter on each fact's `session_date` is enough. Practice is the largest
+  part of `fact_segments`. The dimensions can stay whole.
 - Power BI guesses `dim_lap` to `fact_laps` is one to one, both ways. Change it to one to many, single.
 - Don't relate the dimensions to each other or the facts to each other: that gives two paths.
 - Hide the `_id` columns and set them to not summarise. Turn off auto date/time.
@@ -111,10 +115,13 @@ Nothing is applied for you. Without a filter, in-laps, safety car laps and cool-
 | Rivals | `dim_entry[team_season_position]`, `team` |
 | Corner type | `dim_segment[speed_class]`; `class_full_throttle_share` for flat-out kinks |
 
-- `is_representative` is each car's best clean lap in qualifying, and the ordinary racing laps of a
+- `is_representative` is each car's best clean lap in qualifying and practice, and the ordinary racing laps of a
   race. Wet laps are in it.
-- **Keep qualifying and races apart**: put `session_name` on every page. A sprint's `session_type` is
+- **Keep races, qualifying and practice apart**: put `session_name` on every page. A sprint's `session_type` is
   Race too; the grand prix is `session_name` Race.
+- **What practice and testing have:** laps, segments, speeds, tyres and gaps ahead. `fact_place_changes`, grid
+  places and points are for races and sprints only: a car going by another in practice or qualifying is not an overtake.
+  Fuel loads and programmes in practice aren't known, so its `vs field` figures say little about pace.
 - **Filter tows by segment, not by lap.** A filter on whole laps loses far more data.
 - A tow helps on straights, and following hurts in corners. The gap is as the segment starts.
 
@@ -122,7 +129,7 @@ Nothing is applied for you. Without a filter, in-laps, safety car laps and cool-
 
 - `gap_ahead_s < 1` also takes the blanks, where nobody was ahead. Add `NOT ISBLANK ( ... )`.
 - `is_following = FALSE ()` also takes the rows where the positions can't say. Use `== FALSE ()`.
-- `is_neutralised` is blank for qualifying, where it isn't known. A slicer on False drops all of it.
+- `is_neutralised` is blank for qualifying and practice, where it isn't known. A slicer on False drops all of them.
 - `gap_ahead_s` is blank both with nobody ahead and where the positions can't say. `is_following` is
   blank only for the second.
 
@@ -146,7 +153,7 @@ Keep all filters on, so a detail page shows the rows behind the number that was 
 The field value behind the `vs_field` columns is worked out before any filter:
 
 - It is the middle value of the cars' representative laps there: on the same lap in a race, so fuel
-  cancels; each car's best in qualifying. Tows and wet laps are in it.
+  cancels; each car's best in qualifying and practice. Tows and wet laps are in it.
 - So with tows filtered out, top speeds come out mostly below zero for everyone. Compare teams with
   each other, not with zero.
 - It is blank where fewer than `field_min_cars` cars have such a lap with that value (`field_cars`
@@ -194,9 +201,8 @@ standings, which are the season's to date, not as they were at each race.
 ## More detail, in silver
 
 Gold is made from `silver.pace__lap_segments`, `pace__laps`, `pace__segments`, `season__sessions`,
-`season__entries`, `racecraft__race_ledger` and `racecraft__position_change_context`: every session and
-season, practice included, unrounded, with text keys. Too big to import whole; query it live, or raise or
-lower `gold_from_year`. A gold id reads back to silver: `session_id` is `session_key`; `lap_id` is the session,
+`season__entries`, `racecraft__race_ledger` and `racecraft__position_change_context`: the
+same rows, unrounded, with text keys. A gold id reads back to silver: `session_id` is `session_key`; `lap_id` is the session,
 the car in two digits and the lap in three; `change_id` is the same in both.
 
 A check in SQL, corner exit against the teams outside the top four with no car close ahead:

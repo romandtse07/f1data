@@ -55,8 +55,6 @@ vars:
   corner_fast_above_kmh: 200
   # lap_segments: fewer cars than this on a lap give no field time to compare with.
   field_min_cars: 5
-  # The first season in the gold tables: each one more adds about as many rows again.
-  gold_from_year: 2025
   # More days than this from one race to the next and dim_date calls the time between a break.
   season_break_days: 21
   # crofty_lines.weight: years_since, capped here, so first-evers and decades-old records weigh

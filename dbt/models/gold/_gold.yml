@@ -1,7 +1,7 @@
 models:
   - name: dim_date
     description: >
-      Every day of the seasons the reports cover, racing or not, with what was on: race weekends and their
+      Every day of every season, racing or not, with what was on: race weekends, testing and their
       sessions. Dates are the track's own, not UTC. Runs to the end of the last season on the calendar.
     time_spine:
       standard_granularity_column: date
@@ -24,20 +24,20 @@ models:
         description: 1 for Monday to 7; sorts weekday.
       - name: period
         description: >
-          race weekend, between races, break (more than season_break_days from one race to the next, a gap left
+          race weekend, testing, between races, break (more than season_break_days from one race to the next, a gap left
           by cancelled races too) or off-season (before the season's first weekend and after its last race).
       - name: round
-        description: The race weekend's round, as in dim_session. Null outside race weekends, as are the next five.
+        description: The race weekend's round, as in dim_session. Null outside race weekends.
       - name: race
-        description: Name of the grand prix.
+        description: Name of the grand prix, or of the test. Null on other days, as are the next three.
       - name: race_label
-        description: Year, round and race, as in dim_session.
+        description: As in dim_session.
       - name: circuit
         description: Short name of the circuit.
       - name: country
-        description: Country the race is in.
+        description: Country the race or test is in.
       - name: weekend_day
-        description: Day of the race weekend, from 1.
+        description: Day of the race weekend, from 1. Null outside race weekends.
       - name: is_sprint_weekend
         description: Whether the weekend has a sprint. Null outside race weekends.
       - name: is_race_day
@@ -50,7 +50,7 @@ models:
         description: Days until the next grand prix, 0 on race day. Null after the last one on the calendar.
 
   - name: dim_session
-    description: The races, sprints and qualifying sessions the reports cover, from the gold_from_year var on.
+    description: Every session with laps, practice and testing included, all seasons. Filter it by session_name; nothing is left out for you.
     semantic_model: true
     columns:
       - name: session_id
@@ -62,13 +62,13 @@ models:
         description: Season.
       - name: round
         dimension: categorical
-        description: By date among the races not cancelled.
+        description: By date among the races not cancelled. Null for testing.
       - name: race
         dimension: categorical
-        description: Name of the grand prix, also for its sprint and qualifying.
+        description: Name of the grand prix, also for its other sessions, or of the test.
       - name: race_label
         dimension: categorical
-        description: Year, round and race, which sorts in order.
+        description: Year, round and race, which sorts in order. For testing, year, name and which test of the season it was.
       - name: circuit
         dimension: categorical
         description: Short name of the circuit; the same in dim_segment.
@@ -77,10 +77,10 @@ models:
         description: Country the race is in.
       - name: session_type
         dimension: categorical
-        description: "Race or Qualifying. A sprint is a Race here: keep it apart with session_name."
+        description: "Race, Qualifying or Practice (testing too). A sprint is a Race here: keep it apart with session_name."
       - name: session_name
         dimension: categorical
-        description: Race, Sprint, Qualifying or Sprint Qualifying. A sprint's session_type is Race too.
+        description: Race, Sprint, Qualifying, Sprint Qualifying, Practice 1 to 3, or Day 1 and on in testing. A sprint's session_type is Race too.
       - name: start_utc
         description: Scheduled start, UTC.
       - name: session_date
@@ -202,7 +202,7 @@ models:
         description: It ended in the pits.
       - name: is_neutralised
         dimension: categorical
-        description: Under a safety car, VSC or red flag; null outside races and sprints, so keeping only false drops all of qualifying.
+        description: Under a safety car, VSC or red flag; null outside races and sprints, so keeping only false drops all of qualifying and practice.
       - name: share_in_traffic
         description: Share of the lap within traffic_gap_s of the car ahead; only for dry green race laps.
       - name: ratio_to_fastest
@@ -287,7 +287,7 @@ models:
           - Any tow is in it, and only the whole lap's traffic is there to filter on
             (dim_lap.share_in_traffic, dry green race laps only).
           - Filter dim_lap.is_representative, or in-laps, safety car laps and cool-down laps are all in.
-          - Keep qualifying and races apart (dim_session.session_name).
+          - Keep races, qualifying and practice apart (dim_session.session_name).
         type: simple
         agg: average
         expr: speed_trap_vs_field_kmh
@@ -396,7 +396,7 @@ models:
           - A ratio of sums: never average it, or the rows' own ratios.
           - The gap between two teams is the difference of their figures.
           - Filter dim_lap.is_representative, or in-laps, safety car laps and cool-down laps are all in.
-          - Keep qualifying and races apart (dim_session.session_name).
+          - Keep races, qualifying and practice apart (dim_session.session_name).
           - For clean air or a tow, filter fact_segments.is_following, not whole laps.
         type: derived
         expr: 100 * time_lost_s / nullif(field_time_s_sum, 0)
@@ -412,7 +412,7 @@ models:
             small: use % vs field there.
           - Laps differ in length from track to track: use % vs field to compare races.
           - Filter dim_lap.is_representative, or in-laps, safety car laps and cool-down laps are all in.
-          - Keep qualifying and races apart (dim_session.session_name).
+          - Keep races, qualifying and practice apart (dim_session.session_name).
         type: ratio
         numerator: time_lost_s
         denominator: timed_laps
@@ -425,7 +425,7 @@ models:
           - Average this, not fact_segments.exit_kmh, which is for one corner at one race.
           - By kind of corner, group by dim_segment.speed_class.
           - Filter dim_lap.is_representative, or in-laps, safety car laps and cool-down laps are all in.
-          - Keep qualifying and races apart (dim_session.session_name).
+          - Keep races, qualifying and practice apart (dim_session.session_name).
           - Following a car hurts in corners: for clean air filter fact_segments.is_following, not whole laps.
         type: simple
         agg: average
@@ -442,7 +442,7 @@ models:
           - Average this, not fact_segments.max_kmh. Speeds are sampled a few times a second, so a short peak
             can be missed.
           - Filter dim_lap.is_representative, or in-laps, safety car laps and cool-down laps are all in.
-          - Keep qualifying and races apart (dim_session.session_name).
+          - Keep races, qualifying and practice apart (dim_session.session_name).
         type: simple
         agg: average
         expr: max_vs_field_kmh
