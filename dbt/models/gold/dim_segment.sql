@@ -8,11 +8,11 @@ select
   g.label as segment,
   g.corner_name,
   g.speed_class,
-  round(g.length_m) as length_m,
+  g.length_m,
   g.class_min_kmh,
   g.slow_below_kmh,
   g.fast_above_kmh,
-  round(g.class_full_throttle_share, 3) as class_full_throttle_share,
+  g.class_full_throttle_share,
   g.class_laps
 from {{ ref('segments') }} as g
 where g.meeting_key in (

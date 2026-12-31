@@ -177,7 +177,7 @@ detail there is, with every qualifier as a column to filter on.
 - `sessions` and `entries` (driver, team, standings) also join to `race_ledger`.
 
 Gold (`gold.dim_*`, `gold.fact_*`, in `models/gold`): the same as a smaller star for Power BI to import:
-number keys and rounded values, every session and lap still there.
+number keys, with every session, lap and decimal still there.
 Building a report: read [BI.md](BI.md).
 
 FIA documents (`silver.documents__*`), from `bronze.fia__document_index`: every season document in

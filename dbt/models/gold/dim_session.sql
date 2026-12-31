@@ -26,7 +26,7 @@ select
   s.date_start as start_utc,
   {{ local_date('s.date_start', 's.gmt_offset') }} as session_date,
   s.gmt_offset as local_time_offset,
-  round(s.wet_lap_share, 3) as wet_lap_share,
+  s.wet_lap_share,
   s.timing_grade
 from sessions as s
 left join {{ ref('race_weekends') }} as r on r.meeting_key = s.meeting_key

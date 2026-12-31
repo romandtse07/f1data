@@ -14,9 +14,9 @@ select
   l.is_out_lap,
   l.is_in_lap,
   l.is_neutralised,
-  round(l.share_in_traffic, 3) as share_in_traffic,
-  round(l.ratio_to_fastest, 4) as ratio_to_fastest,
-  round(l.timing_error_s, 3) as timing_error_s,
+  l.share_in_traffic,
+  l.ratio_to_fastest,
+  l.timing_error_s,
   l.is_clean_lap,
   l.is_representative
 from {{ ref('laps') }} as l
