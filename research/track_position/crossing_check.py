@@ -1,6 +1,6 @@
 """crossing_times on a real session: lap times from its line crossings vs OpenF1 lap_duration.
 
-    python scripts/track_position/crossing_check.py DATA_DIR SESSION_KEY
+    python research/track_position/crossing_check.py DATA_DIR SESSION_KEY
 """
 import sys
 import time

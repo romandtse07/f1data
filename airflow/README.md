@@ -1,26 +1,25 @@
-Overview
-========
+# Airflow
 
-Welcome to Astronomer! This project was generated after you ran 'astro dev init' using the Astronomer CLI. This readme describes the contents of the project, as well as how to run Apache Airflow on your local machine.
+The Astro project that runs the pipelines. The DAGs only orchestrate: APIs, schemas and the lake's layout are in `src/f1data`, mounted into the containers by `docker-compose.override.yml`.
 
-Project Contents
-================
+- `dags/f1/<source>/`: the DAGs, one folder per source; `bigquery_external_tables.py`, which covers every source, sits above them.
+- `include/`: what the DAGs share (lake and BigQuery access, lineage declarations, retries, the fia.com guards).
+- `pools.json`: the pools the tasks run in.
+- `sync-airflow-env.ps1`: writes `.env` from the tofu outputs.
+- `Dockerfile`, `requirements.txt`, `packages.txt`: the image. A change to one, or to the compose override, needs a restart.
 
-Your Astro project contains the following files and folders:
+## Running it locally
 
-- dags: This folder contains the Python files for your Airflow Dags. By default, this directory includes one example Dag:
-    - `example_astronauts`: This Dag shows a simple ETL pipeline example that queries the list of astronauts currently in space from the Open Notify API and prints a statement for each astronaut. The Dag uses the TaskFlow API to define tasks in Python, and dynamic task mapping to dynamically print a statement for each astronaut. For more on how this Dag works, see our [Getting started tutorial](https://www.astronomer.io/docs/learn/get-started-with-airflow).
-- Dockerfile: This file contains a versioned Astro Runtime Docker image that provides a differentiated Airflow experience. If you want to execute other commands or overrides at runtime, specify them here.
-- include: This folder contains any additional files that you want to include as part of your project. It is empty by default.
-- packages.txt: Install OS-level packages needed for your project by adding them to this file. It is empty by default.
-- requirements.txt: Install Python packages needed for your project by adding them to this file. It is empty by default.
-- plugins: Add custom or community plugins for your project to this file. It is empty by default.
-- airflow_settings.yaml: Use this local-only file to specify Airflow Connections, Variables, and Pools instead of entering them in the Airflow UI as you develop Dags in this project.
+Only from the main checkout: a stack started in a worktree is a separate, empty one. It needs Docker, the Astro CLI and the host's gcloud login (`gcloud auth application-default login`). From this folder:
 
-Deploy Your Project Locally
-===========================
+```powershell
+.\sync-airflow-env.ps1   # the first time, and after an infra change
+astro dev start
+```
 
-Start Airflow on your local machine by running 'astro dev start'.
+The UI is at `http://localhost:8080`. The stack is five containers: the metadata database (Postgres), scheduler, DAG processor, API server and triggerer.
+
+## How the DAGs run
 
 The DAGs run in the pools named in the tracked `pools.json` (`openf1`, `fia`, `vertex`), and a task in a pool that doesn't exist is never scheduled. On any stack that lacks one of them (a fresh stack, or one older than a new pool), import the file: `astro dev run pools import /usr/local/airflow/pools.json`. The import creates the pools it names and sets their slots (and descriptions) to the file's values, overwriting whatever the stack had for those pools; pools it doesn't name are left alone. The image copies the project folder, so the file is there once the image is built with it.
 
@@ -60,25 +59,3 @@ The first says whether the VM is running (`TERMINATED` means stopped; stop at th
 - **The commit isn't `main`'s latest, or the last pull failed:** `journalctl -u f1data-pull` on the VM says why.
 - **Containers down, or import errors:** report them; restarting the stack (`sudo f1data-astro start`) waits for the user.
 - **Progress:** the season counts going up between two checks, with the walk's event moving along. A season with no event left to download only rises when the FIA publishes something new.
-
-This command will spin up five Docker containers on your machine, each for a different Airflow component:
-
-- Postgres: Airflow's Metadata Database
-- Scheduler: The Airflow component responsible for monitoring and triggering tasks
-- Dag Processor: The Airflow component responsible for parsing Dags
-- API Server: The Airflow component responsible for serving the Airflow UI and API
-- Triggerer: The Airflow component responsible for triggering deferred tasks
-
-When all five containers are ready the command will open the browser to the Airflow UI at http://localhost:8080/. You should also be able to access your Postgres Database at 'localhost:5432/postgres' with username 'postgres' and password 'postgres'.
-
-Note: If you already have either of the above ports allocated, you can either [stop your existing Docker containers or change the port](https://www.astronomer.io/docs/astro/cli/troubleshoot-locally#ports-are-not-available-for-my-local-airflow-webserver).
-
-Deploy Your Project to Astronomer
-=================================
-
-If you have an Astronomer account, pushing code to a Deployment on Astronomer is simple. For deploying instructions, refer to Astronomer documentation: https://www.astronomer.io/docs/astro/deploy-code/
-
-Contact
-=======
-
-The Astronomer CLI is maintained with love by the Astronomer team. To report a bug or suggest a change, reach out to our support.

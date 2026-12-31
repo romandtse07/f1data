@@ -1,6 +1,6 @@
 """z noise, wheel vs map distance on slopes, and sector-line timing with and without slope correction.
 
-    python scripts/track_position/slope_check.py DATA_DIR SESSION_KEY
+    python research/track_position/slope_check.py DATA_DIR SESSION_KEY
 """
 import sys
 

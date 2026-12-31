@@ -1,11 +1,15 @@
 # f1data
 
-An extract package (`src/f1data`, one subpackage per source: `openf1`, `jolpica`, `multiviewer`, `fia`, `formula1`, and `track` for what we compute about the track), Astro Airflow DAGs (`airflow/`, one folder per source) and GCS/BigQuery infrastructure in OpenTofu (`infra/`). Developed on Windows.
+An extract package (`src/f1data`, one subpackage per source: `openf1`, `jolpica`, `multiviewer`, `fia`, `formula1`, and `track` for what we compute about the track), Astro Airflow DAGs (`airflow/`, one folder per source), dbt models (`dbt/`) and GCS/BigQuery infrastructure in OpenTofu (`infra/`). Developed on Windows.
 
 ## Where code goes
 - `src/f1data`: APIs, schemas, the parquet format and the lake layout. It must not import Airflow. Source-specific code goes in `src/f1data/<source>/`; only what every source shares sits at the top. A new kind of document for a source reuses that source's HTTP helper.
 - `airflow/dags`, `airflow/include`: orchestration only (how much to pull per task, temp directories, uploads).
 - `dbt/`: SQL models over `bronze` (`<source>__<endpoint>` tables), built into `silver` as `<domain>__<model>`, and the star schema reports import, `gold`; setup and how to run it in `dbt/README.md`.
+- `src/f1data/strategy`: tyre and pit stop models over silver tables. Not a source: it writes nothing to the lake.
+- `openmetadata/`: the self-hosted catalog and the scripts that fill it; what names things in it is `f1data.openmetadata`.
+- `research/`: one folder per investigation, its scripts and dated findings, run by hand. Nothing imports it; code a DAG or model needs goes in `src/f1data`.
+- A script lives with what it serves, not in the root.
 
 ## Data assets hold everything
 Models are reusable: the person using one decides what to leave out, in their tool.
@@ -18,7 +22,7 @@ Models are reusable: the person using one decides what to leave out, in their to
 ## Wiring that bites
 - The DAGs import `f1data` from `src/`, mounted into the containers by `airflow/docker-compose.override.yml`, so `src/` changes need no rebuild. A new `f1data` dependency that a DAG imports also goes in `airflow/requirements.txt`.
 - GCP credentials are the host's gcloud login (`gcloud auth application-default login`); there are no key files. Code never names an identity: the local Airflow connection impersonates the Airflow service account, dbt's profile the dbt one.
-- `airflow/.env` is generated from the tofu outputs by `sync-airflow-env.ps1`; rerun it after an infra change. Tofu needs the gitignored `infra/terraform/prod.tfvars` and access to the state's KMS key: see `infra/README.md`. Never destroy that key.
+- `airflow/.env` is generated from the tofu outputs by `airflow/sync-airflow-env.ps1`; rerun it after an infra change. Tofu needs the gitignored `infra/terraform/prod.tfvars` and access to the state's KMS key: see `infra/README.md`. Never destroy that key.
 - In commands for the user, quote PowerShell args that start with a dash: `"-var-file=prod.tfvars"`.
 
 ## Shared resources: ask first

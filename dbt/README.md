@@ -107,7 +107,7 @@ crossing is timed on its own, so error doesn't build up over a lap: a lap's erro
 crossings', like one segment's. Findings (2026-12-21, speed_fit, ~178k laps):
 
 - **Use speed_fit, or position_fit; not linear.** Single lap median error 15 ms, p95 110 ms
-  (`lap_error`). The accuracy notes in `src/f1data/track/position.md` find about
+  (`lap_error`). The accuracy notes in `research/track_position/position.md` find about
   the same per crossing through corners as at the line.
 - **Drop laps off by more than 0.1 s** (summed segments vs `lap_duration`, about 1 lap in 20)
   before averaging. Their error is partly shared with nearby cars (`nearby_cars`) but not
