@@ -1,13 +1,11 @@
--- The races, sprints and qualifying sessions the reports cover, from gold_from_year on. Every other gold
--- table takes its sessions from here. Practice stays in silver.
+-- Every session with laps: races, sprints, qualifying, practice and testing, all seasons. Every other
+-- gold table takes its sessions from here, so nothing is left out of them that isn't left out here.
 with sessions as (
   select s.*, st.gmt_offset
   from {{ ref('sessions') }} as s
   join {{ ref('stg_openf1__sessions') }} as st using (session_key)
-  where s.year >= {{ var('gold_from_year') }}
-    and s.session_type in ('Race', 'Qualifying')
-    -- Not yet run, or cancelled.
-    and s.session_key in (select session_key from {{ ref('laps') }})
+  -- Not yet run, or cancelled.
+  where s.session_key in (select session_key from {{ ref('laps') }})
 )
 
 select
@@ -15,7 +13,8 @@ select
   s.year,
   r.round,
   s.meeting_name as race,
-  format('%d R%02d %s', s.year, r.round, s.meeting_name) as race_label,
+  -- Testing has no round.
+  coalesce(format('%d R%02d %s', s.year, r.round, s.meeting_name), format('%d %s', s.year, s.meeting_name)) as race_label,
   s.circuit_short_name as circuit,
   s.country_name as country,
   s.session_type,
@@ -26,4 +25,4 @@ select
   round(s.wet_lap_share, 3) as wet_lap_share,
   s.timing_grade
 from sessions as s
-join {{ ref('race_weekends') }} as r using (meeting_key)
+left join {{ ref('race_weekends') }} as r using (meeting_key)

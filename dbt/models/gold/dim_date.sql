@@ -1,4 +1,4 @@
--- Every day from gold_from_year to the end of the last season on the calendar, with what was on. No day
+-- Every day from the first season we have to the end of the last season on the calendar, with what was on. No day
 -- is left out: Power BI's date table and dbt's time spine both need them all.
 with weekends as (
   select * from {{ ref('race_weekends') }}
@@ -7,7 +7,7 @@ with weekends as (
 days as (
   select day
   from unnest(generate_date_array(
-    date({{ var('gold_from_year') }}, 1, 1),
+    (select date(min(year), 1, 1) from weekends),
     (select date(max(year), 12, 31) from weekends)
   )) as day
 ),
