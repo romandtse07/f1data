@@ -126,6 +126,31 @@ models:
           need not be the car it passed. Null for the leader or with no sample.
       - name: regained_at
         description: When the passed car first took the place back, if it did, leaving out places won and lost within one pit visit.
+      - name: passed_at_once
+        description: Cars the passer went by on track at that same instant, after lap 1, by the feed. Null for any other change.
+      - name: is_doubtful
+        description: passed_at_once is places_won_at_once or more, which nobody manages.
+        data_tests: [not_null]
+
+  - name: place_order_quality
+    description: >
+      How far to trust the running order behind position_changes, one row per race or sprint: against
+      OpenF1's running order, and played back against the order at the line. The tests places_match_feed
+      and position_changes_replay warn from it.
+    columns:
+      - name: session_key
+        data_tests: [unique, not_null]
+      - name: places_checked
+        description: Car laps with a place to compare.
+      - name: wrong_place_share
+        description: Share of them started in another place than the feed has.
+      - name: pairs_checked
+        description: Pairs of cars per lap to compare.
+      - name: wrong_order_share
+        description: Share of them in the wrong order at the line.
+      - name: is_order_doubtful
+        description: Either share is over its limit (places_max_wrong_share, replay_max_wrong_share).
+        data_tests: [not_null]
 
   - name: race_ledger
     description: >

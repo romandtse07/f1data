@@ -166,3 +166,77 @@ def test_a_persona_already_there_keeps_its_users_and_default(bootstrap):
     bootstrap.set_persona(api({"default": False, "users": [{"id": "u1", "type": "user"}]}))
     assert sent[-1][2]["default"] is False and sent[-1][2]["users"] == ["u1"]
     assert sent[-1][2]["contextDefinition"] == bootstrap.gold_first_persona()["contextDefinition"]
+
+
+class ReviewerServer:
+    """Accounts, access tokens and the team, as account_token and join_approvers use them."""
+
+    def __init__(self, user_exists=False, valid=()):
+        self.user_exists, self.valid, self.members, self.sent = user_exists, set(valid), [{"id": "admin1"}], []
+
+    def __call__(self, request):
+        method, path = request.get_method(), request.full_url.removeprefix(HOST)
+        body = json.loads(request.data) if request.data else None
+        token = request.headers.get("Authorization", "").removeprefix("Bearer ")
+        self.sent.append((method, path, body, token))
+        reply = {}
+        if path == "/v1/users/loggedInUser":
+            if token not in self.valid:
+                raise urllib.error.HTTPError(path, 401, "Unauthorized", {}, None)
+            reply = {"name": "wording-reviewer"}
+        elif (method, path) == ("GET", "/v1/users/name/wording-reviewer"):
+            if not self.user_exists:
+                raise urllib.error.HTTPError(path, 404, "Not Found", {}, None)
+            reply = {"id": "r1"}
+        elif (method, path) == ("POST", "/v1/users"):
+            reply = {"id": "r1"}
+        elif path == "/v1/users/changePassword":
+            return io.BytesIO(b"Password Updated Successfully")
+        elif path == "/v1/users/login":
+            reply = {"accessToken": "reviewer-session"}
+        elif (method, path) == ("GET", "/v1/users/security/token"):
+            reply = {"data": [{"token": "lost"}] if self.user_exists else []}
+        elif (method, path) == ("PUT", "/v1/users/security/token"):
+            reply = {"jwtToken": "new"}
+        elif path.startswith("/v1/teams/name/"):
+            reply = {"id": "team1", "users": self.members}
+        return io.BytesIO(json.dumps(reply).encode())
+
+    def paths(self):
+        return [(m, p) for m, p, _, _ in self.sent if m != "GET"]
+
+
+def _reviewer(bootstrap, server, current):
+    api = bootstrap.OpenMetadataApi(HOST, "admin", urlopen=server)
+    return bootstrap.account_token(api, bootstrap.REVIEWER, current, server)
+
+
+def test_an_account_is_made_without_admin_rights(bootstrap):
+    server = ReviewerServer()
+    assert _reviewer(bootstrap, server, None) == ("new", True)
+    created = next(body for m, p, body, _ in server.sent if (m, p) == ("POST", "/v1/users"))
+    assert created["isAdmin"] is False and "isBot" not in created
+    # its own token is made with its own session, not the admin's
+    assert next(t for m, p, _, t in server.sent if (m, p) == ("PUT", "/v1/users/security/token")) == "reviewer-session"
+
+
+def test_the_reviewer_joins_the_team_once(bootstrap):
+    server = ReviewerServer(user_exists=True)
+    bootstrap.join_approvers(bootstrap.OpenMetadataApi(HOST, "admin", urlopen=server), bootstrap.REVIEWER)
+    assert server.paths() == [("PATCH", "/v1/teams/team1")]
+    server.sent, server.members = [], [{"id": "r1"}]
+    bootstrap.join_approvers(bootstrap.OpenMetadataApi(HOST, "admin", urlopen=server), bootstrap.REVIEWER)
+    assert server.paths() == []
+
+
+def test_a_working_reviewer_token_is_kept_and_a_lost_one_replaced(bootstrap):
+    server = ReviewerServer(user_exists=True, valid=["good"])
+    assert _reviewer(bootstrap, server, "good") == ("good", False)
+    assert server.paths() == []
+    assert _reviewer(bootstrap, server, "bad") == ("new", True)
+    assert ("PUT", "/v1/users/security/token/revoke") in server.paths()
+
+
+def test_read_env_var(bootstrap):
+    assert bootstrap.read_env_var("A=1\n# B=2\nB = x=y\n", "B") == "x=y"
+    assert bootstrap.read_env_var("A=1\n", "B") is None

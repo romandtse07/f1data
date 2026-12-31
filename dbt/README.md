@@ -157,7 +157,7 @@ Racecraft (`silver.racecraft__*`): where places were won and lost.
   added to finish times, and disqualifications. Never from finishing places, so the classification
   can check it: the test `race_ledger_adds_up` warns about any car that doesn't get there, and
   `position_changes_replay` about any race whose changes don't give the order at the line lap by lap
-  (`replay_max_wrong_share`). `places_won_at_once` warns about one car passing many in an instant.
+  (`replay_max_wrong_share`). `place_order_quality` has each race's figures. `places_won_at_once` warns about one car passing many in an instant.
 - What they are built from: `race_ends` (grid and finish time), `crossing_swaps` (order by the
   crossings: good for where a pass was, too noisy to count by), `strategy`'s `pit_visits` and
   `race_control`'s `incident_fault` and `neutralisations`.

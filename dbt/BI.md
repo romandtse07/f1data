@@ -120,6 +120,7 @@ Nothing is applied for you. Without a filter, in-laps, safety car laps and cool-
 | Tyre wear over a stint | `dim_lap[is_green]`, with `stint_lap` or `tyre_age` on the axis |
 | Wet | `dim_lap[is_wet]`, `is_raining`, `compound`; `dim_session[wet_lap_share]` |
 | Sessions with poor timing data | `dim_session[timing_grade]` |
+| Races with a less reliable running order | `dim_session[is_order_doubtful]` |
 | Rivals | `dim_entry[team_season_position]`, `team` |
 | Corner type | `dim_segment[speed_class]`; `class_full_throttle_share` for flat-out kinks |
 
@@ -241,7 +242,9 @@ standings, which are the season's to date, not as they were at each race.
 - For a classified car the places add up to grid less finish. A car that retired also loses places as
   it stops: `dim_entry[is_classified]` tells them apart.
 - A change that couldn't be placed is at the `Unknown` segment. Keep those, or totals won't add up.
-- The tests `position_changes_replay` and `places_match_feed` list the races whose order is less reliable.
+- **Doubtful data:** `dim_session[is_order_doubtful]` marks the few races whose running order is less reliable,
+  by `wrong_place_share` and `wrong_order_share`. `fact_place_changes[is_doubtful]` marks cars that pass many
+  others in one instant. Label them rather than filter them out: without them places don't add up.
 
 ## Pit visits and battles
 

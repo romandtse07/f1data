@@ -72,7 +72,7 @@ It replaces OpenMetadata's default admin password (login `admin@open-metadata.or
 type, which lives only in OpenMetadata's database, never in `.env`. Then, and on any later run
 without `--first-login` (it asks for the admin password), it writes the bot's token (a JWT signed
 by the key in `keys/`) into `.env` as `OM_BOT_JWT`, generating one without expiry if the bot has
-none or its own expires within a day. It's the only credential the workflows hold. Self sign-up
+none or its own expires within a day. It's the only credential the workflows hold (`.env` also has those of `suggestions.py`, below). Self sign-up
 is off. It also switches on approval for changed descriptions (next section) and has agents
 search gold first ("From Claude Code (MCP)").
 
@@ -81,26 +81,35 @@ Rerunning it changes nothing that is already in place.
 ## Changing descriptions
 
 Anyone who can log in can suggest a better description of a table, column or metric, in the UI or through the
-`find-f1-data` skill. It's published once someone in the team `wording_approvers` approves it on its task; nobody
-approves their own. `bootstrap.py` sets this up, with the admin as the first approver; without it, any user's change
-is published at once. The workflow (`approval_workflow`) is set back to the script's version on every run.
+`find-f1-data` skill. dbt keeps the descriptions, so a suggestion is approved by merging it there: the
+`review-suggestions` skill checks the open ones, puts them in a pull request, and once that is merged publishes them
+and answers the person who asked.
 
-Approvers should be people who can also change dbt. Approving is only half of it: whoever does it sees the
-question in the task's comments, and takes the wording into dbt. Add them to the team in OpenMetadata; rerunning the
-script keeps them. Never leave the team empty: OpenMetadata then publishes every change unapproved. Rerunning the
-script puts the admin back, and `refresh.py` warns about it.
-
-- An approver's own change waits for another approver, or is published at once if there is none.
-- Other changes to columns, such as tags, wait too: OpenMetadata holds the columns as one field.
-- When a table changes while a suggestion is open, by a refresh or another approval, the suggestion can't be
-  approved any more and has to be sent again (2.1.2). Decide open ones before a refresh.
-- The ingestion bot isn't held.
-
-dbt keeps the descriptions, so approved wording still has to be merged there: the next refresh puts dbt's
-text back, except where dbt has none. `approved_wording.py` lists what is published and not in dbt and saves the
-list in `generated/` (gitignored); `refresh.py` runs it before it changes any table. To tell merged wording that dbt has
-improved since from wording it never had, it compares with `generated/dbt_descriptions.json`, which each refresh
-writes; without that file, check the yml's git history. The `merge-approved-wording` skill takes it from there.
+- **Held until then.** A workflow (`approval_workflow` in `bootstrap.py`) holds every person's change for the team
+  `wording_approvers`; nobody approves their own. The ingestion bot isn't held. Without the workflow, any user's
+  change is published at once.
+- **The reviewer.** `bootstrap.py` makes an account without admin rights, `wording-reviewer`, puts it in the team and
+  writes its token into `.env` as `OM_REVIEWER_JWT`. `suggestions.py` lists, comments, approves and rejects with it, and
+  approves only text that is on `origin/main` word for word. It isn't a bot, as OpenMetadata doesn't show bots
+  what other people suggest (2.1.2).
+- **The admin** is in the team too, for when that doesn't work. Approving by hand publishes text dbt doesn't have, and the
+  next refresh puts dbt's back. `approved_wording.py` lists such text and saves the list in `generated/` (gitignored);
+  `refresh.py` runs it before it changes any table. To tell it from merged wording that dbt has improved since, it
+  compares with `generated/dbt_descriptions.json`, which each refresh writes; without that file, check the yml's git
+  history.
+- **Others** can be added to the team in OpenMetadata, and rerunning the script keeps them; they should be people who can
+  change dbt. Never leave it empty: OpenMetadata then publishes every change unapproved. `refresh.py` warns about it.
+- **One change at a time per table.** When a table changes while a suggestion on it is open, by a refresh or another
+  approval, it can't be approved any more and has to be sent again (2.1.2). Decide open ones before a refresh.
+- **Requests.** What isn't there yet, such as a column or a source, can be asked for with `suggestions.py request`: an
+  OpenMetadata task, on the table or metric it is about if there is one. `suggestions.py` lists them after the
+  suggestions. Nothing in them is applied: approved means built, rejected means declined, and the comment says more. They
+  are filed by a second account without admin rights, `suggestion-box` (`OM_REQUESTER_JWT`), as nobody can approve
+  their own. The website has no form for a general request, but its description form can carry one (next point).
+- **The website's description form** sends a task instead of a held change. Assigned to `wording_approvers`, it is
+  listed and approved like any suggestion, once its text is in dbt. When it was reworded, or was a general request,
+  `suggestions.py cancel` ends it with a comment saying what came of it.
+- Other changes to columns, such as tags, are held too: OpenMetadata holds the columns as one field.
 
 ## From Claude Code (MCP)
 
@@ -128,7 +137,8 @@ The ingestion CLI has its own venv, like `.venv-dbt`. From the repo root:
 .venv-om\Scripts\python -m pip install -r openmetadata\requirements-om.txt
 ```
 
-The scripts here (`refresh.py`, `register_apis.py`, `write_lake_manifest.py`, `bootstrap.py`, `approved_wording.py`) use
+The scripts here (`refresh.py`, `register_apis.py`, `write_lake_manifest.py`, `bootstrap.py`, `approved_wording.py`,
+`suggestions.py`) use
 only `f1data` and the standard library, and run with the main `.venv`.
 
 ## Lineage
@@ -158,7 +168,7 @@ The workflows in `workflows/` are templates: secrets and names come from environ
 Load them from `.env` and the tofu outputs, in a PowerShell session in this folder:
 
 ```powershell
-Get-Content .env | Where-Object { $_ -match '^([A-Z_][A-Z0-9_]*)=(.+)$' } | ForEach-Object { Set-Item "env:$($Matches[1])" $Matches[2] }
+Get-Content .env | Where-Object { $_ -notmatch 'REVIEWER|REQUESTER' -and $_ -match '^([A-Z_][A-Z0-9_]*)=(.+)$' } | ForEach-Object { Set-Item "env:$($Matches[1])" $Matches[2] }
 $env:OM_HOST_PORT = "http://127.0.0.1:8585/api"
 $env:GCP_PROJECT = tofu "-chdir=../infra/terraform" output "-var-file=prod.tfvars" "-raw" project_id
 $env:GOOGLE_CLOUD_PROJECT = $env:GCP_PROJECT

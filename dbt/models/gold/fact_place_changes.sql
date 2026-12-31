@@ -32,6 +32,8 @@ select
   c.passed_tyre_age,
   c.gap_before_s,
   c.regained_at as regained_at_utc,
+  c.passed_at_once,
+  c.is_doubtful,
   p.pass_located_by as located_by,
   p.source
 from {{ ref('race_ledger') }} as p
