@@ -71,6 +71,28 @@ sources:
             description: The turn number, with corner_letter where a number is split (T1A). Null on straights.
           - name: lap_length_m
             description: Length of the whole lap along the centerline, repeated on every segment.
+      - name: centerline
+        identifier: track__centerline
+        description: >
+          The line segments are measured along, a point every metre or so per meeting_key and method, written with
+          segments. A point is in the segment of its meeting and method with start_m <= s_m < end_m.
+        columns:
+          - name: layout_year
+            description: As in segments.
+          - name: point
+            description: Order round the lap, from 0 at the start.
+          - name: s_m
+            description: Metres from the start, on the scale of the segments' start_m and end_m.
+          - name: x_m
+            description: Metres, in the frame of OpenF1's location (its x / 10).
+          - name: y_m
+            description: Metres, as x_m.
+          - name: heading_rad
+            description: Direction of travel, radians anticlockwise from the x axis.
+          - name: curvature
+            description: 1 over the radius in metres; positive turns left.
+          - name: lap_length_m
+            description: Length of the whole lap, repeated on every point.
       - name: alignment
         identifier: track__alignment
         description: One row per session the track_crossings DAG has been through, per method; the alignment it used.

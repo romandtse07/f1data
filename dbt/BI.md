@@ -20,6 +20,7 @@ The tables keep the detail and leave the choices to the report: laps are flagged
 | `dim_entry` | car in a session: driver, team, standings, grid, finish |
 | `dim_segment` | corner or straight at a race, with what its class was decided on |
 | `dim_lap` | lap: tyre, stint, weather, traffic, flags |
+| `dim_track_point` | point of a race's track, for a map |
 
 Every season and every session with laps or pit visits is in them. Leave out what you don't want, on import or in the report.
 
@@ -34,7 +35,7 @@ Every season and every session with laps or pit visits is in them. Leave out wha
 | `dim_session[session_id]` | every `fact_` table |
 | `dim_entry[entry_id]` | every `fact_` table |
 | `dim_lap[lap_id]` | every `fact_` table |
-| `dim_segment[segment_id]` | `fact_segments`, `fact_place_changes` |
+| `dim_segment[segment_id]` | `fact_segments`, `fact_place_changes`, `dim_track_point` |
 
 - **To import less**, filter in Power Query, before loading, and BigQuery does the work: filter `dim_session` by
   `year` and `session_type`, then merge each fact with it on `session_id` (inner join) and remove the merged
@@ -44,7 +45,8 @@ Every season and every session with laps or pit visits is in them. Leave out wha
   values far smaller. The columns of `fact_segments` matter most. Nothing is rounded for you, so set the
   decimals shown with each column's format.
 - Power BI guesses `dim_lap` to `fact_laps` is one to one, both ways. Change it to one to many, single.
-- Don't relate the dimensions to each other or the facts to each other: that gives two paths.
+- Don't relate the dimensions to each other or the facts to each other: that gives two paths. `dim_segment` to
+  `dim_track_point` is the one exception.
 - Hide the `_id` columns and set them to not summarise. Turn off auto date/time.
 - Mark `dim_date` as the date table, on `date`. Sort `month_name` by `month` and `weekday` by `weekday_number`.
 - `dim_session[race_label]` sorts by itself. For corners in track order, pick one race, add `segment_order` to
@@ -155,6 +157,42 @@ From a team's figure down to laps that can be checked against a replay:
 
 Keep all filters on, so a detail page shows the rows behind the number that was clicked.
 
+## Track map
+
+`dim_track_point` has every race's track. To draw one circuit, coloured by a measure (Deneb):
+
+1. Single-select slicers on `dim_segment[circuit]` and `dim_segment[layout_year]`: a circuit with two layouts would
+   otherwise draw both.
+2. A filter on the visual, `dim_track_point[is_layout_shape]` True: one race's outline, not every race's on that
+   layout. The colours still come from all the races the page's filters leave. To draw a certain race's own
+   outline, filter `dim_track_point[race_label]` instead; a race picked in `dim_session` doesn't reach this table.
+3. Fields, not summarised: `dim_segment[segment_order]`, `dim_track_point[point_order]`, `x_m`, `y_m`; and a measure:
+
+```dax
+Map % vs field = IF ( NOT ISEMPTY ( dim_track_point ), [% vs field] )
+
+Map % vs field by speed class =
+VAR class = CALCULATE ( SELECTEDVALUE ( dim_segment[speed_class] ), dim_track_point )
+RETURN
+    IF (
+        NOT ISEMPTY ( dim_track_point ),
+        CALCULATE ( [% vs field], REMOVEFILTERS ( dim_segment[segment_order] ), dim_segment[speed_class] = class )
+    )
+```
+
+- Without the `ISEMPTY` check every point comes back once for every segment. For turns against straights, use `kind`
+  in place of `speed_class`. The class is the drawn race's: a corner can be in another class in another season.
+- Draw a line per `segment_order`, ordered by `point_order`. Not per `segment`, `kind` or `speed_class`: those are in
+  several places round the lap, and one line would cut across the map.
+- **Gaps:** a point is in one segment only, so each line stops a point short of the next one, and the last a point short of
+  the start line. At a metre or so it doesn't show. If it does, or after thinning, draw the whole lap first in
+  a neutral colour, as one closed line (`linear-closed`), with the segments over it.
+- Give x and y the same scale, metres to pixels, or the track is stretched.
+- **To thin**, filter `dim_track_point[thinning_step]`: at least 8 keeps every eighth point, and so on by powers of 2.
+  Too high and the shortest segments are left without a point. For less to import, keep only `is_layout_shape`.
+- **Part of the lap missing:** the visual's row limit, or corners with no figure under the page's filters. To draw those
+  too, add a measure `COUNTROWS ( dim_track_point )` to the visual.
+
 ## What is fixed
 
 The field value behind the `vs_field` columns is worked out before any filter:
@@ -178,7 +216,7 @@ standings, which are the season's to date, not as they were at each race.
 - **Minimum and top speeds** are sampled a few times a second, so a short peak can be missed.
 - **Speed traps** include any tow; only the whole lap's traffic is there to filter on.
 - **A corner across the start line** is two segments with one name.
-- **From year to year**, match corners on `circuit` and `segment`, only if the layout is the same.
+- **From year to year**, match corners on `circuit`, `layout_year` and `segment` (all in `dim_segment`).
 - **Times** are UTC. `changed_at_utc` is usually a few seconds (`feed_lag_s`) after the pass.
 
 ## Places won and lost
