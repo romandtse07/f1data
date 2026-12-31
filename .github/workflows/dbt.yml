@@ -1,0 +1,42 @@
+# dbt parse, when the dbt project changed: broken refs, Jinja, yml and metrics. It asks BigQuery nothing,
+# so the profile's variables are dummies; SQL that BigQuery would refuse still passes.
+name: dbt
+
+on:
+  pull_request:
+    paths:
+      - "dbt/**"
+      - ".github/workflows/dbt.yml"
+      - "!**/*.md"
+  push:
+    branches: [main]
+    paths:
+      - "dbt/**"
+      - ".github/workflows/dbt.yml"
+      - "!**/*.md"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dbt-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  parse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GCP_PROJECT: ci
+      DBT_SERVICE_ACCOUNT: ci
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - run: pip install uv
+      - run: uv pip install --system "dbt-core>=1.12" "dbt-bigquery>=1.12" dbt-metricflow
+      - run: dbt parse
+        working-directory: dbt
