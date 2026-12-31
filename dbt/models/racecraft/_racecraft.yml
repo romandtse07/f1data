@@ -100,8 +100,8 @@ models:
       - name: passing_stop_under
         description: >
           For a pit_stop, what the passer's stop that answers the passed car's was made under: green,
-          safety_car, vsc or red_flag (pit_visits). That is its last stop if it had made as many, else its
-          next. Null if it never stopped again, and for a place gained in the pit lane.
+          safety_car, vsc or red_flag (pit_visits). That is the one it was in too, else its last if it had made
+          as many, else its next. Null if it never stopped again, and for a place gained in the pit lane.
         data_tests:
           - accepted_values:
               arguments:

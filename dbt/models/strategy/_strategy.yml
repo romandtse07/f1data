@@ -106,8 +106,8 @@ models:
         description: A stop that also held the car for a time penalty.
       - name: made_under
         description: >
-          safety_car, vsc or red_flag if the race was under one at any time during the visit
-          (neutralisations), else green.
+          safety_car, vsc or red_flag if the race was under one as the car came in (neutralisations),
+          else green, also when one began while it was in the lane.
         data_tests:
           - not_null
           - accepted_values:

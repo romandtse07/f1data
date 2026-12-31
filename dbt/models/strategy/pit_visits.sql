@@ -30,18 +30,18 @@ served as (
   qualify row_number() over (partition by p.penalty_id order by v.lane_out) = 1
 ),
 
--- What the race was under during the visit; the first here, if it changed.
+-- What the race was under as the car came in. One that began during the visit helped it less than it
+-- did the cars still to stop.
 neutral as (
   select
     v.session_key,
     v.driver_number,
     v.lane_out,
-    array_agg(n.neutralisation_type order by
-      case n.neutralisation_type when 'red_flag' then 1 when 'safety_car' then 2 else 3 end limit 1)[offset(0)] as made_under
+    max_by(n.neutralisation_type, n.started_at) as made_under
   from visits as v
   join {{ ref('neutralisations') }} as n
     on n.session_key = v.session_key
-    and n.started_at <= v.lane_out
+    and n.started_at <= v.lane_in
     and (n.ended_at is null or n.ended_at > v.lane_in)
   group by 1, 2, 3
 ),

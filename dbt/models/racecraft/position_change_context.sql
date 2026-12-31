@@ -80,6 +80,9 @@ with_stops as (
       if(st.driver_number = c.passing_driver_number and not st.is_penalty and st.lane_out <= c.changed_at,
         st.lane_out, null)) as passing_last,
     max_by(struct(st.lane_in, st.made_under, st.in_lap),
+      if(st.driver_number = c.passing_driver_number and not st.is_penalty
+        and c.changed_at between st.lane_in and st.lane_out, st.lane_out, null)) as passing_now,
+    max_by(struct(st.lane_in, st.made_under, st.in_lap),
       if(st.driver_number = c.passed_driver_number and not st.is_penalty
         and c.changed_at between st.loses_from and st.loses_until, st.lane_out, null)) as passed_stop
   from changes as c
@@ -122,12 +125,12 @@ swapped_back as (
 joined as (
   select
     c.*,
-    w.* except (change_id, passing_next, passing_last, passed_stop),
+    w.* except (change_id, passing_next, passing_last, passing_now, passed_stop),
     -- The two stops a place changed over: the one the passed car was in, and the passer's that
-    -- answers it, its last if it had stopped as often, else its next.
+    -- answers it: the one it was in too, else its last if it had stopped as often, else its next.
     if(c.reason = 'pit_stop', w.passed_stop, null) as passed_stop,
     if(c.reason = 'pit_stop' and c.sub_reason != 'from_pit_lane',
-      if(w.passing_stops >= w.passed_stops, w.passing_last, w.passing_next), null) as passing_stop,
+      coalesce(w.passing_now, if(w.passing_stops >= w.passed_stops, w.passing_last, w.passing_next)), null) as passing_stop,
     b.regained_id,
     b.regained_at,
     -- A pit cycle: the place came with one stop and went back with the other car's next one.
