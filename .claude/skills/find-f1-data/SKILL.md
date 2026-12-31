@@ -13,7 +13,11 @@ tools are missing, the server is stopped or nobody is logged in: say so, and poi
 
 1. `search_metadata` matches keywords, not meaning: a whole question usually finds nothing. Search the two or
    three words that matter ("corner exit speed"), then other words for the same thing (overtake, pass,
-   place gained). Try `entityType` `metric` first for "how much" or "how many", then `table`, then `tableColumn`.
+   place gained). Try `entityType` `metric` first for "how much" or "how many", then `table`.
+   Searches cover the gold tables and the metrics first (`personaScopeApplied` in the reply). If those don't
+   answer it, search again with `ignorePersonaScope`, without asking: silver has what gold doesn't, such as the
+   details of penalties and the FIA's documents. Do that at once for an all-time question (records, career totals,
+   earlier seasons): gold has only the seasons with lap or pit data, silver's history tables have the rest. Columns (`tableColumn`) are only found that way too.
 2. Read the best few with `get_entity_details` before answering. The caveats (what to filter on, what is left
    out) are in the descriptions.
 3. Answer with the metric or table, the columns, what they mean and the caveats that matter for this question.

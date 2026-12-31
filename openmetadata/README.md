@@ -73,7 +73,8 @@ type, which lives only in OpenMetadata's database, never in `.env`. Then, and on
 without `--first-login` (it asks for the admin password), it writes the bot's token (a JWT signed
 by the key in `keys/`) into `.env` as `OM_BOT_JWT`, generating one without expiry if the bot has
 none or its own expires within a day. It's the only credential the workflows hold. Self sign-up
-is off. It also switches on approval for changed descriptions (next section).
+is off. It also switches on approval for changed descriptions (next section) and has agents
+search gold first ("From Claude Code (MCP)").
 
 Rerunning it changes nothing that is already in place.
 
@@ -81,10 +82,13 @@ Rerunning it changes nothing that is already in place.
 
 Anyone who can log in can suggest a better description of a table, column or metric, in the UI or through the
 `find-f1-data` skill. It's published once someone in the team `wording_approvers` approves it on its task; nobody
-approves their own. `bootstrap.py` sets this up, with the admin as the first approver: add others to the team in
-OpenMetadata, and rerunning the script keeps them. Never leave the team empty: OpenMetadata then publishes every
-change unapproved. Rerunning the script puts the admin back, and `refresh.py` warns about it. Without it, any user's change is published at once. The
-workflow (`approval_workflow`) is set back to the script's version on every run.
+approves their own. `bootstrap.py` sets this up, with the admin as the first approver; without it, any user's change
+is published at once. The workflow (`approval_workflow`) is set back to the script's version on every run.
+
+Approvers should be people who can also change dbt. Approving is only half of it: whoever does it sees the
+question in the task's comments, and takes the wording into dbt. Add them to the team in OpenMetadata; rerunning the
+script keeps them. Never leave the team empty: OpenMetadata then publishes every change unapproved. Rerunning the
+script puts the admin back, and `refresh.py` warns about it.
 
 - An approver's own change waits for another approver, or is published at once if there is none.
 - Other changes to columns, such as tags, wait too: OpenMetadata holds the columns as one field.
@@ -108,6 +112,12 @@ tools are just missing.
 
 Look things up there; change them here. Descriptions, codes and metrics live in the repo, and the next
 ingestion can overwrite what is edited in the catalog. The `find-f1-data` skill does the looking up.
+
+Agents' searches start with the gold tables and the metrics, the cleaned-up part: `bootstrap.py` makes a persona,
+`f1data_reader`, everyone's default, and the MCP tools search within its rules first (`gold_first_persona`). Every
+run sets its rules and prompt back to the script's; who has it, and whether it's the default, stay as set in OpenMetadata. It's a preference, not a permission: an agent searches everything with
+`ignorePersonaScope`, which it needs for silver, and for columns, as a persona can't hold those (2.1.2). The
+UI's own search isn't narrowed.
 
 ## .venv-om
 
