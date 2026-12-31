@@ -1,6 +1,6 @@
-"""OpenLineage dataset identities, (namespace, name), for the lake and BigQuery, at table level.
+"""Dataset identities, (namespace, name), for the lake and BigQuery, at table level.
 
-Names follow the OpenLineage naming spec: a GCS dataset's namespace is gs://<bucket> and its
+Named as in the OpenLineage naming spec: a GCS dataset's namespace is gs://<bucket> and its
 name the path in it; a BigQuery table's namespace is BIGQUERY_NAMESPACE and its name
 <project>.<dataset>.<table>.
 
