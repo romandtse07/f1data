@@ -211,6 +211,7 @@ Scripts in this folder, run from the repo root with `PYTHONPATH=src`:
 ```
 python research/track_position/fetch_session.py DATA_DIR 2024 1229 9468 9472   # Bahrain quali + race
 python research/track_position/match_stats.py DATA_DIR 9472
+python research/track_position/crossing_check.py DATA_DIR 9472
 python research/track_position/interp_compare.py DATA_DIR 9472 3
 python research/track_position/slope_check.py DATA_DIR 9570                       # needs Spa: 2024 1242 9570 9574
 ```

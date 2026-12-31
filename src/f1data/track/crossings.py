@@ -8,7 +8,7 @@ one method) go in; one row per pass comes out:
     name = lake_name(track.SOURCE, CROSSINGS_ENDPOINT, 2024, session_key=9472)
 
 The boundaries are the segments' starts, so `segment` names the corner or straight a pass
-enters. Placing and timing are track_position's (match_to_centerline, crossing_times); see
+enters. Placing and timing are position.py's (match_to_centerline, crossing_times); see
 research/track_position/position.md for the methods. Laps are assigned downstream (dbt), from OpenF1 laps.
 Positions are first moved into the centerline's frame by `alignment` (track_alignment
 chooses it), where the feed's frame differs.
