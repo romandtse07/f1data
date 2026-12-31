@@ -14,7 +14,6 @@ with crossings as (
   join {{ ref('stg_openf1__sessions') }} as s using (session_key)
   join {{ ref('session_quality') }} as q using (session_key)
   where q.grade != 'unusable'
-    and c.lap_number is not null
     and not exists (
       select 1 from {{ ref('pit_stops') }} as p
       where p.session_key = c.session_key
@@ -40,7 +39,7 @@ ordered as (
 linked as (
   select
     *,
-    countif(gap_s is null or gap_s > {{ var('close_gap_s') }} or ahead_lap_number != lap_number) over (
+    countif(gap_s is null or gap_s > {{ var('close_gap_s') }} or ahead_lap_number is distinct from lap_number) over (
       partition by session_key, segment order by crossed_at, driver_number
     ) as train
   from ordered
@@ -68,5 +67,6 @@ select
   if(session_type = 'Race', train_position, null) as train_position,
   if(session_type = 'Race', train_size, null) as train_size
 from trains
--- The car itself, a lap ago: nobody between.
+-- The car itself, a lap ago: nobody between. A lap we can't number still counts as a car ahead.
 where ahead_driver_number != driver_number
+  and lap_number is not null

@@ -232,7 +232,8 @@ models:
     description: >
       The car on the road ahead at every segment boundary of every session, on whatever lap, and
       the time to it. None where nobody is ahead for a whole lap, in the pit lane, or in a session
-      whose positions are unusable.
+      whose positions are unusable. OpenF1 has no pit data for practice and qualifying before
+      openf1_pit_from, so cars in the pit lane beside the track can be the car ahead there.
     data_tests:
       - unique:
           column_name: "format('%d/%d/%d/%d/%t', session_key, driver_number, lap_number, segment, crossed_at)"
@@ -244,7 +245,7 @@ models:
       - name: ahead_driver_number
         data_tests: [not_null]
       - name: ahead_lap_number
-        description: In a race, below lap_number is a car being lapped, above it one that has lapped this car. Outside races, only that car's own count.
+        description: Null for a lap OpenF1 gives no start. In a race, below lap_number is a car being lapped, above it one that has lapped this car. Outside races, only that car's own count.
       - name: gap_s
         description: Seconds since the car ahead passed the same point.
         data_tests: [not_null]
