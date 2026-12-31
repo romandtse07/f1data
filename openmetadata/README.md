@@ -173,20 +173,21 @@ VM's own service account as the ADC source. Profiling and sample data are off: n
    Push-Location ..\dbt; dbt docs generate "--target-path" target/docs; Pop-Location
    $env:DBT_TARGET = (Resolve-Path ..\dbt\target).Path -replace '\\', '/'
    ..\.venv-om\Scripts\metadata ingest -c workflows\dbt.yaml
-   ..\.venv\Scripts\python refresh.py "--prune-dbt-lineage"
+   ..\.venv\Scripts\python refresh.py "--after-dbt"
    ..\.venv\Scripts\python classify_tests.py
    ```
 
-   The ingestion only adds edges, so `--prune-dbt-lineage` deletes the dbt edges in silver and gold
+   The ingestion only adds edges, so `--after-dbt` deletes the dbt edges in silver and gold
    that the manifest no longer has, a removed model's included. Edges that didn't come from dbt stay.
+   It also leaves a metric's description as it first was, so the same command brings changes over.
 
    Only the tests of the last dbt run get new results, so `dbt test` everything first for a full picture.
    `classify_tests.py` sets each test's data quality dimension, which the connector doesn't, from what dbt
    declares (`dbt/README.md`, "Tests"). OpenMetadata leaves out tests with no single column to sit on
    (`unique` over an expression) and shows a dbt warning as failed.
 5. **Reports**: `..\.venv\Scripts\python register_reports.py` puts the gold tables in a data
-   product and registers the metrics reports use, each with its SQL, its tables and how to read it.
-   The definitions are in that script (`METRICS`).
+   product. Their metrics come with dbt (`dbt/README.md`, "Metrics"); one taken out there has to be
+   deleted here by hand.
 6. **Airflow**: the DAGs and their declared lineage, from the local stack's metadata database
    (`astro dev start` in `airflow/` first). The connector imports Airflow itself, which doesn't run on
    Windows, so it runs in the image in `ingestion/` (same Airflow version as the stack), reaching the

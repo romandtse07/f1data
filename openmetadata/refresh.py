@@ -112,7 +112,7 @@ def commands(steps, conf: dict[str, str], *, python: str, metadata: str, dbt_rea
             run.append([metadata, "ingest", "-c", "workflows/gcs.yaml"])
         elif step == "dbt" and dbt_ready:
             run.append([metadata, "ingest", "-c", "workflows/dbt.yaml"])
-            run.append([python, "refresh.py", "--prune-dbt-lineage"])
+            run.append([python, "refresh.py", "--after-dbt"])
             run.append([python, "classify_tests.py"])
         elif step == "reports":
             run.append([python, "register_reports.py"])
@@ -178,6 +178,25 @@ def prune_dbt_lineage(api, parents: dict[str, set[str]]) -> list[tuple[str, str]
     return pruned
 
 
+def sync_metric_descriptions(api, manifest: dict) -> tuple[list[str], list[str]]:
+    """Bring changed descriptions of dbt's metrics over: the ingestion leaves one that is already there.
+
+    Returns the metrics changed, and those OpenMetadata has and dbt doesn't, which stay: they may be
+    someone's own.
+    """
+    wanted = {m["name"]: m["description"].strip() for m in manifest["metrics"].values()}
+    changed, others = [], []
+    for metric in api._call("GET", "/v1/metrics?limit=1000")["data"]:
+        name, current = metric["name"], metric.get("description")
+        if name not in wanted:
+            others.append(name)
+        elif (current or "").strip() != wanted[name]:
+            change = {"op": "add" if current is None else "replace", "path": "/description", "value": wanted[name]}
+            api._call("PATCH", f"/v1/metrics/{metric['id']}", [change])
+            changed.append(name)
+    return changed, others
+
+
 def tofu_outputs() -> dict[str, str]:
     """The tofu outputs, or none when tofu isn't set up here (settings then come from the environment)."""
     tofu = shutil.which("tofu")
@@ -214,23 +233,27 @@ def main(argv=None) -> int:
     parser.add_argument("steps", nargs="*", metavar="STEP", help=f"some of {', '.join(STEPS)} (default: all)")
     parser.add_argument("--dry-run", action="store_true", help="print the commands, run nothing")
     parser.add_argument("--clear-dag-lineage", action="store_true", help=argparse.SUPPRESS)
-    parser.add_argument("--prune-dbt-lineage", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--after-dbt", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
-    if args.clear_dag_lineage or args.prune_dbt_lineage:  # commands of the airflow and dbt steps
+    if args.clear_dag_lineage or args.after_dbt:  # commands of the airflow and dbt steps
         sys.path.insert(0, str(HERE))
         from om_api import DEFAULT_HOST, OpenMetadataApi
 
         api = OpenMetadataApi(os.environ.get("OM_HOST_PORT", DEFAULT_HOST), os.environ["OM_BOT_JWT"])
         if args.clear_dag_lineage:
             print(f"cleared the lineage of {clear_dag_lineage(api)} DAGs")
-        if args.prune_dbt_lineage:
+        if args.after_dbt:
             from f1data.openmetadata import dbt_model_parents
 
-            manifest = Path(os.environ["DBT_TARGET"]) / "manifest.json"
-            pruned = prune_dbt_lineage(api, dbt_model_parents(json.loads(manifest.read_text(encoding="utf-8"))))
+            manifest = json.loads((Path(os.environ["DBT_TARGET"]) / "manifest.json").read_text(encoding="utf-8"))
+            pruned = prune_dbt_lineage(api, dbt_model_parents(manifest))
             print(f"deleted {len(pruned)} dbt edges the manifest no longer has")
             for source, model in pruned:
                 print(f"  {source} -> {model}")
+            changed, others = sync_metric_descriptions(api, manifest)
+            print(f"updated the description of {len(changed)} metrics")
+            if others:
+                print(f"metrics not in dbt, delete by hand if they were: {', '.join(others)}")
         return 0
     unknown = [s for s in args.steps if s not in STEPS]
     if unknown:

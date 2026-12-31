@@ -3,6 +3,7 @@
 select
   {{ lap_id('l.session_key', 'l.driver_number', 'l.lap_number') }} as lap_id,
   f.session_key as session_id,
+  s.session_date,
   {{ entry_id('l.session_key', 'l.driver_number') }} as entry_id,
   {{ segment_id('g.meeting_key', 'g.segment_order') }} as segment_id,
   -- With dim_lap's lap_start_utc, the time to look for in a replay.

@@ -3,6 +3,7 @@
 select
   p.change_id,
   p.session_key as session_id,
+  s.session_date,
   {{ entry_id('p.session_key', 'p.driver_number') }} as entry_id,
   coalesce({{ segment_id('p.meeting_key', 'p.pass_segment') }}, 0) as segment_id,
   coalesce(l.lap_id, 0) as lap_id,

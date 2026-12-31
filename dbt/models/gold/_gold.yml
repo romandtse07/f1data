@@ -1,50 +1,118 @@
 models:
+  - name: dim_date
+    description: >
+      Every day of the seasons the reports cover, racing or not, with what was on: race weekends and their
+      sessions. Dates are the track's own, not UTC. Runs to the end of the last season on the calendar.
+    time_spine:
+      standard_granularity_column: date
+    columns:
+      - name: date
+        description: The day at the track. Joins the facts' session_date to this table.
+        granularity: day
+        data_tests: [unique, not_null]
+      - name: year
+        description: Calendar year, which is the season.
+      - name: month
+        description: 1 to 12; sorts month_name.
+      - name: month_name
+        description: January to December.
+      - name: iso_week
+        description: Week of the year, from Monday (ISO).
+      - name: weekday
+        description: Monday to Sunday.
+      - name: weekday_number
+        description: 1 for Monday to 7; sorts weekday.
+      - name: period
+        description: >
+          race weekend, between races, break (more than season_break_days from one race to the next, a gap left
+          by cancelled races too) or off-season (before the season's first weekend and after its last race).
+      - name: round
+        description: The race weekend's round, as in dim_session. Null outside race weekends, as are the next five.
+      - name: race
+        description: Name of the grand prix.
+      - name: race_label
+        description: Year, round and race, as in dim_session.
+      - name: circuit
+        description: Short name of the circuit.
+      - name: country
+        description: Country the race is in.
+      - name: weekend_day
+        description: Day of the race weekend, from 1.
+      - name: is_sprint_weekend
+        description: Whether the weekend has a sprint. Null outside race weekends.
+      - name: is_race_day
+        description: The day of the grand prix, not of a sprint.
+      - name: sessions
+        description: The day's sessions in order, practice included, as scheduled. Null on a day without any.
+      - name: days_since_race
+        description: Days since the last grand prix, 0 on race day.
+      - name: days_to_race
+        description: Days until the next grand prix, 0 on race day. Null after the last one on the calendar.
+
   - name: dim_session
     description: The races, sprints and qualifying sessions the reports cover, from the gold_from_year var on.
+    semantic_model: true
     columns:
       - name: session_id
+        entity: {type: primary, name: session}
         description: OpenF1's session_key, to trace a row back to silver. Joins the facts to this table.
         data_tests: [unique, not_null]
       - name: year
+        dimension: {type: categorical, name: season}
         description: Season.
       - name: round
+        dimension: categorical
         description: By date among the races not cancelled.
       - name: race
+        dimension: categorical
         description: Name of the grand prix, also for its sprint and qualifying.
       - name: race_label
+        dimension: categorical
         description: Year, round and race, which sorts in order.
       - name: circuit
+        dimension: categorical
         description: Short name of the circuit; the same in dim_segment.
       - name: country
+        dimension: categorical
         description: Country the race is in.
       - name: session_type
+        dimension: categorical
         description: "Race or Qualifying. A sprint is a Race here: keep it apart with session_name."
       - name: session_name
+        dimension: categorical
         description: Race, Sprint, Qualifying or Sprint Qualifying. A sprint's session_type is Race too.
       - name: start_utc
         description: Scheduled start, UTC.
+      - name: session_date
+        description: The day it began, at the track.
       - name: local_time_offset
         description: What to add to UTC for the circuit's local time.
       - name: wet_lap_share
         description: Share of its laps that were wet.
       - name: timing_grade
+        dimension: categorical
         description: "How far to trust its segment times: good, degraded or unusable (session_quality)."
 
   - name: dim_entry
     description: A car in a session, with its driver and team.
+    semantic_model: true
     columns:
       - name: entry_id
+        entity: {type: primary, name: entry}
         description: The session and the car's number. Joins the facts to this table.
         data_tests: [unique, not_null]
       - name: driver_number
         description: The car's number.
       - name: driver
+        dimension: categorical
         description: Three-letter code, such as ALB.
       - name: driver_name
         description: Full name.
       - name: team
+        dimension: categorical
         description: OpenF1's name for the team, which can change between seasons.
       - name: team_season_position
+        dimension: categorical
         description: By points in the season's races and sprints so far, not as it was at the time; level teams share a place.
       - name: team_season_points
         description: Points in the season's races and sprints so far, not as they were at the time.
@@ -53,6 +121,7 @@ models:
       - name: finish_position
         description: As classified in that session; null for a car that wasn't.
       - name: is_classified
+        dimension: categorical
         description: False for a car with no finishing place, whose places lost as it stopped still count in fact_place_changes.
       - name: points
         description: Points scored in that session.
@@ -61,21 +130,28 @@ models:
 
   - name: dim_segment
     description: The corners and straights of each race's track. segment_id 0 is Unknown.
+    semantic_model: true
     columns:
       - name: segment_id
+        entity: {type: primary, name: segment}
         description: The race and the segment's order in the lap. Joins the facts to this table; 0 is Unknown.
         data_tests: [unique, not_null]
       - name: circuit
+        dimension: categorical
         description: Short name of the circuit. With segment, matches a corner from year to year if the layout is the same.
       - name: segment_order
         description: Place in the lap, from the start line. Sort corners by it, one race at a time.
       - name: kind
+        dimension: categorical
         description: corner or straight; unknown for segment_id 0.
       - name: segment
+        dimension: {type: categorical, name: segment_label}
         description: Its label, such as T4. A corner across the start line is two segments with one label.
       - name: corner_name
+        dimension: categorical
         description: The corner's name, where it has one (corner_names).
       - name: speed_class
+        dimension: categorical
         description: slow, medium, fast or straight; the next columns say what a corner's was decided on.
       - name: length_m
         description: Length along the centerline, metres.
@@ -92,8 +168,10 @@ models:
 
   - name: dim_lap
     description: What each lap was run in, one row a lap, flagged and never left out. lap_id 0 is a lap not on record.
+    semantic_model: true
     columns:
       - name: lap_id
+        entity: {type: primary, name: lap}
         description: The session, the car in two digits and the lap in three. Joins the facts to this table; 0 is a lap not on record.
         data_tests: [unique, not_null]
       - name: lap_number
@@ -103,6 +181,7 @@ models:
       - name: stint_number
         description: The car's stint in the session, from 1.
       - name: compound
+        dimension: categorical
         description: SOFT, MEDIUM, HARD, INTERMEDIATE or WET, by the meeting's own names, not Pirelli's C-numbers. Can be UNKNOWN.
       - name: tyre_age
         description: Laps on the set at the start of this lap, counting earlier use.
@@ -113,12 +192,16 @@ models:
       - name: is_raining
         description: Rain as the lap began.
       - name: is_wet
+        dimension: categorical
         description: Rain as the lap began, or on intermediates or wets. Wet laps can be representative too.
       - name: is_out_lap
+        dimension: categorical
         description: It began in the pits.
       - name: is_in_lap
+        dimension: categorical
         description: It ended in the pits.
       - name: is_neutralised
+        dimension: categorical
         description: Under a safety car, VSC or red flag; null outside races and sprints, so keeping only false drops all of qualifying.
       - name: share_in_traffic
         description: Share of the lap within traffic_gap_s of the car ahead; only for dry green race laps.
@@ -127,14 +210,20 @@ models:
       - name: timing_error_s
         description: By how much its segments don't add up to the lap time, seconds; null where one has no time.
       - name: is_clean_lap
+        dimension: categorical
         description: Its segments add up to the lap time. Says the timing is good, not how the lap was driven.
       - name: is_representative
+        dimension: categorical
         description: A lap fit to compare cars on, ready made (laps); the other flags are for choosing your own.
 
   - name: fact_laps
     description: Lap times and speed traps, one row a lap.
+    semantic_model: true
+    primary_entity: car_lap
+    agg_time_dimension: session_date
     columns:
       - name: lap_id
+        entity: {type: foreign, name: lap}
         description: Joins dim_lap.
         data_tests:
           - unique
@@ -144,6 +233,7 @@ models:
                 to: ref('dim_lap')
                 field: lap_id
       - name: session_id
+        entity: {type: foreign, name: session}
         description: Joins dim_session.
         data_tests:
           - not_null
@@ -151,7 +241,18 @@ models:
               arguments:
                 to: ref('dim_session')
                 field: session_id
+      - name: session_date
+        description: "Joins dim_date: the day at the track."
+        granularity: day
+        dimension: {type: time}
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date
       - name: entry_id
+        entity: {type: foreign, name: entry}
         description: Joins dim_entry.
         data_tests:
           - not_null
@@ -175,17 +276,36 @@ models:
         description: Speed at the first intermediate point.
       - name: intermediate_2_kmh
         description: Speed at the second intermediate point.
+    metrics:
+      - name: speed_trap_vs_field
+        label: Speed trap vs field
+        description: |
+          How much faster than the field, in km/h, a team, driver or car is through the speed trap. Positive
+          is faster. Who was fastest through it in one session is the highest fact_laps.speed_trap_kmh
+          instead.
+
+          - Any tow is in it, and only the whole lap's traffic is there to filter on
+            (dim_lap.share_in_traffic, dry green race laps only).
+          - Filter dim_lap.is_representative, or in-laps, safety car laps and cool-down laps are all in.
+          - Keep qualifying and races apart (dim_session.session_name).
+        type: simple
+        agg: average
+        expr: speed_trap_vs_field_kmh
 
   - name: fact_segments
     description: >
       A car through a corner or straight on a lap, one row each: time, corner exit speed, minimum and top
       speed, against the field's. sum(vs_field_s) / sum(field_time_s) is how much slower than the field, in
       any grouping.
+    semantic_model: true
+    primary_entity: car_segment
+    agg_time_dimension: session_date
     data_tests:
       - unique:
           column_name: "format('%d/%d', lap_id, segment_id)"
     columns:
       - name: lap_id
+        entity: {type: foreign, name: lap}
         description: Joins dim_lap.
         data_tests:
           - not_null
@@ -194,6 +314,7 @@ models:
                 to: ref('dim_lap')
                 field: lap_id
       - name: session_id
+        entity: {type: foreign, name: session}
         description: Joins dim_session.
         data_tests:
           - not_null
@@ -201,7 +322,18 @@ models:
               arguments:
                 to: ref('dim_session')
                 field: session_id
+      - name: session_date
+        description: "Joins dim_date: the day at the track."
+        granularity: day
+        dimension: {type: time}
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date
       - name: entry_id
+        entity: {type: foreign, name: entry}
         description: Joins dim_entry.
         data_tests:
           - not_null
@@ -210,6 +342,7 @@ models:
                 to: ref('dim_entry')
                 field: entry_id
       - name: segment_id
+        entity: {type: foreign, name: segment}
         description: Joins dim_segment.
         data_tests:
           - not_null
@@ -250,12 +383,112 @@ models:
       - name: gap_ahead_s
         description: "Seconds to the car ahead as it starts. Null with nobody ahead, or where is_following is null too. A filter for a small gap must leave out nulls: Power BI counts them as 0."
       - name: is_following
+        dimension: categorical
         description: "Within traffic_gap_s of the car ahead: a tow on a straight, dirty air in a corner. Null where the positions can't say, which Power BI's = FALSE () also takes: use == FALSE ()."
+    metrics:
+      - name: pct_vs_field
+        label: "% vs field"
+        description: |
+          How much slower than the field a team, driver or car is through corners and straights, in percent.
+          Positive is slower. Answers who is quickest in slow, medium or fast corners
+          (dim_segment.speed_class) or on the straights.
+
+          - A ratio of sums: never average it, or the rows' own ratios.
+          - The gap between two teams is the difference of their figures.
+          - Filter dim_lap.is_representative, or in-laps, safety car laps and cool-down laps are all in.
+          - Keep qualifying and races apart (dim_session.session_name).
+          - For clean air or a tow, filter fact_segments.is_following, not whole laps.
+        type: derived
+        expr: 100 * time_lost_s / nullif(field_time_s_sum, 0)
+        input_metrics: [time_lost_s, field_time_s_sum]
+      - name: seconds_a_lap_vs_field
+        label: Seconds a lap vs field
+        description: |
+          Seconds a lap a team, driver or car loses to the field. Positive is slower. Over a whole lap, or the
+          part of it lost in one kind of corner (dim_segment.speed_class).
+
+          - Only for whole laps or kinds of corner. Filtered by fact_segments.is_following or
+            fact_segments.gap_ahead_s, a lap with a few segments left still counts as one and it comes out too
+            small: use % vs field there.
+          - Laps differ in length from track to track: use % vs field to compare races.
+          - Filter dim_lap.is_representative, or in-laps, safety car laps and cool-down laps are all in.
+          - Keep qualifying and races apart (dim_session.session_name).
+        type: ratio
+        numerator: time_lost_s
+        denominator: timed_laps
+      - name: corner_exit_vs_field
+        label: Corner exit vs field
+        description: |
+          How much faster than the field, in km/h, a team, driver or car leaves the corners: corner exit
+          speed. Positive is faster, the other way round from the times.
+
+          - Average this, not fact_segments.exit_kmh, which is for one corner at one race.
+          - By kind of corner, group by dim_segment.speed_class.
+          - Filter dim_lap.is_representative, or in-laps, safety car laps and cool-down laps are all in.
+          - Keep qualifying and races apart (dim_session.session_name).
+          - Following a car hurts in corners: for clean air filter fact_segments.is_following, not whole laps.
+        type: simple
+        agg: average
+        expr: exit_vs_field_kmh
+        filter: "{{ Dimension('segment__kind') }} = 'corner'"
+      - name: top_speed_vs_field
+        label: Top speed vs field
+        description: |
+          How much faster than the field, in km/h, a team, driver or car is at the fastest point of the
+          straights. Positive is faster.
+
+          - The field's speed has tows in it, so with fact_segments.is_following filtered out most cars are
+            below zero: compare teams with each other, not with zero.
+          - Average this, not fact_segments.max_kmh. Speeds are sampled a few times a second, so a short peak
+            can be missed.
+          - Filter dim_lap.is_representative, or in-laps, safety car laps and cool-down laps are all in.
+          - Keep qualifying and races apart (dim_session.session_name).
+        type: simple
+        agg: average
+        expr: max_vs_field_kmh
+        filter: "{{ Dimension('segment__kind') }} = 'straight'"
+      - name: laps
+        label: Laps
+        description: |
+          Laps behind a pace figure, once each however many corners are left after filtering. Says how far to
+          trust it: one corner on one lap is only good to about a tenth of a second.
+
+          - Not a count of laps driven: a lap without segment times isn't in fact_segments. Those are in
+            fact_laps.
+          - Give it the same filters as the figure it goes with.
+        type: simple
+        agg: count_distinct
+        expr: lap_id
+      - name: time_lost_s
+        label: Time lost to the field
+        description: |
+          Seconds lost to the field, all laps added up. Only a part of % vs field and Seconds a lap vs field:
+          use those, as this grows with every lap.
+        type: simple
+        agg: sum
+        expr: vs_field_s
+      - name: field_time_s_sum
+        label: Field time
+        description: |
+          The field's time over the same corners and straights, added up. Only what % vs field divides by.
+        type: simple
+        agg: sum
+        expr: field_time_s
+      - name: timed_laps
+        label: Timed laps
+        description: |
+          Laps with a time to hold against the field. Only what Seconds a lap vs field divides by.
+        type: simple
+        agg: count_distinct
+        expr: if(vs_field_s is not null, lap_id, null)
 
   - name: fact_place_changes
     description: >
       Every place won (1) or lost (-1) by a car in a race or sprint. Each change is here twice, once for
       each car. reason and sub_reason are facts; context and passed_incident_fault are judgements.
+    semantic_model: true
+    primary_entity: place_change
+    agg_time_dimension: session_date
     data_tests:
       - unique:
           column_name: "format('%s/%d', change_id, entry_id)"
@@ -263,6 +496,7 @@ models:
       - name: change_id
         description: The change of place, on both cars' rows; the same in silver.
       - name: session_id
+        entity: {type: foreign, name: session}
         description: Joins dim_session.
         data_tests:
           - not_null
@@ -270,7 +504,18 @@ models:
               arguments:
                 to: ref('dim_session')
                 field: session_id
+      - name: session_date
+        description: "Joins dim_date: the day at the track."
+        granularity: day
+        dimension: {type: time}
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date
       - name: entry_id
+        entity: {type: foreign, name: entry}
         description: "Joins dim_entry: the car whose place it was."
         data_tests:
           - not_null
@@ -279,6 +524,7 @@ models:
                 to: ref('dim_entry')
                 field: entry_id
       - name: segment_id
+        entity: {type: foreign, name: segment}
         description: "Joins dim_segment: where the pass began. 0 where it couldn't be placed; keep those or totals don't add up."
         data_tests:
           - not_null
@@ -287,6 +533,7 @@ models:
                 to: ref('dim_segment')
                 field: segment_id
       - name: lap_id
+        entity: {type: foreign, name: lap}
         description: "Joins dim_lap: the car's own lap. is_representative there leaves out lap 1, stops and safety cars, where many places change hands."
         data_tests:
           - not_null
@@ -303,15 +550,20 @@ models:
       - name: other_team
         description: That car's team.
       - name: reason
+        dimension: categorical
         description: What was going on, about the car that was passed (racecraft_codes).
         data_tests: [not_null]
       - name: sub_reason
+        dimension: categorical
         description: More exactly what was going on, about the car that was passed (racecraft_codes).
       - name: context
+        dimension: categorical
         description: What a pit stop or pass on track amounted to, by our own definitions (racecraft_codes).
       - name: passed_incident_fault
+        dimension: categorical
         description: The passed car's fault in an incident just before, if the stewards ruled on one.
       - name: is_neutralised
+        dimension: categorical
         description: Under a safety car, VSC or red flag, whatever the reason.
       - name: passed_holding_time_penalty
         description: The passed car was in the pits for a stop that also served a time penalty.
@@ -335,3 +587,47 @@ models:
         description: How far to trust segment_id (racecraft_codes); feed_time is an estimate.
       - name: source
         description: "The evidence for the change: OpenF1's feed, or how it was inferred (racecraft_codes)."
+    metrics:
+      - name: net_places
+        label: Net places
+        description: |
+          Places won less places lost in races and sprints. Positive is places gained. Answers where and why a
+          team or driver gains and loses places (fact_place_changes.reason, sub_reason, context).
+
+          - Always filter or group by driver or team: each change is there once per car, so over everyone it
+            is zero.
+          - Don't filter dim_lap.is_representative: it leaves out lap 1, stops and safety cars, where many
+            places change hands.
+          - For a classified car (dim_entry.is_classified) it adds up to grid less finish. A car that retired
+            also loses places as it stops.
+          - reason is about the car that was passed: places won under retirement are other cars' retirements.
+        type: simple
+        agg: sum
+        expr: places
+      - name: places_won
+        label: Places won
+        description: |
+          Places a team or driver gained in races and sprints, overtakes and all other ways. What is left
+          after those lost is Net places.
+
+          - For overtakes on track alone, filter fact_place_changes.reason: a place also comes from another
+            car's stop, retirement or penalty.
+          - A place won, lost and won again counts twice.
+          - Don't filter dim_lap.is_representative: it leaves out laps where many places change hands.
+        type: simple
+        agg: sum
+        expr: if(places = 1, 1, 0)
+      - name: places_lost
+        label: Places lost
+        description: |
+          Places a team or driver lost in races and sprints, as a positive number. Less is better. Where and
+          why: dim_segment.segment, fact_place_changes.reason.
+
+          - A car that retires loses places as it stops: filter dim_entry.is_classified to leave such cars
+            out.
+          - Places lost after an incident are under on_track or another reason;
+            fact_place_changes.passed_incident_fault finds them.
+          - Don't filter dim_lap.is_representative: it leaves out laps where many places change hands.
+        type: simple
+        agg: sum
+        expr: if(places = -1, 1, 0)

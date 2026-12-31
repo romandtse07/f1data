@@ -63,39 +63,8 @@ def test_register_apis_puts_services_then_collections_then_endpoints(scripts):
                                 "endpointURL": "https://api.openf1.org/v1/laps", "requestMethod": "GET"}
 
 
-SQL_WORDS = {"sum", "safe_divide", "avg", "count", "countif", "distinct", "if", "is", "not", "null"}
-
-
-def test_metrics_use_tables_and_columns_gold_has(scripts):
-    import re
-
-    from test_dbt_columns import DBT, columns
-
-    reports = scripts.reports
-    assert set(reports.GOLD_TABLES) == {p.stem for p in (DBT / "models" / "gold").glob("*.sql")}
-    for metric in reports.METRICS:
-        named = r"\b((?:dim|fact)_\w+)\.(\w+)"
-        bare = re.sub(r"'[^']*'", "", re.sub(named, "", metric.sql))
-        used = set(re.findall(r"[a-z_]+", bare)) - SQL_WORDS
-        assert used and used <= columns(metric.tables[0]), metric.name
-        for table, column in re.findall(named, f"{metric.sql} {metric.description}"):
-            assert table in reports.GOLD_TABLES and column in columns(table), f"{metric.name}: {table}.{column}"
-        assert {t for t, _ in re.findall(named, metric.sql)} <= set(metric.tables), metric.name
-
-
-def test_every_power_bi_measure_is_a_metric(scripts):
-    import re
-
-    guide = (OM_DIR.parent / "dbt" / "BI.md").read_text(encoding="utf-8")
-    dax = "\n".join(re.findall(r"```dax\n(.*?)```", guide, re.S))
-    measures = set(re.findall(r"^(?!VAR )(\S[^=\n]*?) =", dax, re.M))
-    # needs a team picked in the report; a table, not a measure
-    assert measures - {"% vs other team", "Compare with"} == {m.label for m in scripts.reports.METRICS}
-
-
-def test_a_unit_openmetadata_lacks_goes_in_as_custom_text(scripts):
-    assert scripts.reports.unit("COUNT") == {"unitOfMeasurement": "COUNT"}
-    assert scripts.reports.unit("km/h") == {"unitOfMeasurement": "OTHER", "customUnitOfMeasurement": "km/h"}
+def test_the_data_product_has_every_gold_table(scripts):
+    assert set(scripts.reports.GOLD_TABLES) == {p.stem for p in (OM_DIR.parent / "dbt" / "models" / "gold").glob("*.sql")}
 
 
 def test_reports_are_created_before_tables_are_attached(scripts):
@@ -114,7 +83,7 @@ def test_reports_are_created_before_tables_are_attached(scripts):
     assert paths[:2] == ["/v1/domains", "/v1/dataProducts"]
     # a data product refuses tables outside its domain
     assert paths.index("/v1/domains/formula1/assets/add") < paths.index("/v1/dataProducts/race_reports/assets/add")
-    assert dict(sent)["/v1/metrics/net_places/assets/add"]["assets"][0] == {"id": "fact_place_changes", "type": "table"}
+    assert {"id": "dim_date", "type": "table"} in dict(sent)["/v1/dataProducts/race_reports/assets/add"]["assets"]
 
 
 def test_a_changed_description_is_patched_where_put_keeps_the_old_one(scripts):
@@ -127,15 +96,15 @@ def test_a_changed_description_is_patched_where_put_keeps_the_old_one(scripts):
         def put(self, path, body):
             if path.endswith("/assets/add"):
                 return {"status": "success"}
-            kept = "old text" if body["name"] == "net_places" else body["description"]
+            kept = "old text" if body["name"] == "race_reports" else body["description"]
             return {"id": body["name"], "description": kept}
 
         def _call(self, method, path, body=None):
             patched.append((method, path, body))
 
     scripts.reports.register(Api(), "proj")
-    wanted = next(m.description for m in scripts.reports.METRICS if m.name == "net_places")
-    assert patched == [("PATCH", "/v1/metrics/net_places", [{"op": "replace", "path": "/description", "value": wanted}])]
+    wanted = dict(scripts.reports.entity_requests())["/v1/dataProducts"]["description"]
+    assert patched == [("PATCH", "/v1/dataProducts/race_reports", [{"op": "replace", "path": "/description", "value": wanted}])]
 
 
 def test_reports_need_the_gold_tables_ingested(scripts):
@@ -187,7 +156,7 @@ def test_refresh_takes_the_token_from_the_environment_without_an_env_file(script
 def test_dbt_edges_are_pruned_and_tests_classified_only_after_the_ingestion(scripts):
     conf = scripts.refresh.settings({}, {"OM_BOT_JWT": "jwt"}, {})
     run = scripts.refresh.commands(["dbt"], conf, python="py", metadata="md", dbt_ready=True)
-    assert run == [["md", "ingest", "-c", "workflows/dbt.yaml"], ["py", "refresh.py", "--prune-dbt-lineage"],
+    assert run == [["md", "ingest", "-c", "workflows/dbt.yaml"], ["py", "refresh.py", "--after-dbt"],
                    ["py", "classify_tests.py"]]
     assert scripts.refresh.commands(["dbt"], conf, python="py", metadata="md", dbt_ready=False) == []
 
@@ -220,6 +189,26 @@ def test_prune_dbt_lineage_deletes_only_dbts_outdated_edges(scripts):
     pruned = scripts.refresh.prune_dbt_lineage(Api(), {"bq.p.silver.model": {"bq.p.silver.kept"}})
     assert pruned == [("bq.p.silver.old", "bq.p.silver.model"), ("bq.p.silver.kept", "bq.p.silver.retired")]
     assert deleted == ["/v1/lineage/table/old/table/model", "/v1/lineage/table/kept/table/retired"]
+
+
+def test_changed_metric_descriptions_reach_openmetadata_and_other_metrics_stay(scripts):
+    stored = [{"id": "1", "name": "same", "description": "a"}, {"id": "2", "name": "changed", "description": "old"},
+              {"id": "3", "name": "empty"}, {"id": "4", "name": "by_hand", "description": "x"}]
+    sent = []
+
+    class Api:
+        def _call(self, method, path, body=None):
+            if method == "GET":
+                return {"data": stored}
+            sent.append((method, path, body))
+
+    metrics = {"same": "a\n", "changed": "new\n", "empty": "b"}
+    manifest = {"metrics": {f"metric.f1data.{k}": {"name": k, "description": v} for k, v in metrics.items()}}
+    assert scripts.refresh.sync_metric_descriptions(Api(), manifest) == (["changed", "empty"], ["by_hand"])
+    assert sent == [
+        ("PATCH", "/v1/metrics/2", [{"op": "replace", "path": "/description", "value": "new"}]),
+        ("PATCH", "/v1/metrics/3", [{"op": "add", "path": "/description", "value": "b"}]),
+    ]
 
 
 def test_clear_dag_lineage_deletes_each_dags_edges_once(scripts):

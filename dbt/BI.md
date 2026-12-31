@@ -13,6 +13,7 @@ The tables keep the detail and leave the choices to the report: laps are flagged
 | `fact_segments` | car, lap, corner or straight: time, speeds, gap ahead |
 | `fact_laps` | lap: time, sectors, speed trap |
 | `fact_place_changes` | place won or lost by a car, races and sprints |
+| `dim_date` | day, racing or not: race weekend, sessions, breaks |
 | `dim_session` | race, sprint or qualifying session |
 | `dim_entry` | car in a session: driver, team, standings, grid, finish |
 | `dim_segment` | corner or straight at a race, with what its class was decided on |
@@ -22,11 +23,12 @@ They start at `gold_from_year`. Practice, earlier seasons and unrounded values a
 
 ## Setting up the model
 
-1. Get data, Google BigQuery, dataset `gold`, the seven tables, **Import**.
+1. Get data, Google BigQuery, dataset `gold`, the eight tables, **Import**.
 2. Relationships, all one to many from the dimension, cross-filter direction **single**:
 
 | From | To |
 |---|---|
+| `dim_date[date]` | `session_date` in `fact_segments`, `fact_laps`, `fact_place_changes` |
 | `dim_session[session_id]` | `fact_segments`, `fact_laps`, `fact_place_changes` |
 | `dim_entry[entry_id]` | `fact_segments`, `fact_laps`, `fact_place_changes` |
 | `dim_lap[lap_id]` | `fact_segments`, `fact_laps`, `fact_place_changes` |
@@ -35,6 +37,7 @@ They start at `gold_from_year`. Practice, earlier seasons and unrounded values a
 - Power BI guesses `dim_lap` to `fact_laps` is one to one, both ways. Change it to one to many, single.
 - Don't relate the dimensions to each other or the facts to each other: that gives two paths.
 - Hide the `_id` columns and set them to not summarise. Turn off auto date/time.
+- Mark `dim_date` as the date table, on `date`. Sort `month_name` by `month` and `weekday` by `weekday_number`.
 - `dim_session[race_label]` sorts by itself. For corners in track order, pick one race, add `segment_order` to
   the visual and sort on that. "Sort by column" is refused: a name has another order at another track.
 

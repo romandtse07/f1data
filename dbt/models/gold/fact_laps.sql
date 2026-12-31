@@ -2,6 +2,7 @@
 select
   {{ lap_id('l.session_key', 'l.driver_number', 'l.lap_number') }} as lap_id,
   l.session_key as session_id,
+  s.session_date,
   {{ entry_id('l.session_key', 'l.driver_number') }} as entry_id,
   l.lap_duration as lap_time_s,
   l.duration_sector_1 as sector_1_s,

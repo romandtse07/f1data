@@ -12,7 +12,7 @@ dbt has its own venv, so its dependencies stay out of `.venv`. From the repo roo
 
 ```powershell
 .venv\Scripts\python -m venv .venv-dbt
-.venv-dbt\Scripts\python -m pip install "dbt-core>=1.11" "dbt-bigquery>=1.11"
+.venv-dbt\Scripts\python -m pip install "dbt-core>=1.12" "dbt-bigquery>=1.12" dbt-metricflow
 ```
 
 dbt runs as its own service account, impersonated from the host's gcloud login
@@ -43,6 +43,20 @@ consistency (our data agrees with itself), integrity, uniqueness or validity. A 
 `test_dimensions` var, so a new column's `not_null` needs nothing. A new type goes there; a test in
 `tests/*.sql` sets its own, `config(meta={'dimension': 'accuracy'})`, as can any test that differs from its
 type. `tests/test_dbt_test_dimensions.py` fails on one without.
+
+## Metrics
+
+The measures reports use are dbt metrics, under `metrics` on the fact they are computed from
+(`models/gold/_gold.yml`), described there like the columns. `dbt parse` fails on a broken one, and
+OpenMetadata gets them with the rest of dbt. dbt can also run them, writing the joins itself:
+
+```powershell
+$env:PYTHONUTF8 = 1
+..\.venv-dbt\Scripts\mf query --metrics pct_vs_field --group-by entry__team --where "{{ Dimension('session__season') }} = 2026 and {{ Dimension('session__session_name') }} = 'Race' and {{ Dimension('lap__is_representative') }}"
+```
+
+`mf list dimensions --metrics pct_vs_field` lists what one can be grouped and filtered by. It reads the
+last `dbt parse`.
 
 ## Models
 
