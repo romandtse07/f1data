@@ -19,7 +19,7 @@ Airflow pulls each source into Parquet and source files in a GCS bucket (the lak
 | [`dbt/`](dbt/README.md) | SQL models and their tests; [`BI.md`](dbt/BI.md) is how to use `gold` in Power BI |
 | [`infra/`](infra/README.md) | GCP resources in OpenTofu |
 | [`openmetadata/`](openmetadata/README.md) | A local data catalog with lineage, and the scripts that fill it |
-| `research/` | Investigations run by hand, with their findings, e.g. [how accurate track positions are](research/track_position/position.md) |
+| [`research/`](research/README.md) | Investigations run by hand, with their findings, e.g. [how accurate track positions are](research/track_position/position.md) |
 | `tests/` | Unit tests; no network needed |
 
 ## Setup
