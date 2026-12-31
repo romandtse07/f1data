@@ -172,7 +172,10 @@ standings, which are the season's to date, not as they were at each race.
 - Each change of place is there twice, once per car, so over everyone `Net places` is zero. Always
   filter or group by driver or team.
 - `reason` and `sub_reason` are facts, and about the car that was passed: a retirement with
-  `places` 1 is the other car's. A car passed while pitting is `pit_stop`, whatever the strategy.
+  `places` 1 is the other car's. A car passed while pitting is `pit_stop`, whatever the strategy,
+  and so is a place gained from inside the pit lane (`from_pit_lane`).
+- `on_track` includes lap 1. Put `sub_reason` beside `reason`, or exclude `lap_1`, to tell the start from
+  passes later on.
 - `context` (undercut, overcut, slow car, other strategy) and `passed_incident_fault` are judgements, by
   our own cut-offs. They too are about the change as a whole, or the car passed.
 - Places lost after an incident are under `on_track` or another reason; `passed_incident_fault` finds them.

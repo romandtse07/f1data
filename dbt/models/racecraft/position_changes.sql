@@ -73,6 +73,14 @@ sequenced as (
     on gq.session_key = o.session_key and gq.driver_number = o.overtaken_driver_number
 ),
 
+-- When each car last won a place: until then it hadn't stopped.
+last_gains as (
+  select session_key, overtaking_driver_number as driver_number, max(date) as last_gain_at
+  from sequenced
+  where not is_repeat
+  group by 1, 2
+),
+
 changes as (
   select
     o.session_key,
@@ -87,7 +95,10 @@ changes as (
     lq.lap_number as passed_lap,
     -- A car that stops near the end can be classified, laps down.
     lq.lap_number = lq.last_lap and (coalesce(r.dnf, false)
-      or coalesce(not o.same_laps and o.date >= o.passed_finished_at, false)) as passed_retiring,
+      or coalesce(not o.same_laps and o.date >= o.passed_finished_at, false))
+      -- Out on lap 1 with no laps on record.
+      or coalesce(r.dnf, false) and lq.session_key is null and gq.last_lap is null as passed_retiring,
+    coalesce(o.date <= g.last_gain_at, false) as passed_gains_later,
     -- The feed adds a time penalty as the cars behind finish, and sends the places lost as
     -- overtakes: the passed car had taken the flag, and first.
     coalesce(not r.dnf and o.same_laps and o.date >= o.passed_finished_at and o.passing_finished_at > o.passed_finished_at, false)
@@ -103,6 +114,10 @@ changes as (
     and o.date >= lq.date_start and (o.date < lq.next_start or lq.next_start is null)
   left join {{ ref('stg_openf1__session_result') }} as r
     on r.session_key = o.session_key and r.driver_number = o.overtaken_driver_number
+  left join {{ ref('race_ends') }} as gq
+    on gq.session_key = o.session_key and gq.driver_number = o.overtaken_driver_number
+  left join last_gains as g
+    on g.session_key = o.session_key and g.driver_number = o.overtaken_driver_number
   left join second_laps as l2 on l2.session_key = o.session_key
   where not o.is_repeat
 ),
@@ -137,6 +152,17 @@ pitting as (
     and v.driver_number = c.passed_driver_number
     and c.changed_at between v.loses_from and v.loses_until
   group by 1, 2, 3, 4
+),
+
+-- The passing car in the pit lane itself. Where the timing line crosses the lane, the feed puts a car
+-- driving in ahead of those still short of the line on track, or stopped on the grid (Bahrain 2026).
+from_lane as (
+  select distinct c.session_key, c.changed_at, c.passing_driver_number, c.passed_driver_number
+  from changes as c
+  join {{ ref('pit_visits') }} as v
+    on v.session_key = c.session_key
+    and v.driver_number = c.passing_driver_number
+    and c.changed_at between v.lane_in and v.lane_out
 ),
 
 -- Where on track: the crossings' swap nearest in time, if they saw one.
@@ -226,11 +252,13 @@ sorted as (
     case
       when c.source = 'disqualification' then 'disqualified'
       when c.source = 'finish_times' then 'penalty_at_finish'
-      when c.passed_retiring then if(c.is_lap_1, 'lap_1', 'retirement')
+      -- Many places change hands on lap 1, so a car still winning some there was racing.
+      when c.passed_retiring and not (c.is_lap_1 and c.passed_gains_later) then 'retirement'
       when p.is_penalty then 'penalty_served'
       when p.in_lane then 'in_pit_lane'
       when p.session_key is not null then 'leaving_pits'
-      when c.is_lap_1 then 'lap_1'
+      when f.session_key is not null then 'from_pit_lane'
+      when c.is_lap_1 then if(n.is_neutralised, 'under_neutralisation', 'lap_1')
       when c.passing_lap is null or c.passed_lap is null then 'unplaced'
       when c.passed_after_finish then 'penalty_at_finish'
       when n.is_neutralised then 'under_neutralisation'
@@ -239,6 +267,7 @@ sorted as (
     end as sub_reason
   from changes as c
   left join pitting as p using (session_key, changed_at, passing_driver_number, passed_driver_number)
+  left join from_lane as f using (session_key, changed_at, passing_driver_number, passed_driver_number)
   left join neutral as n using (session_key, changed_at)
 )
 

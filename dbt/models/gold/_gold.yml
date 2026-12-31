@@ -551,11 +551,11 @@ models:
         description: That car's team.
       - name: reason
         dimension: categorical
-        description: What was going on, about the car that was passed (racecraft_codes).
+        description: "What was going on, about the car that was passed (racecraft_codes). on_track includes lap 1: sub_reason tells it apart."
         data_tests: [not_null]
       - name: sub_reason
         dimension: categorical
-        description: More exactly what was going on, about the car that was passed (racecraft_codes).
+        description: "More exactly what was going on (racecraft_codes): lap_1 for on track on the first lap, from_pit_lane where the passing car was in the pits."
       - name: context
         dimension: categorical
         description: What a pit stop or pass on track amounted to, by our own definitions (racecraft_codes).
@@ -582,7 +582,7 @@ models:
       - name: passed_tyre_age
         description: Laps on the passed car's tyres.
       - name: regained_at_utc
-        description: When the passed car first took the place back, if it did.
+        description: When the passed car first took the place back, if it did, leaving out places won and lost within one pit visit.
       - name: located_by
         description: How far to trust segment_id (racecraft_codes); feed_time is an estimate.
       - name: source
@@ -611,7 +611,8 @@ models:
           after those lost is Net places.
 
           - For overtakes on track alone, filter fact_place_changes.reason: a place also comes from another
-            car's stop, retirement or penalty.
+            car's stop, retirement or penalty. on_track includes lap 1; to leave it out, exclude
+            sub_reason lap_1.
           - A place won, lost and won again counts twice.
           - Don't filter dim_lap.is_representative: it leaves out laps where many places change hands.
         type: simple

@@ -80,7 +80,24 @@ with_stops as (
   group by 1
 ),
 
--- The first time the passed car took the place back.
+-- Places won in the pit lane and lost again within the visit: the timing line's doing.
+blips as (
+  select distinct c.change_id
+  from changes as c
+  join {{ ref('pit_visits') }} as v
+    on v.session_key = c.session_key
+    and v.driver_number = c.passing_driver_number
+    and c.changed_at between v.lane_in and v.lane_out
+  join changes as b
+    on b.session_key = c.session_key
+    and b.passing_driver_number = c.passed_driver_number
+    and b.passed_driver_number = c.passing_driver_number
+    and b.changed_at > c.changed_at
+    and b.changed_at <= v.loses_until
+  where c.sub_reason = 'from_pit_lane'
+),
+
+-- The first time the passed car took the place back, blips aside.
 swapped_back as (
   select c.change_id, min_by(b.change_id, b.changed_at) as regained_id, min(b.changed_at) as regained_at
   from changes as c
@@ -89,6 +106,7 @@ swapped_back as (
     and b.passing_driver_number = c.passed_driver_number
     and b.passed_driver_number = c.passing_driver_number
     and b.changed_at > c.changed_at
+  where b.change_id not in (select change_id from blips)
   group by 1
 ),
 
@@ -156,12 +174,15 @@ select
     when j.reason = 'pit_stop' then
       case
         when j.opens_cycle or cl.regained_id is not null then 'pit_cycle'
+        -- Gained in the pit lane and kept: neither car's strategy says anything about it.
+        when j.sub_reason = 'from_pit_lane' then null
         when j.passing_stops >= j.passed_stops then 'pit_undercut'
         when j.next_stop.lane_out is not null
           and (j.regained_at is null or j.regained_at > j.next_stop.lane_out) then 'pit_overcut'
         else 'pit_offset'
       end
-    when j.reason = 'on_track' then
+    -- On lap 1 the field is bunched up: not a pass like the others.
+    when j.reason = 'on_track' and j.sub_reason != 'lap_1' then
       case
         when op.pace_vs_own > {{ var('slow_car_ratio') }} then 'on_track_slow_car'
         when j.passing_stops = j.passed_stops then 'on_track_level'

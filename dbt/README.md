@@ -145,7 +145,8 @@ Racecraft (`silver.racecraft__*`): where places were won and lost.
 - `race_ledger`: every place each car won or lost, a row each, with the time, lap, segment, reason and
   sub-reason. For where a team gains and loses, filter on `team_name` and sum `places`.
 - `position_changes`: what it is made of, one row per change of place. Facts only: a car passed while
-  it pits is a `pit_stop`, whatever the strategy. `source` says how a change is known: OpenF1's
+  it pits, or passing from the pit lane, is a `pit_stop`, whatever the strategy. Lap 1 is `on_track`,
+  with its own sub-reason. `source` says how a change is known: OpenF1's
   overtakes (`feed`) or `inferred_changes`. `pass_segment` is where a pass began, and
   `pass_located_by` how far to trust it.
 - `position_change_context`: what a change meant, by our own definitions: undercut, overcut, pit cycle
@@ -154,7 +155,7 @@ Racecraft (`silver.racecraft__*`): where places were won and lost.
   added to finish times, and disqualifications. Never from finishing places, so the classification
   can check it: the test `race_ledger_adds_up` warns about any car that doesn't get there, and
   `position_changes_replay` about any race whose changes don't give the order at the line lap by lap
-  (`replay_max_wrong_share`).
+  (`replay_max_wrong_share`). `places_won_at_once` warns about one car passing many in an instant.
 - What they are built from: `race_ends` (grid and finish time), `crossing_swaps` (order by the
   crossings: good for where a pass was, too noisy to count by), `strategy`'s `pit_visits` and
   `race_control`'s `incident_fault` and `neutralisations`.
