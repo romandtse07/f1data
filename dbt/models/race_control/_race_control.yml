@@ -77,7 +77,7 @@ models:
         description: >
           pit_stop (a time penalty held at a stop), pit_lane (drive-through or stop-go),
           race_time (added to the result), not_added (the official race time doesn't have it),
-          disqualified, grid (at the start of a race), not_served (nothing to serve, or suspended).
+          disqualified, grid (at the start of a race), next_race (given outside one), not_served (nothing to serve, or suspended).
         data_tests:
           - not_null
           - in_race_control_codes:

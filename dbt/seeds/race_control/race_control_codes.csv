@@ -34,6 +34,7 @@ served_how,race_time,"Not served on track: added to the car's race time, so it c
 served_how,not_added,"The official race time doesn't have it: withdrawn, turned into another, or served without a record."
 served_how,disqualified,"Black flag or disqualification: the car's result is removed."
 served_how,grid,"Served at the start of a race: grid places, the back of the grid or the pit lane."
+served_how,next_race,"A time penalty, drive-through or stop-go given outside a race, for the race that follows."
 served_how,not_served,"Nothing to serve: a reprimand, warning, fine or licence points, or a suspended penalty."
 effect,penalty_served,"The lap is slower because a penalty was served on it."
 effect,time_deleted,"The lap's time didn't count: it stands in the laps data but not in the classification."

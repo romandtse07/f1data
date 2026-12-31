@@ -124,11 +124,11 @@ documented as (
     )) as driver_number,
     case when p.type = 'disqualification' then 'disqualified' when p.unit = 'laps' then 'lap' else p.type end
       as penalty_type,
-    if(p.unit = 'laps', cast(p.amount as int64), null) as laps_deducted,
+    if(p.unit = 'laps' and not coalesce(p.suspended, false), cast(p.amount as int64), null) as laps_deducted,
     -- A drive-through's seconds are what it was turned into.
     if(p.type != 'drive_through' and p.unit = 'seconds', cast(p.amount as int64), null) as penalty_seconds,
     if(p.type = 'grid', cast(p.amount as int64), null) as grid_places,
-    if(p.type = 'fine', cast(p.amount as int64), null) as fine_eur,
+    if(p.type = 'fine' and p.unit = 'EUR', cast(p.amount as int64), null) as fine_eur,
     if(p.type = 'penalty_points', cast(p.amount as int64), null) as penalty_points,
     coalesce(p.suspended, false) as is_suspended,
     safe.parse_time('%H:%M', d.incident_time) as incident_time,
@@ -168,12 +168,12 @@ decisions as (
   group by all
 ),
 
--- A car's k-th document for a penalty of a type (and length, for a time penalty) is its k-th message.
+-- Race control doesn't announce suspended ones. A car's k-th document for a penalty of a type (and length, for a time penalty) is its k-th message.
 unannounced as (
   select d.*
   from (
     select *, row_number() over (
-      partition by session_key, driver_number, penalty_type, if(penalty_type = 'time', penalty_seconds, null)
+      partition by session_key, driver_number, penalty_type, is_suspended, if(penalty_type = 'time', penalty_seconds, null)
       order by incident_time, document, nth
     ) as k
     from decisions
@@ -184,7 +184,8 @@ unannounced as (
     from imposed
     group by 1, 2, 3, 4
   ) as a
-    on a.session_key = d.session_key
+    on not d.is_suspended
+    and a.session_key = d.session_key
     and a.driver_number = d.driver_number
     and a.penalty_type = d.penalty_type
     and coalesce(a.time_s, -1) = coalesce(if(d.penalty_type = 'time', d.penalty_seconds, null), -1)
@@ -223,7 +224,8 @@ given as (
   from served
   union all
   select
-    farm_fingerprint(format('%s/%d/%s/%t/%d', u.document, u.driver_number, u.penalty_type, u.penalty_seconds, u.k)),
+    farm_fingerprint(format('%s/%d/%s/%t/%d%s', u.document, u.driver_number, u.penalty_type, u.penalty_seconds, u.k,
+      if(u.is_suspended, '/suspended', ''))),
     u.session_key,
     u.meeting_key,
     u.session_type,
@@ -240,7 +242,8 @@ given as (
     case
       when u.is_suspended then 'not_served'
       when u.penalty_type = 'disqualified' then 'disqualified'
-      when u.penalty_type in ('time', 'drive_through', 'stop_go', 'lap') then 'race_time'
+      when u.penalty_type in ('time', 'drive_through', 'stop_go', 'lap')
+        then if(u.session_type = 'Race', 'race_time', 'next_race')
       when u.penalty_type in ('grid', 'back_of_grid', 'pit_lane_start') then 'grid'
       else 'not_served'
     end,
