@@ -102,7 +102,7 @@ models:
           The passer's gap to the car ahead in the seconds before, which on lap 1 or in a queue
           need not be the car it passed. Null for the leader or with no sample.
       - name: regained_at
-        description: When the passed car first took the place back, if it did.
+        description: When the passed car first took the place back, if it did, leaving out places won and lost within one pit visit.
 
   - name: race_ledger
     description: >

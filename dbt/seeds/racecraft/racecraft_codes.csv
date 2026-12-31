@@ -1,10 +1,10 @@
 field,code,reason,basis,description
-sub_reason,lap_1,on_track,record,"Before the first car started lap 2, or on either car's first lap."
+sub_reason,lap_1,on_track,record,"Before the first car started lap 2, or on either car's first lap, unless neutralised."
 sub_reason,in_pit_lane,pit_stop,record,"The passed car was in the pit lane or turning into it (pit_entry_slack_s), whatever either car's strategy."
 sub_reason,leaving_pits,pit_stop,rule,"The passed car had just left the pit lane (pit_rejoin_s)."
 sub_reason,from_pit_lane,pit_stop,record,"The passing car was in the pit lane, the passed one not: where the timing line crosses the lane, it is ahead until the others reach the line."
 sub_reason,racing,on_track,remainder,"On track at racing speed after lap 1: none of the others applied."
-sub_reason,retirement,retirement,record,"The passed car was on its last lap and didn't finish, or stopped laps down: a place given, not taken. On lap 1 too."
+sub_reason,retirement,retirement,record,"The passed car was on its last lap and didn't finish, or stopped laps down: a place given, not taken. On lap 1, only once it won no more places itself."
 sub_reason,penalty_served,penalty,record,"The passed car was in the pit lane for a drive-through or stop-go."
 sub_reason,penalty_at_finish,penalty,record,"The finish times put the passer ahead, not the road: a penalty added to the passed car's race time or laps taken from it, or the feed set right."
 sub_reason,disqualified,penalty,record,"The passed car was disqualified."

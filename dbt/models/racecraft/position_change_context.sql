@@ -80,7 +80,24 @@ with_stops as (
   group by 1
 ),
 
--- The first time the passed car took the place back.
+-- Places won in the pit lane and lost again within the visit: the timing line's doing.
+blips as (
+  select distinct c.change_id
+  from changes as c
+  join {{ ref('pit_visits') }} as v
+    on v.session_key = c.session_key
+    and v.driver_number = c.passing_driver_number
+    and c.changed_at between v.lane_in and v.lane_out
+  join changes as b
+    on b.session_key = c.session_key
+    and b.passing_driver_number = c.passed_driver_number
+    and b.passed_driver_number = c.passing_driver_number
+    and b.changed_at > c.changed_at
+    and b.changed_at <= v.loses_until
+  where c.sub_reason = 'from_pit_lane'
+),
+
+-- The first time the passed car took the place back, blips aside.
 swapped_back as (
   select c.change_id, min_by(b.change_id, b.changed_at) as regained_id, min(b.changed_at) as regained_at
   from changes as c
@@ -89,6 +106,7 @@ swapped_back as (
     and b.passing_driver_number = c.passed_driver_number
     and b.passed_driver_number = c.passing_driver_number
     and b.changed_at > c.changed_at
+  where b.change_id not in (select change_id from blips)
   group by 1
 ),
 

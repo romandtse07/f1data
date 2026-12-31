@@ -582,7 +582,7 @@ models:
       - name: passed_tyre_age
         description: Laps on the passed car's tyres.
       - name: regained_at_utc
-        description: When the passed car first took the place back, if it did.
+        description: When the passed car first took the place back, if it did, leaving out places won and lost within one pit visit.
       - name: located_by
         description: How far to trust segment_id (racecraft_codes); feed_time is an estimate.
       - name: source
