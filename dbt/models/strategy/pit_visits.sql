@@ -28,6 +28,33 @@ served as (
     and p.in_lap_number is not null
     and v.lane_out > p.imposed_at
   qualify row_number() over (partition by p.penalty_id order by v.lane_out) = 1
+),
+
+-- What the race was under during the visit; the first here, if it changed.
+neutral as (
+  select
+    v.session_key,
+    v.driver_number,
+    v.lane_out,
+    array_agg(n.neutralisation_type order by
+      case n.neutralisation_type when 'red_flag' then 1 when 'safety_car' then 2 else 3 end limit 1)[offset(0)] as made_under
+  from visits as v
+  join {{ ref('neutralisations') }} as n
+    on n.session_key = v.session_key
+    and n.started_at <= v.lane_out
+    and (n.ended_at is null or n.ended_at > v.lane_in)
+  group by 1, 2, 3
+),
+
+-- The lap it came in on, by when the car's laps began.
+in_laps as (
+  select v.session_key, v.driver_number, v.lane_out, max(l.lap_number) as in_lap
+  from visits as v
+  join {{ ref('stg_openf1__laps') }} as l
+    on l.session_key = v.session_key
+    and l.driver_number = v.driver_number
+    and (l.lap_number = 1 or l.date_start <= v.lane_in)
+  group by 1, 2, 3
 )
 
 select
@@ -41,7 +68,11 @@ select
   timestamp_add(v.lane_out, interval {{ var('pit_rejoin_s') }} second) as loses_until,
   coalesce(logical_or(s.served_how = 'pit_lane'), false) as is_penalty,
   coalesce(logical_or(s.served_how = 'pit_stop'), false) as holds_time_penalty,
-  v.is_estimated
+  v.is_estimated,
+  coalesce(any_value(n.made_under), 'green') as made_under,
+  any_value(i.in_lap) as in_lap
 from visits as v
 left join served as s using (session_key, driver_number, lane_out)
+left join neutral as n using (session_key, driver_number, lane_out)
+left join in_laps as i using (session_key, driver_number, lane_out)
 group by v.session_key, v.driver_number, v.lane_in, v.lane_out, v.is_estimated

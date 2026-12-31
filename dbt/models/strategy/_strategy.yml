@@ -104,3 +104,14 @@ models:
         description: As in pit_stops; lane_in and lane_out are then only about right.
       - name: holds_time_penalty
         description: A stop that also held the car for a time penalty.
+      - name: made_under
+        description: >
+          safety_car, vsc or red_flag if the race was under one at any time during the visit
+          (neutralisations), else green.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [green, safety_car, vsc, red_flag]
+      - name: in_lap
+        description: The lap the car came in on, by the time its laps began, so not always OpenF1's lap_number.

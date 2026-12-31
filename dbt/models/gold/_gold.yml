@@ -573,6 +573,18 @@ models:
         description: Tyre stops the passing car had finished.
       - name: passed_stops
         description: Tyre stops the passed car had made, the one it is in included.
+      - name: passing_stop_under
+        dimension: categorical
+        description: "For a place changed by pit stops: whether the passing car's own stop was made under green, safety_car, vsc or red_flag. Against passed_stop_under, it shows who gained from safety car timing. Null if it never stopped again."
+      - name: passed_stop_under
+        dimension: categorical
+        description: The same for the passed car's stop, the one the place went at.
+      - name: passing_stop_at_utc
+        description: When the passing car came into the pit lane for that stop.
+      - name: passed_stop_at_utc
+        description: When the passed car came into the pit lane for its stop.
+      - name: stop_laps_apart
+        description: "How many laps later the passing car stopped than the passed car; negative is earlier. Tells a close undercut or overcut from a different strategy."
       - name: passing_compound
         description: The passing car's tyre.
       - name: passed_compound

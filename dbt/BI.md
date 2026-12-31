@@ -178,6 +178,12 @@ standings, which are the season's to date, not as they were at each race.
   passes later on.
 - `context` (undercut, overcut, slow car, other strategy) and `passed_incident_fault` are judgements, by
   our own cut-offs. They too are about the change as a whole, or the car passed.
+- **Safety car timing:** `passing_stop_under` and `passed_stop_under` say what each car's stop was made
+  under. A car gained from it where its own was not `green` and the other's was. `is_neutralised` is about
+  the moment the place changed, often before the safety car. Both name the car that passed or was passed,
+  whichever row it is: with `places` -1, this car is the passed one.
+- `stop_laps_apart` is how far apart the two stops were. `context` calls any later stop that kept the place an
+  overcut, so filter on this for close ones.
 - Places lost after an incident are under `on_track` or another reason; `passed_incident_fault` finds them.
 - For a classified car the places add up to grid less finish. A car that retired also loses places as
   it stops: `dim_entry[is_classified]` tells them apart.

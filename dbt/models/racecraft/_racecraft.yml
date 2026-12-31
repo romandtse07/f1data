@@ -97,6 +97,29 @@ models:
         description: Tyre stops the passer had finished; a drive-through or stop-go isn't one.
       - name: passed_stops
         description: Tyre stops the passed car had made, the one it is in included.
+      - name: passing_stop_under
+        description: >
+          For a pit_stop, what the passer's stop that answers the passed car's was made under: green,
+          safety_car, vsc or red_flag (pit_visits). That is its last stop if it had made as many, else its
+          next. Null if it never stopped again, and for a place gained in the pit lane.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [green, safety_car, vsc, red_flag]
+      - name: passed_stop_under
+        description: What the passed car's stop was made under, the one the place went at.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [green, safety_car, vsc, red_flag]
+      - name: passing_stop_at
+        description: When the passer came into the pit lane for that stop, UTC.
+      - name: passed_stop_at
+        description: When the passed car came into the pit lane for its stop, UTC.
+      - name: stop_laps_apart
+        description: >
+          How many laps later the passer stopped than the passed car, by each car's own laps; negative is
+          earlier. A few is an undercut or overcut, many a different strategy.
       - name: gap_before_s
         description: >
           The passer's gap to the car ahead in the seconds before, which on lap 1 or in a queue
