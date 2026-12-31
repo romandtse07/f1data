@@ -350,3 +350,27 @@ def test_an_approval_team_without_members_is_noticed(scripts):
     def noticed(users):
         return scripts.wording.without_approvers(SimpleNamespace(_call=lambda *a: {"users": users}))
     assert noticed([]) and noticed([{"id": "x", "deleted": True}]) and not noticed([{"id": "x"}])
+
+
+def test_encoded_descriptions_count_as_the_text_that_was_written(scripts):
+    # How OpenMetadata 2.1.2 returns a description with "<" in it.
+    stored, written = "A lap&#39;s time, if &lt;&#61; 107% &amp; clean", "A lap's time, if <= 107% & clean\n"
+    by_ann = {"changeSummary": {"description": {"changedBy": "ann"}}}
+
+    class Api:
+        def _call(self, method, path, body=None):
+            assert method == "GET", "nothing to change"
+            table = {"id": "t", "fullyQualifiedName": "f1data_bigquery.p.bronze.laps", "description": stored,
+                     "changeDescription": by_ann}
+            metric = {"id": "m", "name": "pace", "displayName": "Pace", "description": stored, "changeDescription": by_ann}
+            return {"data": [metric if path.startswith("/v1/metrics") else table]}
+
+    source = {"resource_type": "source", "database": "p", "schema": "bronze", "identifier": "laps",
+              "description": written, "original_file_path": "s.yml", "columns": {}}
+    metric = {"name": "pace", "label": "Pace", "description": written, "original_file_path": "g.yml"}
+    manifest = {"nodes": {}, "sources": {"s": source}, "metrics": {"m": metric}}
+    assert scripts.wording.unmerged(Api(), manifest, scripts.wording.Ingested(0, {})) == []
+    assert scripts.refresh.sync_source_descriptions(Api(), manifest) == []
+    assert scripts.refresh.sync_metrics(Api(), manifest) == ([], [])
+    source["description"] = metric["description"] = "Other."
+    assert {w.text for w in scripts.wording.unmerged(Api(), manifest, scripts.wording.Ingested(0, {}))} == {written.strip()}

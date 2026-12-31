@@ -33,6 +33,7 @@ wrong, unclear or missing. Don't when the data itself is missing: that isn't a w
 2. Draft the new description. Keep everything true in the old one, caveats included. Work the missing words in
    as a normal phrase, not a list of keywords. Add only facts from OpenMetadata or the person; if you
    aren't sure, ask.
+   Write symbols as they are: OpenMetadata may show `<` as `&lt;`, and that isn't part of the text.
 3. Show the old and the new text, and send it only once the person agrees.
 4. Send it with `patch_entity`, all changes to one table in one call:
    - table or metric: `/description`
