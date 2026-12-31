@@ -22,8 +22,8 @@ models:
       - name: sub_reason
         description: >
           The first that fits, in the model's order; codes in racecraft_codes. A car passed while it
-          pits is pit_stop whatever the strategy, on lap 1 or under a safety car too, unless it
-          was retiring.
+          pits, or that passes from the pit lane, is pit_stop whatever the strategy, on lap 1 or under
+          a safety car too, unless the passed car was retiring. Lap 1 is on_track, as lap_1.
         data_tests:
           - not_null
           - in_racecraft_codes:
@@ -68,7 +68,8 @@ models:
       - name: context
         description: >
           For a pit_stop, how it played out once both had stopped; for an on_track pass, whether it was
-          like for like. Null for the other reasons. Codes in racecraft_codes.
+          like for like. Null for the other reasons, on lap 1, and for a place gained in the pit lane
+          and kept. Codes in racecraft_codes.
         data_tests:
           - in_racecraft_codes:
               arguments:
@@ -127,7 +128,7 @@ models:
       - name: reason
         description: >
           As in position_changes, and about the car passed: a retirement or penalty with places 1 is
-          the other car's, with -1 this one's.
+          the other car's, with -1 this one's. on_track includes lap 1 (sub_reason lap_1).
         data_tests: [not_null]
       - name: is_classified
         description: False for a car that didn't finish, whose places lost as it stopped are here too.

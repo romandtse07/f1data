@@ -7,7 +7,7 @@ seeds:
         data_tests:
           - accepted_values:
               arguments:
-                values: [lap_1, pit_stop, on_track, retirement, penalty, neutralisation, unplaced]
+                values: [pit_stop, on_track, retirement, penalty, neutralisation, unplaced]
           - not_null:
               config:
                 where: "field = 'sub_reason'"

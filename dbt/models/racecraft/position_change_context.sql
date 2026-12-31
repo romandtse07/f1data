@@ -156,12 +156,15 @@ select
     when j.reason = 'pit_stop' then
       case
         when j.opens_cycle or cl.regained_id is not null then 'pit_cycle'
+        -- Gained in the pit lane and kept: neither car's strategy says anything about it.
+        when j.sub_reason = 'from_pit_lane' then null
         when j.passing_stops >= j.passed_stops then 'pit_undercut'
         when j.next_stop.lane_out is not null
           and (j.regained_at is null or j.regained_at > j.next_stop.lane_out) then 'pit_overcut'
         else 'pit_offset'
       end
-    when j.reason = 'on_track' then
+    -- On lap 1 the field is bunched up: not a pass like the others.
+    when j.reason = 'on_track' and j.sub_reason != 'lap_1' then
       case
         when op.pace_vs_own > {{ var('slow_car_ratio') }} then 'on_track_slow_car'
         when j.passing_stops = j.passed_stops then 'on_track_level'

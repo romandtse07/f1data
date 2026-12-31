@@ -142,6 +142,8 @@ vars:
   replay_max_wrong_share: 0.02
   # places_match_feed: the share of laps a race's cars can start in another place than the feed has.
   places_max_wrong_share: 0.05
+  # places_won_at_once: cars passed on track in one instant that can't be real.
+  places_won_at_once: 5
   # gaps_match_intervals: how far off a race's middle gap can be, in seconds.
   gaps_max_median_diff_s: 0.15
   # grid_matches_jolpica: a larger share of car pairs in the other order and the grid was read at the

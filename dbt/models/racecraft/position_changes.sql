@@ -139,6 +139,17 @@ pitting as (
   group by 1, 2, 3, 4
 ),
 
+-- The passing car in the pit lane itself. Where the timing line crosses the lane, the feed puts a car
+-- driving in ahead of those still short of the line on track, or stopped on the grid (Bahrain 2026).
+from_lane as (
+  select distinct c.session_key, c.changed_at, c.passing_driver_number, c.passed_driver_number
+  from changes as c
+  join {{ ref('pit_visits') }} as v
+    on v.session_key = c.session_key
+    and v.driver_number = c.passing_driver_number
+    and c.changed_at between v.lane_in and v.lane_out
+),
+
 -- Where on track: the crossings' swap nearest in time, if they saw one.
 swapped as (
   select
@@ -226,10 +237,11 @@ sorted as (
     case
       when c.source = 'disqualification' then 'disqualified'
       when c.source = 'finish_times' then 'penalty_at_finish'
-      when c.passed_retiring then if(c.is_lap_1, 'lap_1', 'retirement')
+      when c.passed_retiring then 'retirement'
       when p.is_penalty then 'penalty_served'
       when p.in_lane then 'in_pit_lane'
       when p.session_key is not null then 'leaving_pits'
+      when f.session_key is not null then 'from_pit_lane'
       when c.is_lap_1 then 'lap_1'
       when c.passing_lap is null or c.passed_lap is null then 'unplaced'
       when c.passed_after_finish then 'penalty_at_finish'
@@ -239,6 +251,7 @@ sorted as (
     end as sub_reason
   from changes as c
   left join pitting as p using (session_key, changed_at, passing_driver_number, passed_driver_number)
+  left join from_lane as f using (session_key, changed_at, passing_driver_number, passed_driver_number)
   left join neutral as n using (session_key, changed_at)
 )
 
