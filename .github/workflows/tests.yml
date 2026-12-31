@@ -44,13 +44,21 @@ jobs:
   pytest:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # .python-version's, which .venv uses, and the Airflow image's (python -V in it): move with them.
+        python: ["3.11", "3.14"]
+    env:
+      UV_PYTHON: ${{ matrix.python }}  # over .python-version
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.11"
+          python-version: ${{ matrix.python }}
       - run: pip install uv
       - run: uv sync --locked --no-group notebook
+      - run: uv run --no-sync python -V
       - run: uv run --no-sync python -m pytest
