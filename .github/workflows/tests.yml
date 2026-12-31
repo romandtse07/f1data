@@ -1,11 +1,33 @@
-# The unit tests, on every pull request and on main. They need no network or credentials.
+# The unit tests, on pull requests and on main, when something they read changed. They need no network
+# or credentials. dbt/ and openmetadata/ are in the list because some tests read those files.
+# A new top-level folder that tests read goes in both lists.
 # airflow/requirements.txt is installed too, so the tests of airflow/include run rather than skip.
 name: tests
 
 on:
   pull_request:
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "airflow/**"
+      - "dbt/**"
+      - "openmetadata/**"
+      - "requirements.txt"
+      - "pytest.ini"
+      - ".github/workflows/tests.yml"
+      - "!**/*.md"
   push:
     branches: [main]
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "airflow/**"
+      - "dbt/**"
+      - "openmetadata/**"
+      - "requirements.txt"
+      - "pytest.ini"
+      - ".github/workflows/tests.yml"
+      - "!**/*.md"
 
 permissions:
   contents: read
