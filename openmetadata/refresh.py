@@ -189,6 +189,8 @@ def sync_metrics(api, manifest: dict) -> tuple[list[str], list[str]]:
     Returns the metrics changed, and what is left to do by hand: a new label, as the bot isn't allowed to
     rename, and metrics dbt doesn't have, which may be someone's own.
     """
+    from om_api import description_of
+
     wanted = {m["name"]: m for m in manifest["metrics"].values()}
     changed, by_hand = [], []
     for metric in api._call("GET", "/v1/metrics?limit=1000")["data"]:
@@ -199,7 +201,7 @@ def sync_metrics(api, manifest: dict) -> tuple[list[str], list[str]]:
         label, description = wanted[name]["label"] or name, wanted[name]["description"].strip()
         if metric.get("displayName") != label:
             by_hand.append(f"{name}: rename to {label!r}")
-        if (current or "").strip() != description:
+        if description_of(metric) != description:
             change = {"op": "add" if current is None else "replace", "path": "/description", "value": description}
             api._call("PATCH", f"/v1/metrics/{metric['id']}", [change])
             changed.append(name)
@@ -209,6 +211,7 @@ def sync_metrics(api, manifest: dict) -> tuple[list[str], list[str]]:
 def sync_source_descriptions(api, manifest: dict) -> list[str]:
     """Bring changed descriptions of dbt's sources (bronze) over: the ingestion only fills in empty ones."""
     from approved_wording import dbt_descriptions
+    from om_api import description_of
 
     sources = dbt_descriptions({"nodes": {}, "sources": manifest["sources"], "metrics": {}})
     changed = []
@@ -220,7 +223,7 @@ def sync_source_descriptions(api, manifest: dict) -> list[str]:
             places += [(c["name"], f"/columns/{i}/description", c) for i, c in enumerate(table.get("columns", []))]
             for column, place, stored in places:
                 text = sources[name, column].text.strip() if (name, column) in sources else ""
-                if text and (stored.get("description") or "").strip() != text:
+                if text and description_of(stored) != text:
                     patch.append({"op": "replace" if "description" in stored else "add", "path": place, "value": text})
             if patch:
                 api._call("PATCH", f"/v1/tables/{table['id']}", patch)

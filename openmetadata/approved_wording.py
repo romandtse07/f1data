@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from bootstrap import APPROVERS_TEAM, BOT, get_or_none, members
-from om_api import OpenMetadataApi
+from om_api import OpenMetadataApi, description_of
 
 from f1data.openmetadata import bigquery_table_fqn
 
@@ -117,9 +117,9 @@ def unmerged(api, manifest: Mapping, ingested: Ingested) -> list[Wording]:
     dbt = dbt_descriptions(manifest)
     found = []
     for name, entity in described_entities(api, dbt):
-        published = {None: entity.get("description"), **{c["name"]: c.get("description") for c in entity.get("columns", [])}}
+        published = {None: description_of(entity), **{c["name"]: description_of(c) for c in entity.get("columns", [])}}
         for column, (author, at) in _written_by_people(entity).items():
-            text = (published.get(column) or "").strip()
+            text = published.get(column, "")
             ours = dbt.get((name, column)) or (DbtText(dbt[name, None].file, "") if (name, None) in dbt else None)
             merged_before = text and at < ingested.at and ingested.texts.get((name, column)) == text
             if column in published and text != (ours.text.strip() if ours else "") and not merged_before:

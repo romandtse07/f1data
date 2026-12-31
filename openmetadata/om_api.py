@@ -1,5 +1,6 @@
 """The OpenMetadata REST calls the scripts here make, over urllib (no SDK, so they run with the main .venv)."""
 
+import html
 import json
 import sys
 import urllib.error
@@ -14,6 +15,12 @@ from f1data.openmetadata import CONTAINER, TABLE, EntityRef  # noqa: E402
 # Not localhost: Windows tries IPv6 first, where the server does not listen, and every call waits 2 s.
 DEFAULT_HOST = "http://127.0.0.1:8585/api"
 _ENTITY_PATHS = {TABLE: "tables", CONTAINER: "containers"}
+
+
+def description_of(entity: dict) -> str:
+    """An entity's or column's description as it was written: one with a "<" is stored with its symbols
+    encoded ("&lt;", "&#39;"; 2.1.2)."""
+    return html.unescape(entity.get("description") or "").strip()
 
 
 class OpenMetadataApi:
