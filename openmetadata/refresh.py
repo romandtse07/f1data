@@ -112,7 +112,7 @@ def commands(steps, conf: dict[str, str], *, python: str, metadata: str, dbt_rea
             run.append([metadata, "ingest", "-c", "workflows/gcs.yaml"])
         elif step == "dbt" and dbt_ready:
             run.append([metadata, "ingest", "-c", "workflows/dbt.yaml"])
-            run.append([python, "refresh.py", "--prune-dbt-lineage"])
+            run.append([python, "refresh.py", "--after-dbt"])
             run.append([python, "classify_tests.py"])
         elif step == "reports":
             run.append([python, "register_reports.py"])
@@ -178,6 +178,29 @@ def prune_dbt_lineage(api, parents: dict[str, set[str]]) -> list[tuple[str, str]
     return pruned
 
 
+def sync_metrics(api, manifest: dict) -> tuple[list[str], list[str]]:
+    """Bring changed descriptions of dbt's metrics over: the ingestion leaves one that is already there.
+
+    Returns the metrics changed, and what is left to do by hand: a new label, as the bot isn't allowed to
+    rename, and metrics dbt doesn't have, which may be someone's own.
+    """
+    wanted = {m["name"]: m for m in manifest["metrics"].values()}
+    changed, by_hand = [], []
+    for metric in api._call("GET", "/v1/metrics?limit=1000")["data"]:
+        name, current = metric["name"], metric.get("description")
+        if name not in wanted:
+            by_hand.append(f"{name}: not in dbt, delete it if it was")
+            continue
+        label, description = wanted[name]["label"] or name, wanted[name]["description"].strip()
+        if metric.get("displayName") != label:
+            by_hand.append(f"{name}: rename to {label!r}")
+        if (current or "").strip() != description:
+            change = {"op": "add" if current is None else "replace", "path": "/description", "value": description}
+            api._call("PATCH", f"/v1/metrics/{metric['id']}", [change])
+            changed.append(name)
+    return changed, by_hand
+
+
 def tofu_outputs() -> dict[str, str]:
     """The tofu outputs, or none when tofu isn't set up here (settings then come from the environment)."""
     tofu = shutil.which("tofu")
@@ -214,23 +237,27 @@ def main(argv=None) -> int:
     parser.add_argument("steps", nargs="*", metavar="STEP", help=f"some of {', '.join(STEPS)} (default: all)")
     parser.add_argument("--dry-run", action="store_true", help="print the commands, run nothing")
     parser.add_argument("--clear-dag-lineage", action="store_true", help=argparse.SUPPRESS)
-    parser.add_argument("--prune-dbt-lineage", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--after-dbt", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
-    if args.clear_dag_lineage or args.prune_dbt_lineage:  # commands of the airflow and dbt steps
+    if args.clear_dag_lineage or args.after_dbt:  # commands of the airflow and dbt steps
         sys.path.insert(0, str(HERE))
         from om_api import DEFAULT_HOST, OpenMetadataApi
 
         api = OpenMetadataApi(os.environ.get("OM_HOST_PORT", DEFAULT_HOST), os.environ["OM_BOT_JWT"])
         if args.clear_dag_lineage:
             print(f"cleared the lineage of {clear_dag_lineage(api)} DAGs")
-        if args.prune_dbt_lineage:
+        if args.after_dbt:
             from f1data.openmetadata import dbt_model_parents
 
-            manifest = Path(os.environ["DBT_TARGET"]) / "manifest.json"
-            pruned = prune_dbt_lineage(api, dbt_model_parents(json.loads(manifest.read_text(encoding="utf-8"))))
+            manifest = json.loads((Path(os.environ["DBT_TARGET"]) / "manifest.json").read_text(encoding="utf-8"))
+            pruned = prune_dbt_lineage(api, dbt_model_parents(manifest))
             print(f"deleted {len(pruned)} dbt edges the manifest no longer has")
             for source, model in pruned:
                 print(f"  {source} -> {model}")
+            changed, by_hand = sync_metrics(api, manifest)
+            print(f"updated the description of {len(changed)} metrics")
+            for line in by_hand:
+                print(f"  by hand, metric {line}")
         return 0
     unknown = [s for s in args.steps if s not in STEPS]
     if unknown:

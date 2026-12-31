@@ -9,6 +9,19 @@ models:
       - name: timing_grade
         description: How far to trust its segment times (session_quality).
 
+  - name: race_weekends
+    description: Every race weekend, run or still to come, with its round. Not testing, nor cancelled ones.
+    columns:
+      - name: meeting_key
+        data_tests: [unique, not_null]
+      - name: round
+        description: By date among the season's races not cancelled.
+      - name: first_date
+        description: The day of its first session, at the track.
+      - name: race_date
+        description: The day of the race, at the track.
+        data_tests: [unique, not_null]
+
   - name: entries
     description: >
       Every car in every session, a dimension for any table with an entry_key: driver, team, and the

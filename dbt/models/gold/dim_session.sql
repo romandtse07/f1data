@@ -8,15 +8,6 @@ with sessions as (
     and s.session_type in ('Race', 'Qualifying')
     -- Not yet run, or cancelled.
     and s.session_key in (select session_key from {{ ref('laps') }})
-),
-
--- From the calendar and not the sessions above, so a race whose laps are missing keeps its number.
-rounds as (
-  select m.meeting_key, row_number() over (partition by m.year order by min(s.date_start)) as round
-  from {{ ref('stg_openf1__meetings') }} as m
-  join {{ ref('stg_openf1__sessions') }} as s using (meeting_key)
-  where s.session_name = 'Race' and not m.is_cancelled
-  group by m.year, m.meeting_key
 )
 
 select
@@ -30,8 +21,9 @@ select
   s.session_type,
   s.session_name,
   s.date_start as start_utc,
+  {{ local_date('s.date_start', 's.gmt_offset') }} as session_date,
   s.gmt_offset as local_time_offset,
   round(s.wet_lap_share, 3) as wet_lap_share,
   s.timing_grade
 from sessions as s
-join rounds as r using (meeting_key)
+join {{ ref('race_weekends') }} as r using (meeting_key)

@@ -17,6 +17,7 @@ source:
         dbtRunResultsFilePath: ${DBT_TARGET}/run_results.json
       dbtUpdateDescriptions: true
       includeTags: true
+      includeMetrics: true
 sink:
   type: metadata-rest
   config: {}
