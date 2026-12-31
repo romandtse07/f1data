@@ -40,7 +40,7 @@ integrated over time, to the positions within ±FIT_WINDOW_S (a scale and a shif
 ~15 ms when dry, worse when tyres slip. position_fit fits a quadratic to the positions
 alone: ~20 ms dry, less affected by rain.
 
-What the feed supports (snapped positions, timing accuracy, sector lines): position.md.
+What the feed supports (snapped positions, timing accuracy, sector lines): research/track_position/position.md.
 """
 import numpy as np
 
