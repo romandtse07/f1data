@@ -82,12 +82,13 @@ Rerunning it changes nothing that is already in place.
 
 Anyone who can log in can suggest a better description of a table, column or metric, in the UI or through the
 `find-f1-data` skill. It's published once someone in the team `wording_approvers` approves it on its task; nobody
-approves their own. `bootstrap.py` sets this up, with the admin as the first approver: add others to the team in
-OpenMetadata, and rerunning the script keeps them. Never leave the team empty: OpenMetadata then publishes every
-change unapproved. Rerunning the script puts the admin back, and `refresh.py` warns about it. Approvers should be people who can also
-change dbt: approving is only half of it, and whoever approves sees the question in the task's comments and takes the
-wording into dbt. Without it, any user's change is published at once. The
-workflow (`approval_workflow`) is set back to the script's version on every run.
+approves their own. `bootstrap.py` sets this up, with the admin as the first approver; without it, any user's change
+is published at once. The workflow (`approval_workflow`) is set back to the script's version on every run.
+
+Approvers should be people who can also change dbt. Approving is only half of it: whoever does it sees the
+question in the task's comments, and takes the wording into dbt. Add them to the team in OpenMetadata; rerunning the
+script keeps them. Never leave the team empty: OpenMetadata then publishes every change unapproved. Rerunning the
+script puts the admin back, and `refresh.py` warns about it.
 
 - An approver's own change waits for another approver, or is published at once if there is none.
 - Other changes to columns, such as tags, wait too: OpenMetadata holds the columns as one field.
