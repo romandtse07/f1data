@@ -10,6 +10,7 @@ An extract package (`src/f1data`, one subpackage per source: `openf1`, `jolpica`
 ## Data assets hold everything
 Models are reusable: the person using one decides what to leave out, in their tool.
 - Never drop seasons, sessions, laps or rows to keep a table small, simple or on topic: no start-year var, no session filter. Getting data we have must never take a code change. A model covers fewer sessions only where the thing doesn't exist in the others (no places won in practice), and its description says so.
+- Never round or shorten a value to keep a table small: a report can round, but can't get the decimals back.
 - Anything someone might filter on is a column (a flag, a type, the value behind a cut-off), not a `where`.
 - How to prune goes in the docs (`dbt/BI.md` for Power BI).
 - Before calling a model done, compare its rows per season and session type with its source, and explain every gap to the user.

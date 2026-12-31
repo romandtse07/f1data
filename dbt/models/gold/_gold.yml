@@ -351,7 +351,10 @@ models:
                 to: ref('dim_segment')
                 field: segment_id
       - name: seconds_into_lap
-        description: When it starts, after dim_lap's lap_start_utc.
+        description: >
+          When it starts, after dim_lap's lap_start_utc; the two added up give the time of day, and so the
+          gap between any two cars at the same place. OpenF1's lap starts are less exact than the
+          positions, so a lap's first segment is often a little below 0, and a few laps are far out.
       - name: time_s
         description: "Seconds through it. Good over many laps; a single one only to about a tenth. Don't average over several corners: use vs_field_s."
       - name: field_time_s
@@ -562,6 +565,8 @@ models:
       - name: passed_incident_fault
         dimension: categorical
         description: The passed car's fault in an incident just before, if the stewards ruled on one.
+      - name: passed_incident_at_utc
+        description: When that incident was, to the minute.
       - name: is_neutralised
         dimension: categorical
         description: Under a safety car, VSC or red flag, whatever the reason.
@@ -593,6 +598,8 @@ models:
         description: Laps on the passing car's tyres.
       - name: passed_tyre_age
         description: Laps on the passed car's tyres.
+      - name: gap_before_s
+        description: "The passing car's gap to the car ahead in the seconds before, seconds. On lap 1 or in a queue that need not be the car it passed. Null for the leader, or with no sample."
       - name: regained_at_utc
         description: When the passed car first took the place back, if it did, leaving out places won and lost within one pit visit.
       - name: located_by

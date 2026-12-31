@@ -38,6 +38,9 @@ Every season and every session with laps is in them. Leave out what you don't wa
   `year` and `session_type`, then merge each fact with it on `session_id` (inner join) and remove the merged
   column. For seasons alone, a date filter on each fact's `session_date` is enough. Practice is the largest
   part of `fact_segments`. The dimensions can stay whole.
+- **For a smaller file**, round in Power Query, before loading (Transform, Rounding): Power BI stores repeated
+  values far smaller. The columns of `fact_segments` matter most. Nothing is rounded for you, so set the
+  decimals shown with each column's format.
 - Power BI guesses `dim_lap` to `fact_laps` is one to one, both ways. Change it to one to many, single.
 - Don't relate the dimensions to each other or the facts to each other: that gives two paths.
 - Hide the `_id` columns and set them to not summarise. Turn off auto date/time.
@@ -202,7 +205,7 @@ standings, which are the season's to date, not as they were at each race.
 
 Gold is made from `silver.pace__lap_segments`, `pace__laps`, `pace__segments`, `season__sessions`,
 `season__entries`, `racecraft__race_ledger` and `racecraft__position_change_context`: the
-same rows, unrounded, with text keys. A gold id reads back to silver: `session_id` is `session_key`; `lap_id` is the session,
+same rows and values, with text keys. A gold id reads back to silver: `session_id` is `session_key`; `lap_id` is the session,
 the car in two digits and the lap in three; `change_id` is the same in both.
 
 A check in SQL, corner exit against the teams outside the top four with no car close ahead:
