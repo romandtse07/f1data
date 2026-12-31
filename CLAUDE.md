@@ -7,6 +7,13 @@ An extract package (`src/f1data`, one subpackage per source: `openf1`, `jolpica`
 - `airflow/dags`, `airflow/include`: orchestration only (how much to pull per task, temp directories, uploads).
 - `dbt/`: SQL models over `bronze` (`<source>__<endpoint>` tables), built into `silver` as `<domain>__<model>`, and the star schema reports import, `gold`; setup and how to run it in `dbt/README.md`.
 
+## Data assets hold everything
+Models are reusable: the person using one decides what to leave out, in their tool.
+- Never drop seasons, sessions, laps or rows to keep a table small, simple or on topic: no start-year var, no session filter. Getting data we have must never take a code change. A model covers fewer sessions only where the thing doesn't exist in the others (no places won in practice), and its description says so.
+- Anything someone might filter on is a column (a flag, a type, the value behind a cut-off), not a `where`.
+- How to prune goes in the docs (`dbt/BI.md` for Power BI).
+- Before calling a model done, compare its rows per season and session type with its source, and explain every gap to the user.
+
 ## Wiring that bites
 - The DAGs import `f1data` from `src/`, mounted into the containers by `airflow/docker-compose.override.yml`, so `src/` changes need no rebuild. A new `f1data` dependency that a DAG imports also goes in `airflow/requirements.txt`.
 - GCP credentials are the host's gcloud login (`gcloud auth application-default login`); there are no key files. Code never names an identity: the local Airflow connection impersonates the Airflow service account, dbt's profile the dbt one.

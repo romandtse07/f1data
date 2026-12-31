@@ -119,6 +119,9 @@ Nothing is applied for you. Without a filter, in-laps, safety car laps and cool-
   race. Wet laps are in it.
 - **Keep races, qualifying and practice apart**: put `session_name` on every page. A sprint's `session_type` is
   Race too; the grand prix is `session_name` Race.
+- **What practice and testing have:** laps, segments, speeds, tyres and gaps ahead. `fact_place_changes`, grid
+  places and points are for races and sprints only: a car going by another in practice or qualifying is not an overtake.
+  Fuel loads and programmes in practice aren't known, so its `vs field` figures say little about pace.
 - **Filter tows by segment, not by lap.** A filter on whole laps loses far more data.
 - A tow helps on straights, and following hurts in corners. The gap is as the segment starts.
 
