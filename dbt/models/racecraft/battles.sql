@@ -43,6 +43,7 @@ close_laps as (
   from {{ ref('gaps_ahead') }} as g
   join points as p using (session_key, driver_number, lap_number)
   join laps as l using (session_key, driver_number, lap_number)
+  join {{ ref('stg_openf1__sessions') }} as s on s.session_key = g.session_key and s.session_type = 'Race'
   where g.ahead_lap_number = g.lap_number
     and g.gap_s <= {{ var('close_gap_s') }}
     and g.lap_number > 1

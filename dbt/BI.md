@@ -109,7 +109,7 @@ Nothing is applied for you. Without a filter, in-laps, safety car laps and cool-
 | Laps fit to compare, ready made | `dim_lap[is_representative]` |
 | The same by hand | `dim_lap`: `is_clean_lap`, `is_out_lap`, `is_in_lap`, `is_neutralised`, `lap_number`, `ratio_to_fastest` |
 | Tow or dirty air, per corner or straight | `fact_segments[gap_ahead_s]` (any cut-off), or `is_following` (`traffic_gap_s`) |
-| Traffic over the lap | `dim_lap[share_in_traffic]`, only for dry green race laps |
+| Traffic over the lap | `dim_lap[share_in_traffic]`; high behind a safety car, so add `is_neutralised` |
 | Wet | `dim_lap[is_wet]`, `is_raining`, `compound`; `dim_session[wet_lap_share]` |
 | Sessions with poor timing data | `dim_session[timing_grade]` |
 | Rivals | `dim_entry[team_season_position]`, `team` |
