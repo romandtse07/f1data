@@ -5,7 +5,8 @@
 
 It asks for the admin password (never stored), then writes the bot's token into .env as
 OM_BOT_JWT, generating one only if the bot has none or its own is about to expire. It also makes
-people's changes to the descriptions of tables, columns and metrics wait for approval.
+people's changes to the descriptions of tables, columns and metrics wait for approval, and agents'
+searches start with the gold tables and the metrics.
 """
 import argparse
 import base64
@@ -16,11 +17,14 @@ import sys
 import time
 import urllib.error
 import urllib.parse
+import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from om_api import DEFAULT_HOST, OpenMetadataApi
+
+from f1data.openmetadata import GOLD_DATASET
 
 ADMIN_EMAIL = "admin@open-metadata.org"
 DEFAULT_PASSWORD = "admin"  # OpenMetadata's, for the first login only
@@ -28,6 +32,15 @@ BOT = "ingestion-bot"
 ENV_FILE = Path(__file__).resolve().parent / ".env"
 TOKEN_VAR = "OM_BOT_JWT"
 APPROVERS_TEAM = "wording_approvers"
+PERSONA = "f1data_reader"
+# What agents are told (MCP get_persona_context). The search scope itself needs no telling.
+PERSONA_PROMPT = """\
+Start with the gold tables and the metrics: they are cleaned up and joined on the same ids. Searches cover only
+those at first. Gold has only the seasons with lap or pit data, so never answer an all-time question (records, career
+totals, earlier seasons) from it: that is in silver's history tables. Silver also has the details of penalties and
+the FIA's documents. For those, or when gold misses, search again with ignorePersonaScope. Searching for
+columns (entityType tableColumn) always needs it. Say which of the two an answer comes from. Descriptions say
+what to filter on and what is left out: read them first."""
 
 
 def get_or_none(api: OpenMetadataApi, path: str) -> dict | None:
@@ -135,6 +148,36 @@ def require_approval(api: OpenMetadataApi) -> bool:
     return add_admin
 
 
+def gold_first_persona() -> dict:
+    """Everyone's default persona: OpenMetadata narrows an agent's searches to its rules unless asked not to.
+
+    Only the MCP tools do that; the search in the UI stays as it is.
+    """
+    def rule(name: str, entity_type: str, query: dict | None = None) -> dict:
+        return {"id": str(uuid.uuid5(uuid.NAMESPACE_URL, f"{PERSONA}/{name}")), "name": name, "entityType": entity_type,
+                "queryFilter": json.dumps({"query": query}) if query else "", "filteredInSearch": True, "enabled": True}
+
+    in_gold = {"bool": {"filter": [{"term": {"databaseSchema.name.keyword": GOLD_DATASET}}]}}
+    return {
+        "name": PERSONA, "displayName": "f1data reader", "default": True,
+        "description": "Anyone asking questions of the data. Agents' searches start with the gold tables and the metrics.",
+        "contextDefinition": {
+            "enabled": True, "prompt": PERSONA_PROMPT,
+            "rules": [rule("Gold tables", "table", in_gold), rule("Metrics", "metric")],
+        },
+    }
+
+
+def set_persona(api: OpenMetadataApi) -> None:
+    """Create the persona, or bring its rules and prompt up to date. Who has it, and whether it's the default,
+    stay as they were set in OpenMetadata."""
+    persona = gold_first_persona()
+    stored = get_or_none(api, f"/v1/personas/name/{PERSONA}?fields=users")
+    if stored:
+        persona |= {"default": stored.get("default", False), "users": [user["id"] for user in stored.get("users") or []]}
+    api._call("PUT", "/v1/personas", persona)
+
+
 def set_env_var(text: str, name: str, value: str) -> str:
     """`text` (a .env file) with `name` set to `value`: its line replaced, or one appended."""
     lines = text.splitlines()
@@ -175,6 +218,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"{TOKEN_VAR} written to .env" + (" (new token generated)" if generated else ""))
     added = require_approval(api)
     print(f"changed descriptions wait for the team {APPROVERS_TEAM}" + (" (the admin was added to it)" if added else ""))
+    set_persona(api)
+    print("agents' searches start with the gold tables and the metrics")
     return 0
 
 
