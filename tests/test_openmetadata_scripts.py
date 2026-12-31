@@ -63,6 +63,9 @@ def test_register_apis_puts_services_then_collections_then_endpoints(scripts):
                                 "endpointURL": "https://api.openf1.org/v1/laps", "requestMethod": "GET"}
 
 
+SQL_WORDS = {"sum", "safe_divide", "avg", "count", "countif", "distinct", "if", "is", "not", "null"}
+
+
 def test_metrics_use_tables_and_columns_gold_has(scripts):
     import re
 
@@ -71,10 +74,28 @@ def test_metrics_use_tables_and_columns_gold_has(scripts):
     reports = scripts.reports
     assert set(reports.GOLD_TABLES) == {p.stem for p in (DBT / "models" / "gold").glob("*.sql")}
     for metric in reports.METRICS:
-        used = set(re.findall(r"[a-z_]+", metric.sql)) - {"sum", "safe_divide", "avg", "count", "distinct"}
+        named = r"\b((?:dim|fact)_\w+)\.(\w+)"
+        bare = re.sub(r"'[^']*'", "", re.sub(named, "", metric.sql))
+        used = set(re.findall(r"[a-z_]+", bare)) - SQL_WORDS
         assert used and used <= columns(metric.tables[0]), metric.name
-        for table, column in re.findall(r"\b((?:dim|fact)_\w+)\.(\w+)", metric.description):
+        for table, column in re.findall(named, f"{metric.sql} {metric.description}"):
             assert table in reports.GOLD_TABLES and column in columns(table), f"{metric.name}: {table}.{column}"
+        assert {t for t, _ in re.findall(named, metric.sql)} <= set(metric.tables), metric.name
+
+
+def test_every_power_bi_measure_is_a_metric(scripts):
+    import re
+
+    guide = (OM_DIR.parent / "dbt" / "BI.md").read_text(encoding="utf-8")
+    dax = "\n".join(re.findall(r"```dax\n(.*?)```", guide, re.S))
+    measures = set(re.findall(r"^(?!VAR )(\S[^=\n]*?) =", dax, re.M))
+    # needs a team picked in the report; a table, not a measure
+    assert measures - {"% vs other team", "Compare with"} == {m.label for m in scripts.reports.METRICS}
+
+
+def test_a_unit_openmetadata_lacks_goes_in_as_custom_text(scripts):
+    assert scripts.reports.unit("COUNT") == {"unitOfMeasurement": "COUNT"}
+    assert scripts.reports.unit("km/h") == {"unitOfMeasurement": "OTHER", "customUnitOfMeasurement": "km/h"}
 
 
 def test_reports_are_created_before_tables_are_attached(scripts):

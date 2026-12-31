@@ -178,8 +178,9 @@ models:
 
   - name: fact_segments
     description: >
-      A car through a corner or straight on a lap, one row each. sum(vs_field_s) / sum(field_time_s) is
-      how much slower than the field, in any grouping.
+      A car through a corner or straight on a lap, one row each: time, corner exit speed, minimum and top
+      speed, against the field's. sum(vs_field_s) / sum(field_time_s) is how much slower than the field, in
+      any grouping.
     data_tests:
       - unique:
           column_name: "format('%d/%d', lap_id, segment_id)"
