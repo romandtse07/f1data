@@ -15,13 +15,14 @@ OM_DIR = Path(__file__).parents[1] / "openmetadata"
 def scripts():
     sys.path.insert(0, str(OM_DIR))
     try:
+        import approved_wording
         import refresh
         import register_apis
         import register_reports
         import write_lake_manifest
     finally:
         sys.path.remove(str(OM_DIR))
-    return SimpleNamespace(refresh=refresh, apis=register_apis, reports=register_reports, manifest=write_lake_manifest)
+    return SimpleNamespace(wording=approved_wording, refresh=refresh, apis=register_apis, reports=register_reports, manifest=write_lake_manifest)
 
 
 def test_manifest_from_a_gcloud_listing(scripts, tmp_path):
@@ -160,11 +161,19 @@ def test_refresh_takes_the_token_from_the_environment_without_an_env_file(script
     assert scripts.refresh.settings({"OM_BOT_JWT": "jwt"}, {}, {})["OM_BOT_JWT"] == "jwt"
 
 
-def test_dbt_edges_are_pruned_and_tests_classified_only_after_the_ingestion(scripts):
+def test_published_wording_is_listed_before_any_table_changes(scripts):
+    conf = scripts.refresh.settings({}, {"OM_BOT_JWT": "jwt"}, {})
+    def order(steps, ready=True):
+        return [c[1] for c in scripts.refresh.commands(steps, conf, python="py", metadata="md", dbt_ready=ready)]
+    assert order(["dbt", "bigquery", "apis"])[:3] == ["approved_wording.py", "register_apis.py", "ingest"]
+    assert "approved_wording.py" not in order(["apis", "reports"]) + order(["bigquery"], ready=False)
+
+
+def test_approved_wording_is_listed_before_the_ingestion_and_dbt_edges_pruned_after(scripts):
     conf = scripts.refresh.settings({}, {"OM_BOT_JWT": "jwt"}, {})
     run = scripts.refresh.commands(["dbt"], conf, python="py", metadata="md", dbt_ready=True)
-    assert run == [["md", "ingest", "-c", "workflows/dbt.yaml"], ["py", "refresh.py", "--after-dbt"],
-                   ["py", "classify_tests.py"]]
+    assert run == [["py", "approved_wording.py"], ["md", "ingest", "-c", "workflows/dbt.yaml"],
+                   ["py", "refresh.py", "--after-dbt"], ["py", "classify_tests.py"]]
     assert scripts.refresh.commands(["dbt"], conf, python="py", metadata="md", dbt_ready=False) == []
 
 
@@ -234,3 +243,110 @@ def test_clear_dag_lineage_deletes_each_dags_edges_once(scripts):
         ("DELETE", "/v1/lineage/pipeline/p1/type/PipelineLineage"),
         ("DELETE", "/v1/lineage/pipeline/p2/type/PipelineLineage"),
     ]
+
+
+WORDING_MANIFEST = {
+    "nodes": {
+        "model.laps": {
+            "resource_type": "model", "database": "p", "schema": "gold", "alias": "fact_laps", "description": "Laps\n",
+            "original_file_path": "models/gold/fact_laps.sql", "patch_path": "f1data://models\\gold\\_gold.yml",
+            "columns": {"merged": {"description": "New.\n"}, "improved_since": {"description": "Ann's, corrected."}, "reworded": {"description": "Old."},
+                        "from_dbt": {"description": "Newer in the repo."}}},
+        "test.x": {"resource_type": "test"},
+    },
+    "sources": {},
+    "metrics": {"m": {"name": "net_places", "description": "Old.", "original_file_path": "models\\gold\\_gold.yml"}},
+}
+
+
+def _ingested(scripts, at=6_000_000):
+    return scripts.wording.Ingested(at, {("f1data_bigquery.p.gold.fact_laps", "improved_since"): "Ann's."})
+
+
+class WordingApi:
+    """OpenMetadata after approvals: changeSummary says who last changed each description (2.1.2)."""
+
+    def _call(self, method, path, body=None):
+        assert method == "GET"
+        if path.startswith("/v1/tables?databaseSchema=f1data_bigquery.p.gold&"):
+            texts = {"merged": "New.", "improved_since": "Ann's.", "reworded": "Better.", "from_dbt": "Old.", "undescribed": "First words."}
+            by = {"merged": "ann", "improved_since": "ann", "reworded": "ann", "from_dbt": "ingestion-bot", "undescribed": "bob", "dropped": "bob"}
+            summary = {f"columns.{c}.description": {"changedBy": who, "changedAt": 5_000_000} for c, who in by.items()}
+            summary["columns.reworded.tags"] = {"changedBy": "ann"}
+            return {"data": [{"fullyQualifiedName": "f1data_bigquery.p.gold.fact_laps", "description": "Laps",
+                              "columns": [{"name": c, "description": t} for c, t in texts.items()],
+                              "changeDescription": {"changeSummary": summary}}]}
+        if path.startswith("/v1/metrics?"):
+            by_ann = {"changeSummary": {"description": {"changedBy": "ann"}}}
+            return {"data": [{"name": "net_places", "description": "Better.", "changeDescription": by_ann},
+                             {"name": "untouched", "description": "x"}]}
+        assert path.startswith("/v1/tasks?status=Approved&")
+        laps = {"type": "table", "fullyQualifiedName": "f1data_bigquery.p.gold.fact_laps"}
+        return {"data": [
+            {"type": "RequestApproval", "about": laps, "createdBy": {"name": "ann"}, "comments": [{"message": "Asked: x?"}],
+             "resolution": {"resolvedAt": 5_000_200}},
+            {"type": "RequestApproval", "about": laps, "createdBy": {"name": "ann"}, "comments": [{"message": "Long ago"}],
+             "resolution": {"resolvedAt": 1_000_000}},
+            {"type": "RequestApproval", "about": laps, "createdBy": {"name": "ann"}, "comments": [{"message": "Just before"}],
+             "resolution": {"resolvedAt": 4_996_000}},
+            {"type": "RequestApproval", "about": {"type": "glossaryTerm", "fullyQualifiedName": "g.t"}},
+        ]}
+
+
+def test_only_peoples_wording_that_dbt_lacks_is_listed(scripts):
+    laps = "f1data_bigquery.p.gold.fact_laps"
+    found = scripts.wording.unmerged(WordingApi(), WORDING_MANIFEST, _ingested(scripts))
+    assert [(w.entity, w.column, w.text, w.by, *w.dbt) for w in found] == [
+        (laps, "reworded", "Better.", "ann", "models/gold/_gold.yml", "Old."),
+        (laps, "undescribed", "First words.", "bob", "models/gold/_gold.yml", ""),
+        ("net_places", None, "Better.", "ann", "models/gold/_gold.yml", "Old."),
+    ]
+
+
+def test_an_old_text_published_again_after_the_ingestion_counts(scripts):
+    found = scripts.wording.unmerged(WordingApi(), WORDING_MANIFEST, _ingested(scripts, at=4_000_000))
+    assert "improved_since" in [w.column for w in found]
+
+
+def test_the_question_is_shown_with_the_wording_it_led_to(scripts):
+    api = WordingApi()
+    approved = scripts.wording.suggestions(api, "Approved")
+    assert {a["entity"] for a in approved} == {"f1data_bigquery.p.gold.fact_laps"}
+    text = scripts.wording.report(
+        scripts.wording.unmerged(api, WORDING_MANIFEST, _ingested(scripts)), approved, [])
+    assert text.count("comment: Asked: x?") == 1  # ann's column, not bob's or the metric
+    assert "Long ago" not in text and "Just before" not in text
+    assert "file: dbt/models/gold/_gold.yml" in text and text.endswith("waiting for approval: 0")
+
+
+def test_what_dbt_ingested_is_remembered(scripts, tmp_path):
+    path = tmp_path / "generated" / "d.json"
+    assert scripts.wording.load_ingested(path) == (0, {})
+    scripts.wording.save_ingested(WORDING_MANIFEST, path)
+    ingested = scripts.wording.load_ingested(path).texts
+    assert ingested["f1data_bigquery.p.gold.fact_laps", "merged"] == "New." and ingested["net_places", None] == "Old."
+
+
+def test_changed_source_descriptions_are_pushed(scripts):
+    sent = []
+
+    class Api:
+        def _call(self, method, path, body=None):
+            if method == "PATCH":
+                sent.append((path, body))
+                return {}
+            return {"data": [{"id": "t", "fullyQualifiedName": "f1data_bigquery.p.bronze.openf1__laps", "description": "Laps", "columns": [
+                {"name": "own"}, {"name": "a", "description": "Theirs."}, {"name": "b"}]}]}
+
+    source = {"resource_type": "source", "database": "p", "schema": "bronze", "identifier": "openf1__laps",
+              "description": "Laps\n", "original_file_path": "models/staging/_sources.yml",
+              "columns": {"a": {"description": "Ours."}, "b": {"description": "New."}, "own": {"description": ""}}}
+    assert len(scripts.refresh.sync_source_descriptions(Api(), {"sources": {"s": source}})) == 1
+    assert sent == [("/v1/tables/t", [{"op": "replace", "path": "/columns/1/description", "value": "Ours."},
+                                      {"op": "add", "path": "/columns/2/description", "value": "New."}])]
+
+
+def test_an_approval_team_without_members_is_noticed(scripts):
+    def noticed(users):
+        return scripts.wording.without_approvers(SimpleNamespace(_call=lambda *a: {"users": users}))
+    assert noticed([]) and noticed([{"id": "x", "deleted": True}]) and not noticed([{"id": "x"}])

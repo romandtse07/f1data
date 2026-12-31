@@ -3,7 +3,8 @@
     .venv\\Scripts\\python openmetadata\\refresh.py [STEP ...] [--dry-run]
 
 Steps (all by default, in this order): apis, bigquery, lake, dbt, reports, airflow. Entities come before the
-lineage that points at them: the API endpoints, tables and containers first, then dbt's model
+lineage that points at them (and first of all, the wording people published that dbt lacks is listed, as
+the refresh overwrites it): the API endpoints, tables and containers first, then dbt's model
 lineage (deleting the model edges dbt no longer has) and its tests' dimensions, the gold tables' data
 product and metrics, then the DAGs with their declared edges.
 dbt is skipped while dbt/target has no
@@ -98,6 +99,10 @@ def for_container(value: str) -> str:
 def commands(steps, conf: dict[str, str], *, python: str, metadata: str, dbt_ready: bool) -> list[list[str]]:
     """The commands each step runs, in order. Paths are relative to openmetadata/."""
     run = []
+    if dbt_ready and {"bigquery", "dbt"} & set(steps):
+        # Before either changes a table: that ends the open suggestions on it, and dbt's text overwrites
+        # what people published.
+        run.append([python, "approved_wording.py"])
     for step in STEPS:
         if step not in steps:
             continue
@@ -201,6 +206,28 @@ def sync_metrics(api, manifest: dict) -> tuple[list[str], list[str]]:
     return changed, by_hand
 
 
+def sync_source_descriptions(api, manifest: dict) -> list[str]:
+    """Bring changed descriptions of dbt's sources (bronze) over: the ingestion only fills in empty ones."""
+    from approved_wording import dbt_descriptions
+
+    sources = dbt_descriptions({"nodes": {}, "sources": manifest["sources"], "metrics": {}})
+    changed = []
+    for schema in sorted({name.rpartition(".")[0] for name, _ in sources}):
+        path = f"/v1/tables?databaseSchema={urllib.parse.quote(schema, safe='')}&fields=columns&limit=1000"
+        for table in api._call("GET", path)["data"]:
+            name, patch = table["fullyQualifiedName"], []
+            places = [(None, "/description", table)]
+            places += [(c["name"], f"/columns/{i}/description", c) for i, c in enumerate(table.get("columns", []))]
+            for column, place, stored in places:
+                text = sources[name, column].text.strip() if (name, column) in sources else ""
+                if text and (stored.get("description") or "").strip() != text:
+                    patch.append({"op": "replace" if "description" in stored else "add", "path": place, "value": text})
+            if patch:
+                api._call("PATCH", f"/v1/tables/{table['id']}", patch)
+                changed.append(name)
+    return changed
+
+
 def tofu_outputs() -> dict[str, str]:
     """The tofu outputs, or none when tofu isn't set up here (settings then come from the environment)."""
     tofu = shutil.which("tofu")
@@ -254,10 +281,14 @@ def main(argv=None) -> int:
             print(f"deleted {len(pruned)} dbt edges the manifest no longer has")
             for source, model in pruned:
                 print(f"  {source} -> {model}")
+            print(f"updated the descriptions of {len(sync_source_descriptions(api, manifest))} source tables")
             changed, by_hand = sync_metrics(api, manifest)
             print(f"updated the description of {len(changed)} metrics")
             for line in by_hand:
                 print(f"  by hand, metric {line}")
+            from approved_wording import save_ingested
+
+            save_ingested(manifest)
         return 0
     unknown = [s for s in args.steps if s not in STEPS]
     if unknown:
