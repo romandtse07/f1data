@@ -13,8 +13,12 @@ select
   s.year,
   r.round,
   s.meeting_name as race,
-  -- Testing has no round.
-  coalesce(format('%d R%02d %s', s.year, r.round, s.meeting_name), format('%d %s', s.year, s.meeting_name)) as race_label,
+  coalesce(
+    format('%d R%02d %s', s.year, r.round, s.meeting_name),
+    -- Testing has no round, and a season can have two tests.
+    format('%d %s %d', s.year, s.meeting_name, t.test_number),
+    format('%d %s', s.year, s.meeting_name)
+  ) as race_label,
   s.circuit_short_name as circuit,
   s.country_name as country,
   s.session_type,
@@ -25,4 +29,5 @@ select
   round(s.wet_lap_share, 3) as wet_lap_share,
   s.timing_grade
 from sessions as s
-left join {{ ref('race_weekends') }} as r using (meeting_key)
+left join {{ ref('race_weekends') }} as r on r.meeting_key = s.meeting_key
+left join {{ ref('testing') }} as t on t.meeting_key = s.meeting_key

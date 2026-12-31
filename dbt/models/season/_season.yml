@@ -9,6 +9,18 @@ models:
       - name: timing_grade
         description: How far to trust its segment times (session_quality).
 
+  - name: testing
+    description: Every pre-season test, run or still to come, with which of the season's it is.
+    columns:
+      - name: meeting_key
+        data_tests: [unique, not_null]
+      - name: test_number
+        description: By date within the season, from 1.
+      - name: first_date
+        description: First day at the track, local.
+      - name: last_date
+        description: Last day at the track, local.
+
   - name: race_weekends
     description: Every race weekend, run or still to come, with its round. Not testing, nor cancelled ones.
     columns:

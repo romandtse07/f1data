@@ -1,7 +1,7 @@
 models:
   - name: dim_date
     description: >
-      Every day of the seasons the reports cover, racing or not, with what was on: race weekends and their
+      Every day of every season, racing or not, with what was on: race weekends, testing and their
       sessions. Dates are the track's own, not UTC. Runs to the end of the last season on the calendar.
     time_spine:
       standard_granularity_column: date
@@ -24,20 +24,20 @@ models:
         description: 1 for Monday to 7; sorts weekday.
       - name: period
         description: >
-          race weekend, between races, break (more than season_break_days from one race to the next, a gap left
+          race weekend, testing, between races, break (more than season_break_days from one race to the next, a gap left
           by cancelled races too) or off-season (before the season's first weekend and after its last race).
       - name: round
-        description: The race weekend's round, as in dim_session. Null outside race weekends, as are the next five.
+        description: The race weekend's round, as in dim_session. Null outside race weekends.
       - name: race
-        description: Name of the grand prix.
+        description: Name of the grand prix, or of the test. Null on other days, as are the next three.
       - name: race_label
-        description: Year, round and race, as in dim_session.
+        description: As in dim_session.
       - name: circuit
         description: Short name of the circuit.
       - name: country
-        description: Country the race is in.
+        description: Country the race or test is in.
       - name: weekend_day
-        description: Day of the race weekend, from 1.
+        description: Day of the race weekend, from 1. Null outside race weekends.
       - name: is_sprint_weekend
         description: Whether the weekend has a sprint. Null outside race weekends.
       - name: is_race_day
@@ -68,7 +68,7 @@ models:
         description: Name of the grand prix, also for its other sessions, or of the test.
       - name: race_label
         dimension: categorical
-        description: Year, round and race, which sorts in order.
+        description: Year, round and race, which sorts in order. For testing, year, name and which test of the season it was.
       - name: circuit
         dimension: categorical
         description: Short name of the circuit; the same in dim_segment.
@@ -80,7 +80,7 @@ models:
         description: "Race, Qualifying or Practice (testing too). A sprint is a Race here: keep it apart with session_name."
       - name: session_name
         dimension: categorical
-        description: Race, Sprint, Qualifying, Sprint Qualifying, Practice 1 to 3, or Day 1 to 3 in testing. A sprint's session_type is Race too.
+        description: Race, Sprint, Qualifying, Sprint Qualifying, Practice 1 to 3, or Day 1 and on in testing. A sprint's session_type is Race too.
       - name: start_utc
         description: Scheduled start, UTC.
       - name: session_date
