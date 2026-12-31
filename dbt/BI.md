@@ -11,27 +11,29 @@ The tables keep the detail and leave the choices to the report: laps are flagged
 | Table | One row per |
 |---|---|
 | `fact_segments` | car, lap, corner or straight: time, speeds, gap ahead |
-| `fact_laps` | lap: time, sectors, speed trap |
+| `fact_laps` | lap: time, sectors, speed trap, throttle and brake |
 | `fact_place_changes` | place won or lost by a car, races and sprints |
+| `fact_pit_visits` | trip through the pit lane by a car, every session |
+| `fact_battles` | car in a battle for a place, races and sprints: each battle twice, as chaser and as defender |
 | `dim_date` | day, racing or not: race weekend, sessions, breaks |
 | `dim_session` | session: race, sprint, qualifying, practice, testing |
 | `dim_entry` | car in a session: driver, team, standings, grid, finish |
 | `dim_segment` | corner or straight at a race, with what its class was decided on |
-| `dim_lap` | lap: tyre, weather, traffic, flags |
+| `dim_lap` | lap: tyre, stint, weather, traffic, flags |
 
-Every season and every session with laps is in them. Leave out what you don't want, on import or in the report.
+Every season and every session with laps or pit visits is in them. Leave out what you don't want, on import or in the report.
 
 ## Setting up the model
 
-1. Get data, Google BigQuery, dataset `gold`, the eight tables, **Import**.
+1. Get data, Google BigQuery, dataset `gold`, all its tables, **Import**.
 2. Relationships, all one to many from the dimension, cross-filter direction **single**:
 
 | From | To |
 |---|---|
-| `dim_date[date]` | `session_date` in `fact_segments`, `fact_laps`, `fact_place_changes` |
-| `dim_session[session_id]` | `fact_segments`, `fact_laps`, `fact_place_changes` |
-| `dim_entry[entry_id]` | `fact_segments`, `fact_laps`, `fact_place_changes` |
-| `dim_lap[lap_id]` | `fact_segments`, `fact_laps`, `fact_place_changes` |
+| `dim_date[date]` | `session_date` in every `fact_` table |
+| `dim_session[session_id]` | every `fact_` table |
+| `dim_entry[entry_id]` | every `fact_` table |
+| `dim_lap[lap_id]` | every `fact_` table |
 | `dim_segment[segment_id]` | `fact_segments`, `fact_place_changes` |
 
 - **To import less**, filter in Power Query, before loading, and BigQuery does the work: filter `dim_session` by
@@ -113,6 +115,7 @@ Nothing is applied for you. Without a filter, in-laps, safety car laps and cool-
 | The same by hand | `dim_lap`: `is_clean_lap`, `is_out_lap`, `is_in_lap`, `is_neutralised`, `lap_number`, `ratio_to_fastest` |
 | Tow or dirty air, per corner or straight | `fact_segments[gap_ahead_s]` (any cut-off), or `is_following` (`traffic_gap_s`) |
 | Traffic over the lap | `dim_lap[share_in_traffic]`; high behind a safety car, so add `is_neutralised` |
+| Tyre wear over a stint | `dim_lap[is_green]`, with `stint_lap` or `tyre_age` on the axis |
 | Wet | `dim_lap[is_wet]`, `is_raining`, `compound`; `dim_session[wet_lap_share]` |
 | Sessions with poor timing data | `dim_session[timing_grade]` |
 | Rivals | `dim_entry[team_season_position]`, `team` |
@@ -132,7 +135,8 @@ Nothing is applied for you. Without a filter, in-laps, safety car laps and cool-
 
 - `gap_ahead_s < 1` also takes the blanks, where nobody was ahead. Add `NOT ISBLANK ( ... )`.
 - `is_following = FALSE ()` also takes the rows where the positions can't say. Use `== FALSE ()`.
-- `is_neutralised` is blank for qualifying and practice, where it isn't known. A slicer on False drops all of them.
+- `is_neutralised` and `is_green` are blank for the few laps with no start time or no stint. A slicer on False
+  keeps only the known ones.
 - `gap_ahead_s` is blank both with nobody ahead and where the positions can't say. `is_following` is
   blank only for the second.
 
@@ -169,7 +173,7 @@ standings, which are the season's to date, not as they were at each race.
 
 - **One corner on one lap** is good to about a tenth of a second. Average over laps
   (`README.md`, "How far to trust segment_times").
-- **Full throttle** (`full_throttle_share`) reads differently from team to team: compare a car with
+- **Full throttle** (`full_throttle_share`, per lap and per segment) reads differently from team to team: compare a car with
   itself, not with others.
 - **Minimum and top speeds** are sampled a few times a second, so a short peak can be missed.
 - **Speed traps** include any tow; only the whole lap's traffic is there to filter on.
@@ -201,10 +205,21 @@ standings, which are the season's to date, not as they were at each race.
 - A change that couldn't be placed is at the `Unknown` segment. Keep those, or totals won't add up.
 - The tests `position_changes_replay` and `places_match_feed` list the races whose order is less reliable.
 
+## Pit visits and battles
+
+- Outside races `lane_duration_s` is mostly time in the garage: keep `session_type` Race for pit stop times.
+  `loss_s` is what a stop cost; compare those with `made_under` green.
+- `is_estimated` visits have no measured times. A drive-through or stop-go is `is_penalty`, not a stop.
+- A battle is in `fact_battles` once for each car. Filter `role`, or count `battle_id` distinct: a team's
+  battles as chaser that ended in `passed` are passes made, as defender places lost.
+- A filter on `dim_lap` goes by the lap a battle began on or the lap the car came in on. Leave
+  `is_representative` off these visuals: no in-lap is.
+
 ## More detail, in silver
 
 Gold is made from `silver.pace__lap_segments`, `pace__laps`, `pace__segments`, `season__sessions`,
-`season__entries`, `racecraft__race_ledger` and `racecraft__position_change_context`: the
+`season__entries`, `racecraft__race_ledger`, `racecraft__position_change_context`, `racecraft__battles`,
+`racecraft__traffic`, `strategy__stint_laps`, `strategy__lap_telemetry`, `strategy__pit_visits` and `strategy__pit_loss`: the
 same rows and values, with text keys. A gold id reads back to silver: `session_id` is `session_key`; `lap_id` is the session,
 the car in two digits and the lap in three; `change_id` is the same in both.
 

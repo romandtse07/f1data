@@ -2,20 +2,35 @@
 -- them before Spain 2023), from the out-lap each leaves in the laps. For those the times are
 -- estimates: how long after the out-lap's start a car leaves the lane, and how long it is in it,
 -- as is usual at the circuit. A car that came in to retire has no out-lap, so stays missing.
-with real as (
+-- Outside races OpenF1 gives a visit the lap the car went out on, so the in-lap is the one before.
+-- After a red flag its duration there can run from the visit before, laps driven since included.
+with lap_starts as (
+  select session_key, driver_number, lap_number, date_start
+  from {{ ref('stg_openf1__laps') }}
+),
+
+real as (
   select
     p.session_key,
     p.meeting_key,
     p.driver_number,
-    p.lap_number,
+    -- None for a car that began the session in the garage.
+    if(s.session_type = 'Race', p.lap_number, nullif(p.lap_number - 1, 0)) as lap_number,
     p.date,
-    p.lane_duration,
+    if(
+      s.session_type != 'Race'
+        and timestamp_sub(p.date, interval cast(p.lane_duration * 1000 as int64) millisecond) < i.date_start,
+      null, p.lane_duration) as lane_duration,
     p.stop_duration,
     m.circuit_key,
     s.session_type
   from {{ ref('stg_openf1__pit') }} as p
   left join {{ ref('stg_openf1__sessions') }} as s using (session_key)
   left join {{ ref('stg_openf1__meetings') }} as m on m.meeting_key = p.meeting_key
+  left join lap_starts as i
+    on i.session_key = p.session_key
+    and i.driver_number = p.driver_number
+    and i.lap_number = p.lap_number - 1
 ),
 
 laps as (

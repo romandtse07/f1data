@@ -105,7 +105,7 @@ models:
       - name: is_in_lap
         description: It ended in the pits, by the out-lap after it or, in a race, the time the car came in.
       - name: is_neutralised
-        description: Any of it under a safety car, VSC or red flag (neutralisations). Races and sprints only, null elsewhere.
+        description: Any of it under a safety car, VSC or red flag (neutralisations). Null for a lap with no start time.
       - name: share_in_traffic
         description: Share of the lap within traffic_gap_s of the car ahead (traffic), in every session; behind a safety car, all of it. Null where positions can't say.
       - name: ratio_to_fastest

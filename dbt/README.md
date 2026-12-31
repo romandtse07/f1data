@@ -129,10 +129,11 @@ Race control (`silver.race_control__*`), from OpenF1's race control messages, re
 - `penalties`: one row per penalty, with how it was served (`served_how`). A time penalty is
   served at the car's next stop if it makes one, else added to its race time. A stop is
   paired with a "PENALTY SERVED" message where there is one, else placed at the next stop
-  (`served_inferred`). For races the stewards' documents add the ones never announced, and the
-  official race time tells which were really added to it.
-- `neutralisations`: safety cars, VSCs and red flags by race control's messages, start to end.
-- `incident_fault`: who the stewards held at fault in incidents between cars in a race, from
+  (`served_inferred`). The stewards' documents add the ones never announced, grid places, fines and
+  reprimands included, and the official race time tells which were really added to it.
+- `neutralisations`: safety cars, VSCs and red flags of every session by race control's messages, start
+  to end.
+- `incident_fault`: who the stewards held at fault in incidents between cars, from
   `bronze.fia__decisions`.
 - `race_control_codes` (a seed, `seeds/race_control/`): every code the models above emit, by
   field, with what it means. The tests check each coded column against it, so a new code goes

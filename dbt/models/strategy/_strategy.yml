@@ -62,7 +62,9 @@ models:
           column_name: "format('%d/%d/%t', session_key, driver_number, date)"
     columns:
       - name: lap_number
-        description: The in-lap. OpenF1's is wrong on some stops.
+        description: >
+          The in-lap. OpenF1's is wrong on some race stops. Null for a car that began a practice or
+          qualifying in the garage.
       - name: date
         description: >
           When the car left the lane; for an estimate, the circuit's usual time after the out-lap began,
@@ -70,7 +72,7 @@ models:
       - name: lane_duration
         description: >
           Seconds in the lane; for an estimate the circuit's usual, or until the restart under a red
-          flag, so no measure of the stop.
+          flag, so no measure of the stop. Outside races, null where OpenF1's takes in laps driven before.
       - name: stop_duration
         description: Seconds stationary, where OpenF1 has it; null for an estimate.
       - name: changed_tyres
@@ -81,7 +83,8 @@ models:
 
   - name: pit_visits
     description: >
-      Race and sprint pit lane visits by time, one row each, with whether a penalty was served in it.
+      Pit lane visits of every session by time, one row each, with whether a penalty was served in it.
+      Outside races it is mostly time in the garage, and openf1_pit_from is where that data starts.
     data_tests:
       - unique:
           column_name: "format('%d/%d/%t', session_key, driver_number, lane_out)"
@@ -91,9 +94,15 @@ models:
       - name: driver_number
         data_tests: [not_null]
       - name: lane_in
-        data_tests: [not_null]
+        description: Null for a practice or qualifying visit with no usable lane_duration_s.
       - name: lane_out
         data_tests: [not_null]
+      - name: lane_duration_s
+        description: Seconds from entry to exit, garage time included; null for an estimate.
+      - name: stop_duration_s
+        description: As in pit_stops.
+      - name: changed_tyres
+        description: As in pit_stops.
       - name: loses_from
         description: From when a place lost is down to the visit, just before lane_in (pit_entry_slack_s).
       - name: loses_until
@@ -107,11 +116,10 @@ models:
       - name: made_under
         description: >
           safety_car, vsc or red_flag if the race was under one as the car came in (neutralisations),
-          else green, also when one began while it was in the lane.
+          else green, also when one began while it was in the lane. Null without lane_in.
         data_tests:
-          - not_null
           - accepted_values:
               arguments:
                 values: [green, safety_car, vsc, red_flag]
       - name: in_lap
-        description: The lap the car came in on, by the time its laps began, so not always OpenF1's lap_number.
+        description: The lap the car came in on; in races by the time its laps began, so not always OpenF1's lap_number.

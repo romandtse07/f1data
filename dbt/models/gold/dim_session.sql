@@ -1,11 +1,15 @@
--- Every session with laps: races, sprints, qualifying, practice and testing, all seasons. Every other
+-- Every session with laps or pit visits: races, sprints, qualifying, practice and testing, all seasons. Every other
 -- gold table takes its sessions from here, so nothing is left out of them that isn't left out here.
 with sessions as (
   select s.*, st.gmt_offset
   from {{ ref('sessions') }} as s
   join {{ ref('stg_openf1__sessions') }} as st using (session_key)
   -- Not yet run, or cancelled.
-  where s.session_key in (select session_key from {{ ref('laps') }})
+  where s.session_key in (
+    select session_key from {{ ref('laps') }}
+    union distinct
+    select session_key from {{ ref('pit_visits') }}
+  )
 )
 
 select

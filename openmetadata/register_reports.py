@@ -23,6 +23,7 @@ DOMAIN = "formula1"
 DATA_PRODUCT = "race_reports"
 GOLD_TABLES = (
     "dim_date", "dim_session", "dim_entry", "dim_segment", "dim_lap", "fact_segments", "fact_laps", "fact_place_changes",
+    "fact_pit_visits", "fact_battles",
 )
 
 
@@ -41,7 +42,7 @@ def entity_requests() -> list[tuple[str, dict]]:
         ("/v1/dataProducts", {
             "name": DATA_PRODUCT, "displayName": "Race reports", "domains": [DOMAIN],
             "description": "Where teams gain and lose time and places. A star schema: fact_segments, fact_laps and "
-                           "fact_place_changes, joined to dim_session, dim_entry, dim_segment and dim_lap on their "
+                           "fact_place_changes, fact_pit_visits and fact_battles, joined to dim_session, dim_entry, dim_segment and dim_lap on their "
                            "_id columns, and to dim_date on session_date. Laps are flagged, never removed, so every "
                            "filter is the report's to choose.",
         }),
