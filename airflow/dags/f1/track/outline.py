@@ -1,9 +1,9 @@
 """
 ## Track outline
 
-Builds a centerline from a race's own OpenF1 positions (f1data.track.outline), for
+Builds a centerline from a session's own OpenF1 positions (f1data.track.outline), for
 layouts where MultiViewer's outline differs from the path the feed is snapped to. One per circuit,
-MultiViewer layout and season, from that season's first race on the layout. Writes
+MultiViewer layout and season, from that season's first race on the layout, or a fallback (below). Writes
 track/outline/year=YYYY/meeting_key=N/part-0.parquet (the race's meeting), with the
 file's `method`, `layout_id` (of the MultiViewer centerline it was built on), `circuit_key` and
 `session_key` as metadata. track_segments turns the outlines into every meeting's

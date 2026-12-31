@@ -198,6 +198,16 @@ def test_an_outline_the_cars_did_not_race_on_is_refused(track, race):
         build_outline(with_pit_lane(location.filter(pa.array(~missing)), 200), *track, IDENTITY, session_key=9473)
 
 
+def test_an_outline_with_no_racing_positions_to_check_is_refused(track):
+    line, segments = track
+    field, _ = drive(line, drivers=list(range(1, 9)), laps=2, rate_hz=50.0)
+    first = pc.min(field["date"]).as_py()
+    slowed = [first + 2.5 * (d - first) for d in field["date"].to_pylist()]  # 20 m/s all the way round
+    field = field.set_column(field.schema.get_field_index("date"), "date", pa.array(slowed, field["date"].type))
+    with pytest.raises(ValueError, match="too few positions at racing speed"):
+        build_outline(field, line, segments, IDENTITY, session_key=9473)
+
+
 def test_moving_samples_drop_held_positions_and_keep_slow_corners():
     t = np.arange(12) * 0.25
     x = 100 + np.r_[np.arange(6) * 4.0, [20.0] * 3, 70.0, 74.0, 78.0]  # 16 m/s, then held, then a jump

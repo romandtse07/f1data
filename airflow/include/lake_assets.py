@@ -22,7 +22,7 @@ MULTIVIEWER_LAKE_TRACK_LAYOUT = Asset(name="multiviewer_lake_track_layout")
 TRACK_LAKE_DRAWN_LAYOUT = Asset(name="track_lake_drawn_layout")
 # bronze.track__segments and .track__centerline, rebuilt together from the layouts (native tables, not lake).
 TRACK_SEGMENTS = Asset(name="track_segments")
-# Centerlines built from a race's OpenF1 positions, one per circuit, MultiViewer layout and season.
+# Centerlines built from a session's OpenF1 positions (a race's where it can be), one per circuit, MultiViewer layout and season.
 TRACK_LAKE_OUTLINE = Asset(name="track_lake_outline")
 # Boundary passes per session, from OpenF1 telemetry placed on the MultiViewer centerline.
 TRACK_LAKE_CROSSINGS = Asset(name="track_lake_crossings")

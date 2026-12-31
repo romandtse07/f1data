@@ -1,4 +1,4 @@
-"""A centerline built from a race's own positions, with MultiViewer's segments moved onto it.
+"""A centerline built from a session's own positions (a race's, if they're complete), with MultiViewer's segments moved onto it.
 
 OpenF1 positions are snapped to a path of their own. Where MultiViewer's outline differs
 from that path by more than a shift and a rotation (track_alignment can't fix it: Shanghai,
@@ -135,6 +135,8 @@ def _from_pit_lane(car, bins, x, y, fast, enough_fast):
     Positions are in time order per car. A car was in the pit lane if its last position before, or its next
     one after, in a bin with enough racing positions was PIT_OFF_M or more from their median.
     """
+    if not enough_fast.any():
+        return np.zeros(len(x), bool)
     mx, my = (_bin_medians(bins[fast], v[fast], len(enough_fast)) for v in (x, y))
     known = enough_fast[bins]
     off = known & (np.hypot(x - mx[bins], y - my[bins]) >= PIT_OFF_M)
@@ -255,6 +257,8 @@ def build_outline(
         "layout_lap_length_m": np.full(n, layout_length),
     }, schema=OUTLINE_SCHEMA)
     gaps = alignment_gaps(np.concatenate(RX), np.concatenate(RY), xs, ys, s_new, tangent)
+    if np.isnan(gaps[1]):
+        raise ValueError(f"session {session_key}: too few positions at racing speed to check the outline against")
     if gaps[1] > MAX_STRETCH_GAP_M:
         raise ValueError(f"session {session_key}: racing positions {gaps[1]:.1f} m off the outline over a stretch")
     return outline, gaps

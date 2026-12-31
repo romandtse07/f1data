@@ -3,7 +3,7 @@
 
 Times every pass of a segment boundary in a session, per driver: OpenF1 location and car_data
 placed on the meeting's centerline of `METHOD` (f1data.track.crossings): the outline's,
-built from a race's own positions where there is one, else MultiViewer's (track_segments). Writes one
+built from a session's own positions where there is one, else MultiViewer's (track_segments). Writes one
 file per session: track/crossings/year=YYYY/session_key=N/part-0.parquet
 (bronze.track__crossings in BigQuery). dbt assigns laps and segment times from it.
 

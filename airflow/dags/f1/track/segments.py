@@ -8,7 +8,7 @@ one row per metre or so of each lap, for placing telemetry on the same scale.
 
 Both tables hold two methods per meeting:
 - segments.METHOD: MultiViewer's outline, as drawn.
-- outline.METHOD: the same segments on a centerline built from a race's positions
+- outline.METHOD: the same segments on a centerline built from a session's positions
   (track_outline), of the meeting's circuit and MultiViewer layout, from its own season
   or else the nearest (outline.choose_outline). With none yet, MultiViewer's geometry
   under that method, so every meeting has both.
