@@ -91,7 +91,14 @@ models:
         description: Share of its laps that were wet.
       - name: timing_grade
         dimension: categorical
-        description: "How far to trust its segment times: good, degraded or unusable (session_quality)."
+        description: "How far to trust its segment times: good, degraded or unusable (session_quality). Says nothing of the running order: is_order_doubtful does."
+      - name: wrong_place_share
+        description: "How often a car starts a lap in another place than OpenF1's running order has it, going by fact_place_changes; 0.01 is 1 in 100. Races and sprints only, null elsewhere, as the next two."
+      - name: wrong_order_share
+        description: "How often two cars cross the line in the other order than fact_place_changes gives, over every pair and lap."
+      - name: is_order_doubtful
+        dimension: categorical
+        description: "Either share is over its limit (places_max_wrong_share, replay_max_wrong_share): take this race's places won and lost with care."
 
   - name: dim_entry
     description: A car in a session, with its driver and team.
@@ -625,6 +632,11 @@ models:
         description: "The passing car's gap to the car ahead in the seconds before, seconds. On lap 1 or in a queue that need not be the car it passed. Null for the leader, or with no sample."
       - name: regained_at_utc
         description: When the passed car first took the place back, if it did, leaving out places won and lost within one pit visit.
+      - name: passed_at_once
+        description: "How many cars the passing car went by on track at that same instant, after lap 1. Null for any other change of place."
+      - name: is_doubtful
+        dimension: categorical
+        description: "passed_at_once is more than anyone manages (places_won_at_once): the feed, or a car we don't know was in the pit lane. Leaving these out means places no longer add up to grid less finish."
       - name: located_by
         description: How far to trust segment_id (racecraft_codes); feed_time is an estimate.
       - name: source
