@@ -204,7 +204,7 @@ models:
         dimension: categorical
         description: Under a safety car, VSC or red flag; null outside races and sprints, so keeping only false drops all of qualifying and practice.
       - name: share_in_traffic
-        description: Share of the lap within traffic_gap_s of the car ahead; only for dry green race laps.
+        description: Share of the lap within traffic_gap_s of the car ahead, in every session; behind a safety car, all of it. Null where positions can't say.
       - name: ratio_to_fastest
         description: Lap time over the session's fastest; 1 is the fastest lap.
       - name: timing_error_s
@@ -285,7 +285,7 @@ models:
           instead.
 
           - Any tow is in it, and only the whole lap's traffic is there to filter on
-            (dim_lap.share_in_traffic, dry green race laps only).
+            (dim_lap.share_in_traffic).
           - Filter dim_lap.is_representative, or in-laps, safety car laps and cool-down laps are all in.
           - Keep races, qualifying and practice apart (dim_session.session_name).
         type: simple

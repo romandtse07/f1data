@@ -230,9 +230,10 @@ models:
 
   - name: gaps_ahead
     description: >
-      The car on the road ahead at every segment boundary of a race or sprint, on whatever lap, and
+      The car on the road ahead at every segment boundary of every session, on whatever lap, and
       the time to it. None where nobody is ahead for a whole lap, in the pit lane, or in a session
-      whose positions are unusable.
+      whose positions are unusable. OpenF1 has no pit data for practice and qualifying before
+      openf1_pit_from, so cars in the pit lane beside the track can be the car ahead there.
     data_tests:
       - unique:
           column_name: "format('%d/%d/%d/%d/%t', session_key, driver_number, lap_number, segment, crossed_at)"
@@ -244,19 +245,19 @@ models:
       - name: ahead_driver_number
         data_tests: [not_null]
       - name: ahead_lap_number
-        description: Below lap_number, a car being lapped; above it, one that has lapped this car.
+        description: Null for a lap OpenF1 gives no start. In a race, below lap_number is a car being lapped, above it one that has lapped this car. Outside races, only that car's own count.
       - name: gap_s
         description: Seconds since the car ahead passed the same point.
         data_tests: [not_null]
       - name: train_position
-        description: Place in a train, cars on the same lap each within close_gap_s of the next; 1 leads it, or is alone.
+        description: Place in a train, cars on the same lap each within close_gap_s of the next; 1 leads it, or is alone. Null outside races.
       - name: train_size
-        description: Cars in that train; 1 for a car alone.
+        description: Cars in that train; 1 for a car alone. Null outside races.
 
   - name: traffic
     description: >
-      One row per green lap of a race or sprint: how much of it was run behind another car. Shares of the
-      lap's segments, not seconds.
+      One row per lap of every session with usable positions: how much of it was run behind another car.
+      Shares of the lap's segments, not seconds. Time in the pit lane counts as clear.
     data_tests:
       - unique:
           column_name: "format('%d/%d/%d', session_key, driver_number, lap_number)"
@@ -272,7 +273,7 @@ models:
       - name: share_in_traffic
         description: Within traffic_gap_s.
       - name: share_behind_lapped_cars
-        description: The part of share_in_traffic behind a car being lapped.
+        description: The part of share_in_traffic behind a car being lapped; null outside races.
 
   - name: battles
     description: >

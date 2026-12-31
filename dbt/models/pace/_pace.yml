@@ -102,7 +102,7 @@ models:
       - name: is_neutralised
         description: Any of it under a safety car, VSC or red flag (neutralisations). Races and sprints only, null elsewhere.
       - name: share_in_traffic
-        description: Share of the lap within traffic_gap_s of the car ahead (traffic); only for dry green race laps.
+        description: Share of the lap within traffic_gap_s of the car ahead (traffic), in every session; behind a safety car, all of it. Null where positions can't say.
       - name: ratio_to_fastest
         description: lap_duration over the session's fastest.
       - name: speed_trap_vs_field_kmh

@@ -268,3 +268,13 @@ def test_sprint_stints_do_not_set_max_age():
     sprint = sprint.loc[sprint["lap_number"] <= 18].assign(session_key=150, session_name="Sprint", session_laps=18)
     with_sprint = dg.fit(pd.concat([laps, sprint], ignore_index=True), fuel_s_per_lap=FUEL)
     assert with_sprint.max_age == dg.fit(laps, fuel_s_per_lap=FUEL).max_age
+
+
+def test_qualifying_and_testing_laps_are_not_fitted():
+    race = synthetic().assign(session_type="Race", session_name="Race")
+    slow = race.assign(lap_duration=race["lap_duration"] + 3 * race["tyre_age"])
+    other = [slow.assign(session_key=slow["session_key"] + 1000 * i, session_type=kind, session_name=name)
+             for i, (kind, name) in enumerate([("Qualifying", "Qualifying"), ("Practice", "Day 1")], 1)]
+    alone, mixed = dg.fit(race), dg.fit(pd.concat([race, *other], ignore_index=True))
+    assert mixed.event_slope == pytest.approx(alone.event_slope)
+    assert mixed.max_age == alone.max_age

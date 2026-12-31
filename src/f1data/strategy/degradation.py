@@ -181,12 +181,16 @@ def fit(
 ) -> DegFit:
     """Fit degradation on race laps from `stint_laps` (green ones for the wear, all for max_age).
 
+    `stint_laps` has every session: races and sprints are fitted, with practice long runs if they
+    are in it. Qualifying and testing laps are left out here.
+
     `controls=False` leaves out traffic and management, to see what they change. With
     `fuel_s_per_lap` None, the per-lap gain is estimated from the stints (see the module doc).
     """
     kw = dict(controls=controls, team_prior_laps=team_prior_laps, circuit_prior_laps=circuit_prior_laps)
     # Wear is keyed on the circuit: a lap whose meeting has no circuit can't be placed. A null
     # also turns the column to float, which would leak into the feature names.
+    laps = _fitted_sessions(laps)
     laps = laps.loc[laps[_EVENT].notna()].astype({_EVENT: "int64"}).reset_index(drop=True)
     if fuel_s_per_lap is not None:
         return _fit(laps, fuel_s_per_lap=fuel_s_per_lap, **kw)
@@ -194,6 +198,16 @@ def fit(
     if first.fuel_error is None:
         return first
     return _fit(laps, fuel_s_per_lap=FUEL_S_PER_LAP - first.fuel_error, **kw)
+
+
+def _fitted_sessions(laps: pd.DataFrame) -> pd.DataFrame:
+    """Laps of races, sprints and a race weekend's practice. Testing is session_type Practice too,
+    with sessions named "Day 1" and so on."""
+    if "session_type" in laps:
+        laps = laps.loc[laps["session_type"].isin(["Race", "Practice"])]
+    if "session_name" in laps:
+        laps = laps.loc[~laps["session_name"].str.startswith("Day ", na=False)]
+    return laps
 
 
 def long_runs(laps: pd.DataFrame) -> pd.DataFrame:

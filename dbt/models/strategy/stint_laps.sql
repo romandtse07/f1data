@@ -1,4 +1,4 @@
--- One row per lap of a race, sprint or practice session that falls in a known tyre stint: the
+-- One row per lap of any session that falls in a known tyre stint: the
 -- tyre (compound, age), the lap's place in the race, what it was run in (gap to the car ahead,
 -- weather) and how it was driven (lap_telemetry). is_green marks the laps a degradation fit can
 -- use: racing laps, not lap 1, in- or out-laps, neutralised or wet ones.
@@ -10,8 +10,6 @@ with sessions as (
     session_name,
     extract(year from date_start) as year
   from {{ ref('stg_openf1__sessions') }}
-  -- Testing days are session_type 'Practice' too, named 'Day 1' and so on.
-  where session_type = 'Race' or (session_type = 'Practice' and session_name like 'Practice%')
 ),
 
 laps as (
@@ -131,7 +129,7 @@ left join weather as w
   on w.session_key = l.session_key
   and l.date_start >= w.date
   and (l.date_start < w.next_date or w.next_date is null)
--- Practice stints sometimes overlap by a lap: the later stint keeps it. In a race an overlap
+-- Stints outside races sometimes overlap by a lap: the later stint keeps it. In a race an overlap
 -- would be the in-lap, which belongs to the stint it ends (none seen, 2024-26).
 qualify row_number() over (
   partition by l.session_key, l.driver_number, l.lap_number

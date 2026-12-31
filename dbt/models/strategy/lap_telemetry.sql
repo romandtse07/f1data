@@ -1,4 +1,4 @@
--- Per driver lap of races and practice, how it was driven, from car_data samples (a few a
+-- Per driver lap of every session, how it was driven, from car_data samples (a few a
 -- second): the share flat out, the share lifting and coasting at speed, the share braking. A
 -- driver saving tyres or energy lifts earlier: coast_share up, full_throttle_share down.
 -- Samples take the lap of the last lap start before them (a window, not a range join, which
@@ -11,10 +11,7 @@ with laps as (
     l.date_start,
     timestamp_add(l.date_start, interval cast(l.lap_duration * 1e6 as int64) microsecond) as date_end
   from {{ ref('stg_openf1__laps') }} as l
-  join {{ ref('stg_openf1__sessions') }} as s using (session_key)
-  -- Testing days are session_type 'Practice' too, named 'Day 1' and so on.
-  where (s.session_type = 'Race' or (s.session_type = 'Practice' and s.session_name like 'Practice%'))
-    and l.date_start is not null
+  where l.date_start is not null
     and l.lap_duration is not null
 ),
 

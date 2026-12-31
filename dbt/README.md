@@ -89,7 +89,7 @@ The crossings themselves are computed in Airflow (the track_crossings DAG) into
   add new ones; the `corner_names_layout_changed` test warns (without failing the build) when a
   newer layout year's corners differ from the one the rows were checked against.
 
-- Strategy (`silver.strategy__*`): `stint_laps` is every race, sprint and practice lap in a known
+- Strategy (`silver.strategy__*`): `stint_laps` is every lap, of any session, in a known
   tyre stint, with tyre age, the gap to the car ahead, weather, `lap_telemetry` (how much of the
   lap was flat out or lift-and-coast, from car_data) and `is_green` for laps a degradation fit
   can use; `neutralised_laps` finds SC, VSC and red-flag laps by the field's pace; `pit_stops`
