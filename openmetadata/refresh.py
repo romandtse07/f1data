@@ -178,23 +178,27 @@ def prune_dbt_lineage(api, parents: dict[str, set[str]]) -> list[tuple[str, str]
     return pruned
 
 
-def sync_metric_descriptions(api, manifest: dict) -> tuple[list[str], list[str]]:
+def sync_metrics(api, manifest: dict) -> tuple[list[str], list[str]]:
     """Bring changed descriptions of dbt's metrics over: the ingestion leaves one that is already there.
 
-    Returns the metrics changed, and those OpenMetadata has and dbt doesn't, which stay: they may be
-    someone's own.
+    Returns the metrics changed, and what is left to do by hand: a new label, as the bot isn't allowed to
+    rename, and metrics dbt doesn't have, which may be someone's own.
     """
-    wanted = {m["name"]: m["description"].strip() for m in manifest["metrics"].values()}
-    changed, others = [], []
+    wanted = {m["name"]: m for m in manifest["metrics"].values()}
+    changed, by_hand = [], []
     for metric in api._call("GET", "/v1/metrics?limit=1000")["data"]:
         name, current = metric["name"], metric.get("description")
         if name not in wanted:
-            others.append(name)
-        elif (current or "").strip() != wanted[name]:
-            change = {"op": "add" if current is None else "replace", "path": "/description", "value": wanted[name]}
+            by_hand.append(f"{name}: not in dbt, delete it if it was")
+            continue
+        label, description = wanted[name]["label"] or name, wanted[name]["description"].strip()
+        if metric.get("displayName") != label:
+            by_hand.append(f"{name}: rename to {label!r}")
+        if (current or "").strip() != description:
+            change = {"op": "add" if current is None else "replace", "path": "/description", "value": description}
             api._call("PATCH", f"/v1/metrics/{metric['id']}", [change])
             changed.append(name)
-    return changed, others
+    return changed, by_hand
 
 
 def tofu_outputs() -> dict[str, str]:
@@ -250,10 +254,10 @@ def main(argv=None) -> int:
             print(f"deleted {len(pruned)} dbt edges the manifest no longer has")
             for source, model in pruned:
                 print(f"  {source} -> {model}")
-            changed, others = sync_metric_descriptions(api, manifest)
+            changed, by_hand = sync_metrics(api, manifest)
             print(f"updated the description of {len(changed)} metrics")
-            if others:
-                print(f"metrics not in dbt, delete by hand if they were: {', '.join(others)}")
+            for line in by_hand:
+                print(f"  by hand, metric {line}")
         return 0
     unknown = [s for s in args.steps if s not in STEPS]
     if unknown:

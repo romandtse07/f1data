@@ -11,16 +11,24 @@ Reads OM_HOST_PORT, OM_BOT_JWT and GCP_PROJECT from the environment (README.md).
 import argparse
 import os
 import sys
+from pathlib import Path
 
+import yaml
 from om_api import DEFAULT_HOST, OpenMetadataApi
 
 from f1data.openmetadata import GOLD_DATASET, TABLE, EntityRef, bigquery_table_fqn
 
+GOLD_YML = Path(__file__).resolve().parents[1] / "dbt" / "models" / "gold" / "_gold.yml"
 DOMAIN = "formula1"
 DATA_PRODUCT = "race_reports"
 GOLD_TABLES = (
     "dim_date", "dim_session", "dim_entry", "dim_segment", "dim_lap", "fact_segments", "fact_laps", "fact_place_changes",
 )
+
+
+def gold_metrics() -> set[str]:
+    models = yaml.safe_load(GOLD_YML.read_text(encoding="utf-8"))["models"]
+    return {metric["name"] for model in models for metric in model.get("metrics", [])}
 
 
 def entity_requests() -> list[tuple[str, dict]]:
@@ -48,7 +56,8 @@ def asset_requests() -> list[tuple[str, tuple[str, ...]]]:
     ]
 
 
-def register(api, project: str) -> None:
+def register(api, project: str) -> int:
+    """Returns how many of the gold metrics were there to attach."""
     ids = {}
     for table in GOLD_TABLES:
         fqn = bigquery_table_fqn(project, GOLD_DATASET, table)
@@ -61,10 +70,14 @@ def register(api, project: str) -> None:
         if stored["description"] != body["description"]:
             change = {"op": "replace", "path": "/description", "value": body["description"]}
             api._call("PATCH", f"{path}/{stored['id']}", [change])
+    wanted = gold_metrics()
+    metrics = [{"id": m["id"], "type": "metric"} for m in api._call("GET", "/v1/metrics?limit=1000")["data"]
+               if m["name"] in wanted]
     for path, tables in asset_requests():
-        result = api.put(path, {"assets": [{"id": ids[t], "type": TABLE} for t in tables]})
+        result = api.put(path, {"assets": [{"id": ids[t], "type": TABLE} for t in tables] + metrics})
         if result.get("status", "success") != "success":
             raise RuntimeError(f"{path}: {result}")
+    return len(metrics)
 
 
 def main(argv=None) -> int:
@@ -80,8 +93,8 @@ def main(argv=None) -> int:
     token, project = os.environ.get("OM_BOT_JWT"), os.environ.get("GCP_PROJECT")
     if not token or not project:
         parser.error("set OM_BOT_JWT and GCP_PROJECT")
-    register(OpenMetadataApi(os.environ.get("OM_HOST_PORT", DEFAULT_HOST), token), project)
-    print(f"{len(GOLD_TABLES)} tables in the data product {DATA_PRODUCT}")
+    attached = register(OpenMetadataApi(os.environ.get("OM_HOST_PORT", DEFAULT_HOST), token), project)
+    print(f"{len(GOLD_TABLES)} tables and {attached} of {len(gold_metrics())} metrics in the data product {DATA_PRODUCT}")
     return 0
 
 

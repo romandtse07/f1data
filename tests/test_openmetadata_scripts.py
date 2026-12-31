@@ -78,12 +78,17 @@ def test_reports_are_created_before_tables_are_attached(scripts):
             sent.append((path, body))
             return {"status": "success"} if path.endswith("/assets/add") else {"id": "i", **body}
 
-    scripts.reports.register(Api(), "proj")
+        def _call(self, method, path, body=None):
+            return {"data": [{"id": "m1", "name": "net_places"}, {"id": "m2", "name": "by_hand"}]}
+
+    assert scripts.reports.register(Api(), "proj") == 1
     paths = [path for path, _ in sent]
     assert paths[:2] == ["/v1/domains", "/v1/dataProducts"]
     # a data product refuses tables outside its domain
     assert paths.index("/v1/domains/formula1/assets/add") < paths.index("/v1/dataProducts/race_reports/assets/add")
-    assert {"id": "dim_date", "type": "table"} in dict(sent)["/v1/dataProducts/race_reports/assets/add"]["assets"]
+    assets = dict(sent)["/v1/dataProducts/race_reports/assets/add"]["assets"]
+    assert {"id": "dim_date", "type": "table"} in assets
+    assert [a for a in assets if a["type"] == "metric"] == [{"id": "m1", "type": "metric"}]
 
 
 def test_a_changed_description_is_patched_where_put_keeps_the_old_one(scripts):
@@ -100,6 +105,8 @@ def test_a_changed_description_is_patched_where_put_keeps_the_old_one(scripts):
             return {"id": body["name"], "description": kept}
 
         def _call(self, method, path, body=None):
+            if method == "GET":
+                return {"data": []}
             patched.append((method, path, body))
 
     scripts.reports.register(Api(), "proj")
@@ -191,9 +198,10 @@ def test_prune_dbt_lineage_deletes_only_dbts_outdated_edges(scripts):
     assert deleted == ["/v1/lineage/table/old/table/model", "/v1/lineage/table/kept/table/retired"]
 
 
-def test_changed_metric_descriptions_reach_openmetadata_and_other_metrics_stay(scripts):
-    stored = [{"id": "1", "name": "same", "description": "a"}, {"id": "2", "name": "changed", "description": "old"},
-              {"id": "3", "name": "empty"}, {"id": "4", "name": "by_hand", "description": "x"}]
+def test_changed_metric_descriptions_reach_openmetadata_and_the_rest_is_listed(scripts):
+    stored = [{"id": "1", "name": "same", "displayName": "Same", "description": "a"},
+              {"id": "2", "name": "changed", "displayName": "Old", "description": "old"},
+              {"id": "3", "name": "empty", "displayName": "empty"}, {"id": "4", "name": "by_hand", "description": "x"}]
     sent = []
 
     class Api:
@@ -202,9 +210,10 @@ def test_changed_metric_descriptions_reach_openmetadata_and_other_metrics_stay(s
                 return {"data": stored}
             sent.append((method, path, body))
 
-    metrics = {"same": "a\n", "changed": "new\n", "empty": "b"}
-    manifest = {"metrics": {f"metric.f1data.{k}": {"name": k, "description": v} for k, v in metrics.items()}}
-    assert scripts.refresh.sync_metric_descriptions(Api(), manifest) == (["changed", "empty"], ["by_hand"])
+    metrics = [("same", "Same", "a\n"), ("changed", "New", "new\n"), ("empty", None, "b")]
+    manifest = {"metrics": {n: {"name": n, "label": label, "description": d} for n, label, d in metrics}}
+    assert scripts.refresh.sync_metrics(Api(), manifest) == (
+        ["changed", "empty"], ["changed: rename to 'New'", "by_hand: not in dbt, delete it if it was"])
     assert sent == [
         ("PATCH", "/v1/metrics/2", [{"op": "replace", "path": "/description", "value": "new"}]),
         ("PATCH", "/v1/metrics/3", [{"op": "add", "path": "/description", "value": "b"}]),
