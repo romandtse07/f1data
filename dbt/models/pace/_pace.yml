@@ -38,6 +38,11 @@ models:
               arguments:
                 to: ref('sessions')
                 field: session_key
+      - name: entered_at
+        description: When it starts by the positions alone, the time segment_times is keyed on. Use crossed_at to compare cars.
+      - name: crossed_at
+        description: When it starts, by speed_fit where there is one, as time_s and gap_ahead_s go by. Two cars' at the same segment give the gap between them.
+        data_tests: [not_null]
       - name: time_s
         description: By speed_fit (segment_times). Good over many laps; a single one only to about a tenth.
       - name: field_time_s

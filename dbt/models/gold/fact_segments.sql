@@ -6,7 +6,7 @@ select
   {{ entry_id('l.session_key', 'l.driver_number') }} as entry_id,
   {{ segment_id('g.meeting_key', 'g.segment_order') }} as segment_id,
   -- With dim_lap's lap_start_utc, the time to look for in a replay.
-  timestamp_diff(f.entered_at, l.date_start, microsecond) / 1000000 as seconds_into_lap,
+  timestamp_diff(f.crossed_at, l.date_start, microsecond) / 1000000 as seconds_into_lap,
   f.time_s,
   f.field_time_s,
   f.vs_field_s,

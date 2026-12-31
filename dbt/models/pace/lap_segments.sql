@@ -36,20 +36,26 @@ field as (
   window same as (partition by session_key, segment, compared_on)
 ),
 
+-- When each segment starts, by the better time where there is one: what time_s and the gaps go by.
+crossings as (
+  select
+    session_key,
+    driver_number,
+    lap_number,
+    segment,
+    linear,
+    coalesce(speed_fit, linear) as crossed_at
+  from {{ ref('track_crossings') }}
+  where method = '{{ var('centerline_method') }}'
+),
+
 -- The car on the road ahead as each segment starts, whatever lap it is on, as gaps_ahead has it for
 -- races. Cars in the pit lane give no tow.
 on_track as (
-  select
-    c.session_key,
-    c.driver_number,
-    c.lap_number,
-    c.segment,
-    c.linear,
-    coalesce(c.speed_fit, c.linear) as crossed_at
-  from {{ ref('track_crossings') }} as c
+  select c.*
+  from crossings as c
   join {{ ref('session_quality') }} as q using (session_key)
-  where c.method = '{{ var('centerline_method') }}'
-    and q.grade != 'unusable'
+  where q.grade != 'unusable'
     and not exists (
       select 1 from {{ ref('pit_stops') }} as p
       where p.session_key = c.session_key
@@ -79,6 +85,7 @@ select
   format('%d-%d', t.meeting_key, t.segment) as segment_key,
   t.session_key,
   t.entered_at,
+  c.crossed_at,
   t.speed_fit_s as time_s,
   if(t.speed_fit_s is null, null, f.time_s) as field_time_s,
   t.speed_fit_s - f.time_s as vs_field_s,
@@ -102,6 +109,12 @@ left join field as f
   on f.session_key = t.session_key
   and f.segment = t.segment
   and f.compared_on = t.compared_on
+left join crossings as c
+  on c.session_key = t.session_key
+  and c.driver_number = t.driver_number
+  and c.lap_number = t.lap_number
+  and c.segment = t.segment
+  and c.linear = t.entered_at
 left join ahead as a
   on a.session_key = t.session_key
   and a.driver_number = t.driver_number
