@@ -677,9 +677,11 @@ models:
 
   - name: fact_pit_visits
     description: >
-      Every trip through the pit lane, one row each, in every session. Outside races it is mostly time in the
-      garage. OpenF1 has none for practice and qualifying before openf1_pit_from; missing race stops are
-      estimated from the out-laps (is_estimated).
+      Every pit stop and other trip through the pit lane, one row each, in every session, with how long it
+      took: the pit stop time standing still (stop_duration_s), the whole time in the pit lane
+      (lane_duration_s) and what a race stop cost (loss_s). Outside races it is mostly time in the garage.
+      OpenF1 has none for practice and qualifying before openf1_pit_from; missing race stops are estimated
+      from the out-laps (is_estimated).
     semantic_model: true
     primary_entity: pit_visit
     agg_time_dimension: session_date

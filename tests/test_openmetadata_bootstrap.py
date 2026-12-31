@@ -6,6 +6,7 @@ import json
 import sys
 import urllib.error
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -134,3 +135,34 @@ def test_a_team_with_members_keeps_them_and_an_empty_one_gets_the_admin(bootstra
     fake.users = []
     assert bootstrap.require_approval(api) is True
     assert ("PATCH", "/v1/teams/team1") in fake.writes()
+
+
+def test_agents_search_gold_and_the_metrics_first(bootstrap):
+    persona = bootstrap.gold_first_persona()
+    assert persona["default"] is True
+    context = persona["contextDefinition"]
+    assert len(context["prompt"]) <= 8000  # OpenMetadata's limit
+    tables, metrics = context["rules"]
+    assert json.loads(tables["queryFilter"])["query"]["bool"]["filter"] == [{"term": {"databaseSchema.name.keyword": "gold"}}]
+    assert (metrics["entityType"], metrics["queryFilter"]) == ("metric", "")
+    assert all(rule["filteredInSearch"] for rule in context["rules"])
+    assert context == bootstrap.gold_first_persona()["contextDefinition"]  # the same ids on every run
+
+
+def test_a_persona_already_there_keeps_its_users_and_default(bootstrap):
+    sent = []
+
+    def api(stored):
+        def call(method, path, body=None):
+            if method == "GET":
+                if stored is None:
+                    raise urllib.error.HTTPError(path, 404, "Not Found", {}, None)
+                return stored
+            sent.append((method, path, body))
+        return SimpleNamespace(_call=call)
+
+    bootstrap.set_persona(api(None))
+    assert sent[-1][:2] == ("PUT", "/v1/personas") and sent[-1][2] == bootstrap.gold_first_persona()
+    bootstrap.set_persona(api({"default": False, "users": [{"id": "u1", "type": "user"}]}))
+    assert sent[-1][2]["default"] is False and sent[-1][2]["users"] == ["u1"]
+    assert sent[-1][2]["contextDefinition"] == bootstrap.gold_first_persona()["contextDefinition"]
