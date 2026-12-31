@@ -6,19 +6,22 @@
 It asks for the admin password (never stored), then writes the bot's token into .env as
 OM_BOT_JWT, generating one only if the bot has none or its own is about to expire. It also makes
 people's changes to the descriptions of tables, columns and metrics wait for approval, and agents'
-searches start with the gold tables and the metrics.
+searches start with the gold tables and the metrics. OM_REVIEWER_JWT in .env is the token of the account
+suggestions.py works through those changes with.
 """
 import argparse
 import base64
 import getpass
 import json
 import os
+import secrets
 import sys
 import time
 import urllib.error
 import urllib.parse
 import uuid
 from pathlib import Path
+from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -32,6 +35,23 @@ BOT = "ingestion-bot"
 ENV_FILE = Path(__file__).resolve().parent / ".env"
 TOKEN_VAR = "OM_BOT_JWT"
 APPROVERS_TEAM = "wording_approvers"
+
+
+class Account(NamedTuple):
+    """An account suggestions.py works as. Not a bot: OpenMetadata doesn't show those what other people suggest, or
+    let them ask for anything (2.1.2)."""
+
+    name: str
+    display_name: str
+    description: str
+    token_var: str  # in .env
+
+
+REVIEWER = Account("wording-reviewer", "Wording reviewer", "openmetadata/suggestions.py: reviews what people suggest, "
+                   "and approves wording that dbt has and requests that are built.", "OM_REVIEWER_JWT")
+# Files requests, as nobody can approve their own.
+REQUESTER = Account("suggestion-box", "Suggestion box", "openmetadata/suggestions.py: files requests for the people "
+                    "named in them.", "OM_REQUESTER_JWT")
 PERSONA = "f1data_reader"
 # What agents are told (MCP get_persona_context). The search scope itself needs no telling.
 PERSONA_PROMPT = """\
@@ -52,11 +72,11 @@ def get_or_none(api: OpenMetadataApi, path: str) -> dict | None:
         raise
 
 
-def login(host: str, password: str, urlopen=None) -> OpenMetadataApi:
-    """An API client holding the admin's session token."""
+def login(host: str, password: str, urlopen=None, email: str = ADMIN_EMAIL) -> OpenMetadataApi:
+    """An API client holding the session token of the admin, or of another account."""
     anonymous = OpenMetadataApi(host, "", **({"urlopen": urlopen} if urlopen else {}))
     reply = anonymous._call("POST", "/v1/users/login", {
-        "email": ADMIN_EMAIL, "password": base64.b64encode(password.encode()).decode(),
+        "email": email, "password": base64.b64encode(password.encode()).decode(),
     })
     return OpenMetadataApi(host, reply["accessToken"], **({"urlopen": urlopen} if urlopen else {}))
 
@@ -148,6 +168,51 @@ def require_approval(api: OpenMetadataApi) -> bool:
     return add_admin
 
 
+def account_token(api: OpenMetadataApi, account: Account, current: str | None, urlopen=None) -> tuple[str, bool]:
+    """The account's access token: `current` if it still works, else a new one, making the account if it
+    isn't there. Its password is random and never kept. (token, generated)"""
+    more = {"urlopen": urlopen} if urlopen else {}
+    email = f"{account.name}@{ADMIN_EMAIL.split('@')[1]}"
+    user = get_or_none(api, f"/v1/users/name/{account.name}")
+    generated = user is None or not _works(OpenMetadataApi(api.host, current or "", **more), account)
+    if generated:
+        password = f"Aa1!{secrets.token_urlsafe(24)}"
+        if user is None:
+            api._call("POST", "/v1/users", {
+                "name": account.name, "displayName": account.display_name, "email": email, "isAdmin": False,
+                "description": account.description,
+                "createPasswordType": "ADMIN_CREATE", "password": password, "confirmPassword": password})
+        else:
+            api._call("PUT", "/v1/users/changePassword", {
+                "username": account.name, "requestType": "USER", "newPassword": password, "confirmPassword": password})
+        session = login(api.host, password, urlopen, email)
+        old = [token["token"] for token in session._call("GET", "/v1/users/security/token").get("data") or []]
+        if old:
+            session._call("PUT", "/v1/users/security/token/revoke", {"tokenIds": old})
+        current = session._call("PUT", "/v1/users/security/token", {
+            "tokenName": "suggestions.py", "JWTTokenExpiry": "Unlimited"})["jwtToken"]
+    return current, generated
+
+
+def join_approvers(api: OpenMetadataApi, account: Account) -> None:
+    user = api._call("GET", f"/v1/users/name/{account.name}")
+    team = api._call("GET", f"/v1/teams/name/{APPROVERS_TEAM}?fields=users")
+    if user["id"] not in [member["id"] for member in members(team)]:
+        api._call("PATCH", f"/v1/teams/{team['id']}", [
+            {"op": "add", "path": "/users/-", "value": {"id": user["id"], "type": "user"}}])
+
+
+def _works(api: OpenMetadataApi, account: Account) -> bool:
+    if not api.token:
+        return False
+    try:
+        return api._call("GET", "/v1/users/loggedInUser")["name"] == account.name
+    except urllib.error.HTTPError as e:
+        if e.code == 401:
+            return False
+        raise
+
+
 def gold_first_persona() -> dict:
     """Everyone's default persona: OpenMetadata narrows an agent's searches to its rules unless asked not to.
 
@@ -190,6 +255,10 @@ def set_env_var(text: str, name: str, value: str) -> str:
     return "\n".join(lines) + "\n"
 
 
+def read_env_var(text: str, name: str) -> str | None:
+    return next((line.split("=", 1)[1].strip() for line in text.splitlines() if line.split("=", 1)[0].strip() == name), None)
+
+
 def _new_password() -> str:
     while True:
         new = getpass.getpass("New admin password: ")
@@ -218,6 +287,13 @@ def main(argv: list[str] | None = None) -> int:
     print(f"{TOKEN_VAR} written to .env" + (" (new token generated)" if generated else ""))
     added = require_approval(api)
     print(f"changed descriptions wait for the team {APPROVERS_TEAM}" + (" (the admin was added to it)" if added else ""))
+    for account in (REVIEWER, REQUESTER):
+        text = ENV_FILE.read_text(encoding="utf-8")
+        token, generated = account_token(api, account, read_env_var(text, account.token_var))
+        if generated:
+            ENV_FILE.write_text(set_env_var(text, account.token_var, token), encoding="utf-8")
+        print(f"account {account.name} is ready" + (f"; {account.token_var} written to .env" if generated else ""))
+    join_approvers(api, REVIEWER)
     set_persona(api)
     print("agents' searches start with the gold tables and the metrics")
     return 0

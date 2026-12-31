@@ -77,6 +77,8 @@ def settings(environ: dict[str, str], env_file: dict[str, str], tofu: dict[str, 
 
 
 SECRETS = ("OM_BOT_JWT", "AIRFLOW_DB_PASSWORD")
+# In .env for suggestions.py only; no command here gets it.
+WITHHELD = ("OM_REVIEWER_JWT", "OM_REQUESTER_JWT")
 # What each step's commands and workflows read.
 NEEDS = {
     "apis": ("OM_HOST_PORT", "OM_BOT_JWT"),
@@ -315,7 +317,7 @@ def main(argv=None) -> int:
         for command in run:
             print(" ".join(command))
         return 0
-    env = os.environ | conf
+    env = {name: value for name, value in (os.environ | conf).items() if name not in WITHHELD}
     (HERE / "generated").mkdir(exist_ok=True)
     if "airflow" in (steps):
         image = subprocess.run(["docker", "image", "inspect", IMAGE], capture_output=True, check=False)

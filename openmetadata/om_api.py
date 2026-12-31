@@ -42,6 +42,8 @@ class OpenMetadataApi:
         request = urllib.request.Request(f"{self.host}{path}", data=data, method=method, headers=headers)
         with self.urlopen(request) as response:
             raw = response.read()
+        if path.endswith("/changePassword"):  # answers with a sentence
+            return {}
         return json.loads(raw) if raw else {}
 
     def entity_id(self, ref: EntityRef) -> str | None:
