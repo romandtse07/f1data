@@ -101,7 +101,7 @@ described as (
     if(t.compound in ('INTERMEDIATE', 'WET'), true, w.rainfall) as is_wet,
     coalesce(l.is_pit_out_lap, false) as is_out_lap,
     coalesce(l.is_before_out_lap, false) or p.lap_number is not null as is_in_lap,
-    if(l.session_type = 'Race' and l.date_start is not null, n.lap_number is not null, null) as is_neutralised,
+    if(l.date_start is not null, n.lap_number is not null, null) as is_neutralised,
     tr.share_in_traffic,
     c.timing_error_s,
     coalesce(c.is_clean_lap, false) as is_clean_lap,

@@ -1,4 +1,4 @@
--- Who the stewards held at fault, one row per car and incident between cars in a race or sprint,
+-- Who the stewards held at fault, one row per car and incident between cars in a session,
 -- from their decisions (bronze.fia__decisions). Only what they ruled on: a car taken out in an
 -- incident they never looked at has no row.
 with decisions as (
@@ -18,9 +18,8 @@ with decisions as (
   -- The title rarely names a race, so the documents' own session_key is mostly null.
   join {{ ref('stg_openf1__sessions') }} as s
     on s.meeting_key = doc.meeting_key and s.session_name = d.session
-  where s.session_type = 'Race'
-    and d.outcome in ('penalty', 'no_further_action')
-    and doc.offence in ('collision', 'driving', 'leaving_track_advantage', 'unsafe_release')
+  where d.outcome in ('penalty', 'no_further_action')
+    and doc.offence in ('collision', 'driving', 'leaving_track_advantage', 'unsafe_release', 'impeding')
 ),
 
 -- incident_time is local, to the minute; the session gives the day and the offset.

@@ -7,6 +7,8 @@ select
   l.stint_number,
   l.compound,
   l.tyre_age,
+  st.stint_lap,
+  st.stint_length,
   l.track_temperature,
   l.air_temperature,
   l.is_raining,
@@ -15,11 +17,17 @@ select
   l.is_in_lap,
   l.is_neutralised,
   l.share_in_traffic,
+  t.share_close,
+  t.share_behind_lapped_cars,
   l.ratio_to_fastest,
   l.timing_error_s,
   l.is_clean_lap,
-  l.is_representative
+  l.is_representative,
+  st.is_green
 from {{ ref('laps') }} as l
 join {{ ref('dim_session') }} as s on s.session_id = l.session_key
+left join {{ ref('stint_laps') }} as st using (session_key, driver_number, lap_number)
+left join {{ ref('traffic') }} as t using (session_key, driver_number, lap_number)
 union all
-select 0, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null
+select 0, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+  null, null, null, null, null

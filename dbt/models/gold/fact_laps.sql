@@ -11,6 +11,14 @@ select
   l.speed_trap_kmh,
   l.speed_trap_vs_field_kmh,
   l.intermediate_1_kmh,
-  l.intermediate_2_kmh
+  l.intermediate_2_kmh,
+  t.max_kmh,
+  t.full_throttle_share,
+  t.coast_share,
+  t.brake_share,
+  st.gap_ahead_avg_s,
+  st.gap_ahead_min_s
 from {{ ref('laps') }} as l
 join {{ ref('dim_session') }} as s on s.session_id = l.session_key
+left join {{ ref('lap_telemetry') }} as t using (session_key, driver_number, lap_number)
+left join {{ ref('stint_laps') }} as st using (session_key, driver_number, lap_number)

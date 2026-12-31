@@ -56,8 +56,9 @@ models:
 
   - name: penalties
     description: >
-      One row per penalty a car in the session was given, from race control's messages and, for a
-      race or sprint, the stewards' documents, with how it was served. A time penalty
+      One row per penalty a car in the session was given, from race control's messages and
+      the stewards' documents, with how it was served. A team's fine that names no car isn't here, nor a
+      decision that names no session: see bronze.fia__decisions. A time penalty
       is served at the car's next stop if it makes one, else added to its race time; a
       drive-through or stop-go is served in the pit lane. A served penalty costs time on the
       serving stop's in-lap and out-lap (affected_laps).
@@ -76,7 +77,7 @@ models:
         description: >
           pit_stop (a time penalty held at a stop), pit_lane (drive-through or stop-go),
           race_time (added to the result), not_added (the official race time doesn't have it),
-          disqualified, not_served (reprimand, warning).
+          disqualified, grid (at the start of a race), next_race (given outside one), not_served (nothing to serve, or suspended).
         data_tests:
           - not_null
           - in_race_control_codes:
@@ -99,6 +100,15 @@ models:
           make it (unserved_drive_through_s, unserved_stop_go_s).
       - name: laps_deducted
         description: Laps taken off for a lap penalty.
+      - name: grid_places
+        description: Places lost, for a grid penalty.
+      - name: fine_eur
+        description: Euros, for a fine.
+      - name: penalty_points
+        description: Points on the driver's licence.
+      - name: is_suspended
+        description: Only applies if the car or driver offends again.
+        data_tests: [not_null]
       - name: imposed_at
         description: When race control announced it; null for one only a document has.
       - name: document
@@ -138,8 +148,8 @@ models:
 
   - name: neutralisations
     description: >
-      Safety cars, VSCs and red flags of a race or sprint, by race control's messages, one row
-      each. By time, where strategy's neutralised_laps goes by the field's lap times.
+      Safety cars, VSCs and red flags of every session, by race control's messages, one row
+      each. Practice includes race control's tests of them. By time, where strategy's neutralised_laps goes by the field's lap times.
     data_tests:
       - unique:
           column_name: "format('%d/%s/%t', session_key, neutralisation_type, started_at)"
@@ -154,14 +164,14 @@ models:
               arguments:
                 field: neutralisation_type
       - name: race_lap_number
-        description: The leader's lap when it began.
+        description: The leader's lap when it began; null outside races.
       - name: ended_at
-        description: When the field could race again; null if the messages never say.
+        description: When the cars could run again; null if the messages never say.
 
   - name: incident_fault
     description: >
-      Who the stewards held at fault, one row per car and incident between cars in a race or
-      sprint (collisions, driving, leaving the track for an advantage, unsafe releases). Only what
+      Who the stewards held at fault, one row per car and incident between cars in a
+      session (collisions, driving, leaving the track for an advantage, unsafe releases, impeding). Only what
       they ruled on: a car taken out in an incident with no decision has no row.
     data_tests:
       - unique:

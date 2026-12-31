@@ -1,4 +1,4 @@
--- When a race or sprint was neutralised, from race control's messages: a safety car or VSC from
+-- When a session was neutralised, from race control's messages: a safety car or VSC from
 -- its deployment until TRACK CLEAR, a red flag until the session is started again (or
 -- the last call for a standing or rolling start soon after: an extra formation lap calls another). One that turns
 -- into another ends there (a VSC into a safety car, either into a red flag). ended_at is null
@@ -7,6 +7,8 @@
 with messages as (
   select
     rc.session_key,
+    s.session_type,
+    s.date_end as session_ends_at,
     rc.meeting_key,
     rc.date,
     rc.lap_number,
@@ -19,10 +21,22 @@ with messages as (
       when rc.category = 'SessionStatus' and rc.message = 'SESSION STARTED' then 'started'
       when rc.message in ('STANDING START', 'ROLLING START') then 'start_called'
       when rc.flag = 'CHEQUERED' then 'finished'
+      when s.session_type != 'Race' and rc.category = 'SessionStatus' and rc.message = 'SESSION FINISHED' then 'finished'
+      when s.session_type != 'Race' and rc.message like '%WILL NOT BE RESUMED%' then 'finished'
     end as event
   from {{ ref('stg_openf1__race_control') }} as rc
   join {{ ref('stg_openf1__sessions') }} as s using (session_key)
-  where s.session_type = 'Race'
+),
+
+-- Whether the running was over by each message: qualifying has a chequered flag for each part.
+running as (
+  select
+    *,
+    coalesce(last_value(if(event in ('finished', 'started'), event, null) ignore nulls) over (
+      partition by session_key order by unix_micros(date) range between unbounded preceding and current row
+    ) = 'finished', false) as is_over
+  from messages
+  where event is not null
 ),
 
 neutralised as (
@@ -32,8 +46,12 @@ neutralised as (
     m.event as neutralisation_type,
     m.date as started_at,
     m.lap_number as race_lap_number,
-    min(e.date) as ended_at
-  from messages as m
+    -- Some practices have no message at the end.
+    coalesce(
+      min(e.date),
+      if(m.session_type != 'Race' and m.session_ends_at > m.date, m.session_ends_at, null)
+    ) as ended_at
+  from running as m
   left join messages as e
     on e.session_key = m.session_key
     and e.date > m.date
@@ -45,11 +63,8 @@ neutralised as (
     )
   where m.event in ('vsc', 'safety_car', 'red_flag')
     -- A red flag after the chequered flag stops nothing.
-    and not exists (
-      select 1 from messages as f
-      where f.session_key = m.session_key and f.event = 'finished' and f.date <= m.date
-    )
-  group by 1, 2, 3, 4, 5
+    and not m.is_over
+  group by 1, 2, 3, 4, 5, m.session_type, m.session_ends_at
 ),
 
 -- The next red flag: a start called after it is that one's.
@@ -73,6 +88,8 @@ from in_order as n
 left join messages as c
   on c.session_key = n.session_key
   and c.event = 'start_called'
+  -- Practice starts are called too.
+  and c.session_type = 'Race'
   and c.date between n.ended_at and timestamp_add(n.ended_at, interval {{ var('red_start_called_s') }} second)
   and (n.next_red_flag_at is null or c.date < n.next_red_flag_at)
 group by n.session_key, n.meeting_key, n.neutralisation_type, n.started_at, n.race_lap_number, n.ended_at

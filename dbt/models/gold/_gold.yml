@@ -50,7 +50,7 @@ models:
         description: Days until the next grand prix, 0 on race day. Null after the last one on the calendar.
 
   - name: dim_session
-    description: Every session with laps, practice and testing included, all seasons. Filter it by session_name; nothing is left out for you.
+    description: Every session with laps or pit visits, practice and testing included, all seasons. Filter it by session_name; nothing is left out for you.
     semantic_model: true
     columns:
       - name: session_id
@@ -185,6 +185,10 @@ models:
         description: SOFT, MEDIUM, HARD, INTERMEDIATE or WET, by the meeting's own names, not Pirelli's C-numbers. Can be UNKNOWN.
       - name: tyre_age
         description: Laps on the set at the start of this lap, counting earlier use.
+      - name: stint_lap
+        description: "Which lap of the stint it is, from 1. Null where OpenF1 has no stint for the lap, as stint_length."
+      - name: stint_length
+        description: "Laps in the whole stint. Null for one still running."
       - name: track_temperature
         description: Celsius, as the lap began.
       - name: air_temperature
@@ -202,9 +206,13 @@ models:
         description: It ended in the pits.
       - name: is_neutralised
         dimension: categorical
-        description: Under a safety car, VSC or red flag; null outside races and sprints, so keeping only false drops all of qualifying and practice.
+        description: "Under a safety car, VSC or red flag at some point, in any session; in practice that takes in race control's tests of them. Null for a lap with no start time."
       - name: share_in_traffic
         description: Share of the lap within traffic_gap_s of the car ahead, in every session; behind a safety car, all of it. Null where positions can't say.
+      - name: share_close
+        description: "The same within close_gap_s: right behind."
+      - name: share_behind_lapped_cars
+        description: "The part of share_in_traffic behind a car being lapped; null outside races."
       - name: ratio_to_fastest
         description: Lap time over the session's fastest; 1 is the fastest lap.
       - name: timing_error_s
@@ -215,6 +223,9 @@ models:
       - name: is_representative
         dimension: categorical
         description: A lap fit to compare cars on, ready made (laps); the other flags are for choosing your own.
+      - name: is_green
+        dimension: categorical
+        description: "Fit for judging tyre wear: a timed dry lap on slicks, not lap 1, an in-lap or an out-lap, nor one the whole race ran slow. Null where OpenF1 has no stint for the lap. In practice and qualifying, push laps and cool-down laps are both in it."
 
   - name: fact_laps
     description: Lap times and speed traps, one row a lap.
@@ -276,6 +287,18 @@ models:
         description: Speed at the first intermediate point.
       - name: intermediate_2_kmh
         description: Speed at the second intermediate point.
+      - name: max_kmh
+        description: "Highest speed on the lap, by OpenF1's samples a few times a second."
+      - name: full_throttle_share
+        description: "Share of the lap flat out. Reads differently from team to team: compare a car with itself. Null for a lap with no time, as the next two."
+      - name: coast_share
+        description: "Share of the lap off both pedals at speed: lifting and coasting, to save tyres, fuel or energy."
+      - name: brake_share
+        description: "Share of the lap on the brakes."
+      - name: gap_ahead_avg_s
+        description: "Average gap to the car one place ahead over the lap, by OpenF1's intervals, races and sprints only. That car need not be the next on the road: fact_segments.gap_ahead_s is."
+      - name: gap_ahead_min_s
+        description: "The smallest that gap was over the lap."
     metrics:
       - name: speed_trap_vs_field
         label: Speed trap vs field
@@ -651,3 +674,183 @@ models:
         type: simple
         agg: sum
         expr: if(places = -1, 1, 0)
+
+  - name: fact_pit_visits
+    description: >
+      Every trip through the pit lane, one row each, in every session. Outside races it is mostly time in the
+      garage. OpenF1 has none for practice and qualifying before openf1_pit_from; missing race stops are
+      estimated from the out-laps (is_estimated).
+    semantic_model: true
+    primary_entity: pit_visit
+    agg_time_dimension: session_date
+    data_tests:
+      - unique:
+          column_name: "format('%d/%t', entry_id, lane_out_utc)"
+    columns:
+      - name: session_id
+        entity: {type: foreign, name: session}
+        description: "Joins dim_session."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_session')
+                field: session_id
+      - name: session_date
+        description: "Joins dim_date: the day at the track."
+        granularity: day
+        dimension: {type: time}
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date
+      - name: entry_id
+        entity: {type: foreign, name: entry}
+        description: "Joins dim_entry: the car."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_entry')
+                field: entry_id
+      - name: lap_id
+        entity: {type: foreign, name: lap}
+        description: "Joins dim_lap: the lap the car came in on. 0 where that is not known."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_lap')
+                field: lap_id
+      - name: lane_in_utc
+        description: "When it entered the pit lane, UTC. Null in practice and qualifying where OpenF1 has no usable time in the lane."
+      - name: lane_out_utc
+        description: "When it left the pit lane, UTC."
+        data_tests: [not_null]
+      - name: lane_duration_s
+        description: "Seconds from pit entry to exit, garage time included. Null for an estimate."
+      - name: stop_duration_s
+        description: "Seconds stationary, where OpenF1 has it."
+      - name: loss_s
+        description: "What a race stop cost, seconds: the in-lap and out-lap against the field's middle time on the same two laps, so a stop under a safety car comes out cheap. Null outside races, where the tyres weren't changed, and for the odd stop OpenF1 has on another lap."
+      - name: changed_tyres
+        dimension: categorical
+        description: "A new stint began with the out-lap."
+      - name: compound_before
+        description: "The tyre it came in on; race stops with a loss_s only."
+      - name: compound_after
+        description: "The tyre it left on; race stops with a loss_s only."
+      - name: made_under
+        dimension: categorical
+        description: "What the session was under as the car came in: green, safety_car, vsc or red_flag. Null without lane_in_utc."
+      - name: is_penalty
+        dimension: categorical
+        description: "A drive-through or stop-go, no stop for tyres."
+      - name: holds_time_penalty
+        description: "A stop that also held the car for a time penalty."
+      - name: is_estimated
+        dimension: categorical
+        description: "Not in OpenF1's pit data: lane_in_utc and lane_out_utc are only about right."
+        data_tests: [not_null]
+
+  - name: fact_battles
+    description: >
+      Every spell of a car close behind another for the place, battle_min_laps laps running or more, in races and
+      sprints. Each battle is here twice, once for each car (role): count battle_id distinct, or pick one role.
+    semantic_model: true
+    primary_entity: battle
+    agg_time_dimension: session_date
+    data_tests:
+      - unique:
+          column_name: "format('%s/%s', battle_id, role)"
+    columns:
+      - name: battle_id
+        description: "The battle, on both cars' rows: the session, the chaser, the defender and the first lap."
+        data_tests: [not_null]
+      - name: session_id
+        entity: {type: foreign, name: session}
+        description: "Joins dim_session."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_session')
+                field: session_id
+      - name: session_date
+        description: "Joins dim_date: the day at the track."
+        granularity: day
+        dimension: {type: time}
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date
+      - name: entry_id
+        entity: {type: foreign, name: entry}
+        description: "Joins dim_entry: the car in this row's role."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_entry')
+                field: entry_id
+      - name: lap_id
+        entity: {type: foreign, name: lap}
+        description: "Joins dim_lap: the car's lap as the battle began. A filter on dim_lap goes by that lap alone."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_lap')
+                field: lap_id
+      - name: role
+        dimension: categorical
+        description: "chaser or defender: which of the two this car was."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [chaser, defender]
+      - name: other_driver
+        description: "Three-letter code of the other car."
+      - name: other_team
+        description: "That car's team."
+      - name: first_lap
+        description: "The first lap of it."
+      - name: last_lap
+        description: "The last lap of it."
+      - name: laps
+        description: "How many laps it lasted."
+      - name: started_at_utc
+        description: "When the first lap began."
+      - name: ended_at_utc
+        description: "When the last lap ended."
+      - name: min_gap_s
+        description: "The closest the chaser got, seconds."
+      - name: avg_gap_s
+        description: "Over the points within close_gap_s only, seconds."
+      - name: battle_outcome
+        dimension: categorical
+        description: "How it ended (racecraft_codes): passed, defender_pitted, chaser_pitted, retired, neutralised, finish or broken_off."
+        data_tests: [not_null]
+      - name: battle_context
+        dimension: categorical
+        description: "Whether other cars were in it (racecraft_codes): duel, train_front, train_middle or train_back, by where the pair was in the train."
+        data_tests: [not_null]
+      - name: defender_chasing_share
+        description: "Share of the battle the defender was itself close behind another car."
+      - name: chaser_chased_share
+        description: "Share of the battle another car was close behind the chaser."
+      - name: avg_train_size
+        description: "Cars in the train they were in, on average; 2 is just the pair."
+      - name: chaser_compound
+        description: "The chaser's tyre at the first lap."
+      - name: defender_compound
+        description: "The defender's tyre at the first lap."
+      - name: chaser_tyre_age
+        description: "Laps on the chaser's tyres at the first lap."
+      - name: defender_tyre_age
+        description: "Laps on the defender's tyres at the first lap."

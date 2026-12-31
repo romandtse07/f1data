@@ -1,5 +1,5 @@
--- One row per penalty the stewards gave a car in the session, by race control's messages and, in a
--- race, their documents, with how it was served and so whether it cost lap time (served in the pits)
+-- One row per penalty the stewards gave a car in the session, by race control's messages and
+-- their documents, with how it was served and so whether it cost lap time (served in the pits)
 -- or was added to the result.
 with messages as (
   select
@@ -110,8 +110,8 @@ served as (
   left join serving_stop as stop using (message_id)
 ),
 
--- The stewards' documents have the penalties race control never announced, most of them given after
--- the race.
+-- The stewards' documents have the penalties race control never announced: those given after a race,
+-- and nearly all of qualifying's and practice's (grid places, fines, reprimands).
 documented as (
   select
     ses.session_key,
@@ -124,9 +124,13 @@ documented as (
     )) as driver_number,
     case when p.type = 'disqualification' then 'disqualified' when p.unit = 'laps' then 'lap' else p.type end
       as penalty_type,
-    if(p.unit = 'laps', cast(p.amount as int64), null) as laps_deducted,
+    if(p.unit = 'laps' and not coalesce(p.suspended, false), cast(p.amount as int64), null) as laps_deducted,
     -- A drive-through's seconds are what it was turned into.
     if(p.type != 'drive_through' and p.unit = 'seconds', cast(p.amount as int64), null) as penalty_seconds,
+    if(p.type = 'grid', cast(p.amount as int64), null) as grid_places,
+    if(p.type = 'fine' and p.unit = 'EUR', cast(p.amount as int64), null) as fine_eur,
+    if(p.type = 'penalty_points', cast(p.amount as int64), null) as penalty_points,
+    coalesce(p.suspended, false) as is_suspended,
     safe.parse_time('%H:%M', d.incident_time) as incident_time,
     d.document,
     doc.offence,
@@ -136,14 +140,12 @@ documented as (
   join {{ ref('stg_openf1__sessions') }} as ses
     on ses.meeting_key = doc.meeting_key and ses.session_name = d.session
   cross join unnest(d.penalties) as p
-  where ses.session_type = 'Race'
-    and (p.type in ('time', 'drive_through', 'stop_go', 'disqualification') or p.unit = 'laps')
-    and not coalesce(p.suspended, false)
 ),
 
 -- A decision can be issued again: the same penalty for the same minute in another document is one,
 -- though a document can give the same one more than once (nth). With no minute, the
--- same offence says so, and a car is only disqualified once.
+-- same offence says so, and a car is only disqualified once. Penalties with no effect on the race time
+-- are told apart by offence as well: two can come out of one minute.
 decisions as (
   select
     * except (document, reason, offence),
@@ -152,9 +154,13 @@ decisions as (
   from (
     select
       *,
-      if(incident_time is null and penalty_type != 'disqualified', offence, null) as untimed_offence,
+      if(
+        penalty_type != 'disqualified'
+          and (incident_time is null or penalty_type not in ('time', 'drive_through', 'stop_go', 'lap')),
+        offence, null) as told_apart_by,
       row_number() over (
-        partition by document, driver_number, penalty_type, laps_deducted, penalty_seconds, incident_time
+        partition by document, driver_number, penalty_type, laps_deducted, penalty_seconds, grid_places,
+          fine_eur, penalty_points, is_suspended, incident_time
       ) as nth
     from documented
     where driver_number is not null
@@ -162,12 +168,12 @@ decisions as (
   group by all
 ),
 
--- A car's k-th document for a penalty of a type (and length, for a time penalty) is its k-th message.
+-- Race control doesn't announce suspended ones. A car's k-th document for a penalty of a type (and length, for a time penalty) is its k-th message.
 unannounced as (
   select d.*
   from (
     select *, row_number() over (
-      partition by session_key, driver_number, penalty_type, if(penalty_type = 'time', penalty_seconds, null)
+      partition by session_key, driver_number, penalty_type, is_suspended, if(penalty_type = 'time', penalty_seconds, null)
       order by incident_time, document, nth
     ) as k
     from decisions
@@ -178,7 +184,8 @@ unannounced as (
     from imposed
     group by 1, 2, 3, 4
   ) as a
-    on a.session_key = d.session_key
+    on not d.is_suspended
+    and a.session_key = d.session_key
     and a.driver_number = d.driver_number
     and a.penalty_type = d.penalty_type
     and coalesce(a.time_s, -1) = coalesce(if(d.penalty_type = 'time', d.penalty_seconds, null), -1)
@@ -209,11 +216,16 @@ given as (
     stop_duration,
     message,
     cast(null as string) as document,
-    cast(null as int64) as laps_deducted
+    cast(null as int64) as laps_deducted,
+    cast(null as int64) as grid_places,
+    cast(null as int64) as fine_eur,
+    cast(null as int64) as penalty_points,
+    false as is_suspended
   from served
   union all
   select
-    farm_fingerprint(format('%s/%d/%s/%t/%d', u.document, u.driver_number, u.penalty_type, u.penalty_seconds, u.k)),
+    farm_fingerprint(format('%s/%d/%s/%t/%d%s', u.document, u.driver_number, u.penalty_type, u.penalty_seconds, u.k,
+      if(u.is_suspended, '/suspended', ''))),
     u.session_key,
     u.meeting_key,
     u.session_type,
@@ -227,7 +239,14 @@ given as (
     null,
     null,
     null,
-    if(u.penalty_type = 'disqualified', 'disqualified', 'race_time'),
+    case
+      when u.is_suspended then 'not_served'
+      when u.penalty_type = 'disqualified' then 'disqualified'
+      when u.penalty_type in ('time', 'drive_through', 'stop_go', 'lap')
+        then if(u.session_type = 'Race', 'race_time', 'next_race')
+      when u.penalty_type in ('grid', 'back_of_grid', 'pit_lane_start') then 'grid'
+      else 'not_served'
+    end,
     null,
     null,
     null,
@@ -235,7 +254,11 @@ given as (
     null,
     null,
     u.document,
-    u.laps_deducted
+    u.laps_deducted,
+    u.grid_places,
+    u.fine_eur,
+    u.penalty_points,
+    u.is_suspended
   from unannounced as u
   left join {{ ref('stg_openf1__drivers') }} as dr
     on dr.session_key = u.session_key and dr.driver_number = u.driver_number
@@ -318,6 +341,10 @@ select
   -- Added to the car's race time instead, with no stop after it.
   if(served_how = 'race_time', race_time_s, null) as seconds_added_to_result,
   laps_deducted,
+  grid_places,
+  fine_eur,
+  penalty_points,
+  is_suspended,
   message,
   document
 from settled
