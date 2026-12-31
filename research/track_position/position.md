@@ -206,7 +206,7 @@ and in-laps (in-laps end on the pit lane's line). Milliseconds, MAE / p95 / max.
 
 ## Reproducing
 
-Scripts in this folder, run from the repo root with `PYTHONPATH=src`:
+Scripts in this folder, run from the repo root:
 
 ```
 python research/track_position/fetch_session.py DATA_DIR 2024 1229 9468 9472   # Bahrain quali + race

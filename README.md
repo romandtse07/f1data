@@ -26,10 +26,12 @@ Airflow pulls each source into Parquet and source files in a GCS bucket (the lak
 Developed on Windows. From the repo root:
 
 ```powershell
-python -m venv .venv
-.venv\Scripts\python -m pip install -r requirements.txt
-.venv\Scripts\python -m pytest
+winget install astral-sh.uv   # once; then open a new terminal
+uv sync                       # builds .venv from uv.lock; again after pulling a change to it
+uv run python -m pytest
 ```
+
+[uv](https://docs.astral.sh/uv/) manages the environment: `pyproject.toml` lists what we need, `uv.lock` the exact versions. `uv add <package>` adds a dependency (`--group research` and the like for one the package itself doesn't need), and `uv lock --upgrade` moves everything to newer versions. Commit both files.
 
 dbt and OpenMetadata each have their own venv, described in their READMEs. Anything that touches GCP uses your gcloud login (`gcloud auth application-default login`); there are no key files.
 

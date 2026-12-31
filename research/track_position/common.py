@@ -1,12 +1,15 @@
 """Loading a fetch_session.py folder, and matching it, for the other scripts here."""
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
 import pyarrow.csv as pc
 import pyarrow.parquet as pq
 
-from f1data.track.position import match_to_centerline
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+
+from f1data.track.position import match_to_centerline  # noqa: E402
 
 
 def secs(col) -> np.ndarray:
