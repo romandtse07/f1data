@@ -89,7 +89,10 @@ systemctl daemon-reload
 systemctl enable -q --now f1data-pull.timer
 
 # --- The stack -----------------------------------------------------------------------------------
-# Brings it up after a stop (containers kept), or builds it the first time.
-f1data-astro start --no-browser || log "astro dev start failed (already running?)"
+# At a reboot Docker has already brought the old containers back. They're stopped first (the database is
+# kept): astro would find port 8080 taken by them and move the UI to a random one, and an image change
+# merged while the VM was off must not leave the old image running.
+f1data-astro stop || log "nothing to stop (first boot?)"
+f1data-astro start --no-browser || log "astro dev start failed"
 f1data-astro run pools import /usr/local/airflow/pools.json || log "pools import failed"
 log "done"

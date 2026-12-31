@@ -493,23 +493,6 @@ wheels = [
 ]
 
 [[package]]
-name = "apache-airflow-providers-openlineage"
-version = "2.21.2"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "apache-airflow" },
-    { name = "apache-airflow-providers-common-compat" },
-    { name = "apache-airflow-providers-common-sql" },
-    { name = "attrs" },
-    { name = "openlineage-integration-common" },
-    { name = "openlineage-python" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/e6/22/b32139c05636444b43315a4f1f02d16a19557f84e2091e8eda9753e4c86b/apache_airflow_providers_openlineage-2.21.2.tar.gz", hash = "sha256:3fd61c95de4bd8c353ce5e403803c66f3d573925cb6a442b9c31ae7277897f3b", size = 399267, upload-time = "2026-12-08T20:00:46.946Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/36/1f/e3c6578d217580c85199b4e1d8f9c58e61285eb08def157566e6b0a67fa8/apache_airflow_providers_openlineage-2.21.2-py3-none-any.whl", hash = "sha256:48d7176dbc6737cbbefc0766f631d4b9d78382ab9edbfedaa5c81000da30a96e", size = 132312, upload-time = "2026-12-08T20:00:09.723Z" },
-]
-
-[[package]]
 name = "apache-airflow-providers-smtp"
 version = "3.2.3"
 source = { registry = "https://pypi.org/simple" }
@@ -1539,7 +1522,6 @@ dependencies = [
 airflow = [
     { name = "apache-airflow" },
     { name = "apache-airflow-providers-google" },
-    { name = "apache-airflow-providers-openlineage", marker = "sys_platform != 'win32'" },
 ]
 dev = [
     { name = "pytest" },
@@ -1569,7 +1551,6 @@ requires-dist = [
 airflow = [
     { name = "apache-airflow", specifier = "==3.4.0" },
     { name = "apache-airflow-providers-google" },
-    { name = "apache-airflow-providers-openlineage", marker = "sys_platform == 'linux'", specifier = "==2.21.2" },
 ]
 dev = [
     { name = "pytest" },
@@ -4785,47 +4766,6 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/4c/96/3b6f638f6275a8abbd45e582448723bffa29c1fb426721dedb5c72f7d056/opencensus-context-0.1.3.tar.gz", hash = "sha256:a03108c3c10d8c80bb5ddf5c8a1f033161fa61972a9917f9b9b3a18517f0088c", size = 4066, upload-time = "2022-08-03T22:20:22.359Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/10/68/162c97ea78c957d68ecf78a5c5041d2e25bd5562bdf5d89a6cbf7f8429bf/opencensus_context-0.1.3-py2.py3-none-any.whl", hash = "sha256:073bb0590007af276853009fac7e4bab1d523c3f03baf4cb4511ca38967c6039", size = 5060, upload-time = "2022-08-03T22:20:20.352Z" },
-]
-
-[[package]]
-name = "openlineage-integration-common"
-version = "1.56.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "attrs" },
-    { name = "jinja2" },
-    { name = "openlineage-python" },
-    { name = "openlineage-sql" },
-    { name = "pyyaml" },
-]
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/47/e5/fbbdfb7576059631428d05d4e7367635108f6bcb6d109fd138d0980387ab/openlineage_integration_common-1.56.0-py3-none-any.whl", hash = "sha256:a3e03ed300a648a238979c4c6037844934860bd3fce5f4f06e698e70311eb120", size = 99947, upload-time = "2026-12-10T16:29:53.984Z" },
-]
-
-[[package]]
-name = "openlineage-python"
-version = "1.56.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "attrs" },
-    { name = "httpx2" },
-    { name = "packaging" },
-    { name = "python-dateutil" },
-    { name = "pyyaml" },
-    { name = "requests" },
-]
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/a4/ac/be8171032c214afdcf29e03f9823cdeda631e4d887a4c408e188543d563a/openlineage_python-1.56.0-py3-none-any.whl", hash = "sha256:53ddd1cb2b6ca07df96b2b3feeae081dca17bb98a45dca8b8cab1f2fac330ce5", size = 132986, upload-time = "2026-12-10T16:29:54.993Z" },
-]
-
-[[package]]
-name = "openlineage-sql"
-version = "1.56.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/56/c0/baa8a4e0a1bf8f21bf7acf4e286effb777a290c6aa8354d023eb59f193c4/openlineage_sql-1.56.0.tar.gz", hash = "sha256:4a9945b137c01674d5cf0dbb2709030843dcdd205a7873ee630f33ea1d35580d", size = 70047, upload-time = "2026-12-10T16:29:59.559Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/33/a9/931164902c72497c1deaeca50cb15dac96ed18393441fb005efe45cc8771/openlineage_sql-1.56.0-cp310-abi3-manylinux_2_28_aarch64.whl", hash = "sha256:dc56233bc2bce8d2793c25be5215ddd80e5722ebab1b59b1e989bc5ea157028a", size = 2883863, upload-time = "2026-12-10T16:29:57.31Z" },
-    { url = "https://files.pythonhosted.org/packages/66/28/ac1bb120d45748d2c604a8b4a6ccd4d2f9a8a19f465992290a41ac16c130/openlineage_sql-1.56.0-cp310-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:f2d059943d348e08955ac62dca81ed774fe2e36c3a8c9f974db08927aaa7022d", size = 3068880, upload-time = "2026-12-10T16:29:58.524Z" },
 ]
 
 [[package]]
