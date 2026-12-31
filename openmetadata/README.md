@@ -73,9 +73,30 @@ type, which lives only in OpenMetadata's database, never in `.env`. Then, and on
 without `--first-login` (it asks for the admin password), it writes the bot's token (a JWT signed
 by the key in `keys/`) into `.env` as `OM_BOT_JWT`, generating one without expiry if the bot has
 none or its own expires within a day. It's the only credential the workflows hold. Self sign-up
-is off.
+is off. It also switches on approval for changed descriptions (next section).
 
 Rerunning it changes nothing that is already in place.
+
+## Changing descriptions
+
+Anyone who can log in can suggest a better description of a table, column or metric, in the UI or through the
+`find-f1-data` skill. It's published once someone in the team `wording_approvers` approves it on its task; nobody
+approves their own. `bootstrap.py` sets this up, with the admin as the first approver: add others to the team in
+OpenMetadata, and rerunning the script keeps them. Never leave the team empty: OpenMetadata then publishes every
+change unapproved. Rerunning the script puts the admin back, and `refresh.py` warns about it. Without it, any user's change is published at once. The
+workflow (`approval_workflow`) is set back to the script's version on every run.
+
+- An approver's own change waits for another approver, or is published at once if there is none.
+- Other changes to columns, such as tags, wait too: OpenMetadata holds the columns as one field.
+- When a table changes while a suggestion is open, by a refresh or another approval, the suggestion can't be
+  approved any more and has to be sent again (2.1.2). Decide open ones before a refresh.
+- The ingestion bot isn't held.
+
+dbt keeps the descriptions, so approved wording still has to be merged there: the next refresh puts dbt's
+text back, except where dbt has none. `approved_wording.py` lists what is published and not in dbt and saves the
+list in `generated/` (gitignored); `refresh.py` runs it before it changes any table. To tell merged wording that dbt has
+improved since from wording it never had, it compares with `generated/dbt_descriptions.json`, which each refresh
+writes; without that file, check the yml's git history. The `merge-approved-wording` skill takes it from there.
 
 ## From Claude Code (MCP)
 
@@ -86,7 +107,7 @@ too, so use one without admin rights, and never the ingestion bot's token. With 
 tools are just missing.
 
 Look things up there; change them here. Descriptions, codes and metrics live in the repo, and the next
-ingestion can overwrite what is edited in the catalog.
+ingestion can overwrite what is edited in the catalog. The `find-f1-data` skill does the looking up.
 
 ## .venv-om
 
@@ -97,7 +118,7 @@ The ingestion CLI has its own venv, like `.venv-dbt`. From the repo root:
 .venv-om\Scripts\python -m pip install -r openmetadata\requirements-om.txt
 ```
 
-The scripts here (`refresh.py`, `register_apis.py`, `write_lake_manifest.py`, `bootstrap.py`) use
+The scripts here (`refresh.py`, `register_apis.py`, `write_lake_manifest.py`, `bootstrap.py`, `approved_wording.py`) use
 only `f1data` and the standard library, and run with the main `.venv`.
 
 ## Lineage
@@ -150,7 +171,9 @@ VM's own service account as the ADC source. Profiling and sample data are off: n
 1. **Source APIs**: `..\.venv\Scripts\python register_apis.py` registers each source API as an
    API service with an endpoint per thing the extracts pull (`f1data.openmetadata.api_endpoints`),
    the start of every lineage path. Rerun it when an extract pulls something new.
-2. **BigQuery**: `..\.venv-om\Scripts\metadata ingest -c workflows\bigquery.yaml`
+2. **BigQuery**: first list what people published and what is waiting, with
+   `..\.venv\Scripts\python approved_wording.py` ("Changing descriptions" above), then
+   `..\.venv-om\Scripts\metadata ingest -c workflows\bigquery.yaml`
 3. **Lake**: the GCS connector needs a manifest saying which prefixes are tables (and which hold
    source files, the FIA PDFs: one container each, no schema). List the
    bucket, then write it to `generated/` (gitignored), where `workflows\gcs.yaml` reads it:
@@ -179,7 +202,7 @@ VM's own service account as the ADC source. Profiling and sample data are off: n
 
    The ingestion only adds edges, so `--after-dbt` deletes the dbt edges in silver and gold
    that the manifest no longer has, a removed model's included. Edges that didn't come from dbt stay.
-   It also leaves a metric's description as it first was, so the same command brings changes over, and
+   It also leaves the description of a metric or a source table as it first was, so the same command brings changes over, and
    lists what the bot may not do: rename a metric whose label changed.
 
    Only the tests of the last dbt run get new results, so `dbt test` everything first for a full picture.

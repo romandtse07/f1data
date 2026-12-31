@@ -89,8 +89,48 @@ def test_expiry_is_read_from_the_token(bootstrap):
     assert bootstrap.expires_soon(_jwt({"exp": 1000}), now=999)
     assert not bootstrap.expires_soon(_jwt({"exp": 10**6}), now=0)
     assert not bootstrap.expires_soon(_jwt({"sub": "bot"}), now=0)
+    assert not bootstrap.expires_soon(_jwt({"exp": None}), now=0)  # what "Unlimited" gives
 
 
 def test_an_expiring_token_is_replaced(bootstrap):
     fake = FakeServer(token=_jwt({"exp": 100}))
     assert bootstrap.bot_token(bootstrap.login(HOST, "pw", urlopen=fake), now=50) == ("fresh", True)
+
+
+class TeamServer(FakeServer):
+    """Answers with the approvers' team, there already or once created."""
+
+    users = ()
+
+    def __call__(self, request):
+        method, path = request.get_method(), request.full_url.removeprefix(HOST)
+        team = {"id": "team1", "fullyQualifiedName": "wording_approvers", "users": list(self.users)}
+        if (method, path) == ("POST", "/v1/teams") or path in self.existing:
+            super().__call__(request)
+            return io.BytesIO(json.dumps(team).encode())
+        if path == "/v1/users/name/admin":
+            return io.BytesIO(b'{"id": "admin1"}')
+        return super().__call__(request)
+
+
+def test_descriptions_wait_for_a_team_that_starts_with_the_admin(bootstrap):
+    fake = TeamServer()
+    assert bootstrap.require_approval(bootstrap.OpenMetadataApi(HOST, "t", urlopen=fake)) is True
+    sent = {path: body for method, path, body, _ in fake.requests if method != "GET"}
+    assert sent["/v1/teams"]["users"] == ["admin1"]
+    workflow = sent["/v1/governance/workflowDefinitions"]
+    held = workflow["trigger"]["config"]
+    assert held["approvalMode"] == "Enforce" and held["entityTypes"] == ["table", "metric"]
+    assert held["include"] == ["description", "columns"]
+    assert workflow["nodes"][1]["config"]["assignees"]["candidates"][0]["id"] == "team1"
+
+
+def test_a_team_with_members_keeps_them_and_an_empty_one_gets_the_admin(bootstrap):
+    fake = TeamServer(existing=["/v1/teams/name/wording_approvers?fields=users"])
+    api = bootstrap.OpenMetadataApi(HOST, "t", urlopen=fake)
+    fake.users = [{"id": "someone"}]
+    assert bootstrap.require_approval(api) is False
+    assert fake.writes() == [("PUT", "/v1/governance/workflowDefinitions")]
+    fake.users = []
+    assert bootstrap.require_approval(api) is True
+    assert ("PATCH", "/v1/teams/team1") in fake.writes()
