@@ -1,6 +1,6 @@
 """How a session matches: samples placed, time taken, offsets from the line.
 
-    python scripts/track_position/match_stats.py DATA_DIR SESSION_KEY
+    python research/track_position/match_stats.py DATA_DIR SESSION_KEY
 """
 import sys
 import time

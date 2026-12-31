@@ -16,7 +16,7 @@ tofu plan "-var-file=prod.tfvars"
 tofu apply "-var-file=prod.tfvars"
 ```
 
-The encryption block reads variables, so `apply` of a saved plan still needs `"-var-file=prod.tfvars"`. After an apply, run `sync-airflow-env.ps1` from the repo root to regenerate `airflow/.env`.
+The encryption block reads variables, so `apply` of a saved plan still needs `"-var-file=prod.tfvars"`. After an apply, run `airflow/sync-airflow-env.ps1` (from any folder) to regenerate `airflow/.env`.
 
 ## The Airflow VM and its network
 `network.tf` and `airflow-vm.tf` run the second Airflow stack (how it's used: `airflow/README.md`, "The cloud VM").

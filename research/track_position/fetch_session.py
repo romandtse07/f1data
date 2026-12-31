@@ -1,11 +1,11 @@
 """Download what the track_position scripts read, for one meeting, into a folder.
 
-    python scripts/track_position/fetch_session.py DATA_DIR YEAR MEETING_KEY SESSION_KEY [SESSION_KEY ...]
+    python research/track_position/fetch_session.py DATA_DIR YEAR MEETING_KEY SESSION_KEY [SESSION_KEY ...]
 
 Writes DATA_DIR/laps.parquet, centerline.csv, and location_<sk>.parquet and car_data_<sk>.parquet
 per session, from the raw bucket and bronze.track__centerline. Project and bucket
 come from airflow/.env in the main checkout (AIRFLOW_VAR_GCP_PROJECT, AIRFLOW_VAR_RAW_BUCKET),
-so run sync-airflow-env.ps1 first. Uses the host's gcloud and bq.
+so run airflow/sync-airflow-env.ps1 first. Uses the host's gcloud and bq.
 """
 import shutil
 import subprocess
@@ -20,7 +20,7 @@ def env_vars() -> dict:
         env = root / "airflow" / ".env"
         if env.exists():
             return dict(line.split("=", 1) for line in env.read_text().splitlines() if "=" in line)
-    raise SystemExit("no airflow/.env found: run sync-airflow-env.ps1 in the main checkout")
+    raise SystemExit("no airflow/.env found: run airflow/sync-airflow-env.ps1 in the main checkout")
 
 
 def run(*args: str, stdout=None) -> None:

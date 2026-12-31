@@ -1,7 +1,7 @@
 # Track position: what the data supports
 
 Findings from placing OpenF1 `location` samples on the MultiViewer centerline
-([position.py](position.py)) and timing them against OpenF1 `laps`.
+([position.py](../../src/f1data/track/position.py)) and timing them against OpenF1 `laps`.
 Measured 2026-12-14 on 2024 sessions: Bahrain (quali 9468, race 9472), Spa (9570, 9574),
 COTA (9608, 9617). Centerline: `bronze.track__centerline`, method `curvature-v1`.
 
@@ -206,11 +206,11 @@ and in-laps (in-laps end on the pit lane's line). Milliseconds, MAE / p95 / max.
 
 ## Reproducing
 
-Scripts in [scripts/track_position](../../../scripts/track_position), run from the repo root with `PYTHONPATH=src`:
+Scripts in this folder, run from the repo root with `PYTHONPATH=src`:
 
 ```
-python scripts/track_position/fetch_session.py DATA_DIR 2024 1229 9468 9472   # Bahrain quali + race
-python scripts/track_position/match_stats.py DATA_DIR 9472
-python scripts/track_position/interp_compare.py DATA_DIR 9472 3
-python scripts/track_position/slope_check.py DATA_DIR 9570                       # needs Spa: 2024 1242 9570 9574
+python research/track_position/fetch_session.py DATA_DIR 2024 1229 9468 9472   # Bahrain quali + race
+python research/track_position/match_stats.py DATA_DIR 9472
+python research/track_position/interp_compare.py DATA_DIR 9472 3
+python research/track_position/slope_check.py DATA_DIR 9570                       # needs Spa: 2024 1242 9570 9574
 ```

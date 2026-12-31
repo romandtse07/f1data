@@ -1,6 +1,6 @@
 """Lap times from line crossings vs OpenF1 lap_duration, per way of timing the crossing.
 
-    python scripts/track_position/interp_compare.py DATA_DIR SESSION_KEY [WINDOW_S]
+    python research/track_position/interp_compare.py DATA_DIR SESSION_KEY [WINDOW_S]
 
 linear, pchip, spline and hermite (car_data speed as slope) interpolate between samples.
 localquad fits a quadratic to the samples within ±WINDOW_S; speedfit fits integrated

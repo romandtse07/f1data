@@ -9,7 +9,7 @@ one method) go in; one row per pass comes out:
 
 The boundaries are the segments' starts, so `segment` names the corner or straight a pass
 enters. Placing and timing are track_position's (match_to_centerline, crossing_times); see
-position.md for the methods. Laps are assigned downstream (dbt), from OpenF1 laps.
+research/track_position/position.md for the methods. Laps are assigned downstream (dbt), from OpenF1 laps.
 Positions are first moved into the centerline's frame by `alignment` (track_alignment
 chooses it), where the feed's frame differs.
 """

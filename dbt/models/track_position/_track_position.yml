@@ -4,7 +4,7 @@ models:
       Each pass of a segment's start (at_m along the MultiViewer centerline) per session,
       driver and lap, timed three ways: linear (between the two position samples either
       side), speed_fit (car_data speed fitted to positions, best dry), position_fit
-      (quadratic in the positions, better in the wet). From bronze.track__crossings; see src/f1data/track/position.md.
+      (quadratic in the positions, better in the wet). From bronze.track__crossings; see research/track_position/position.md.
       No sector calibration: s = 0 is MultiViewer's start, a little before the timing line.
     data_tests:
       - unique:
