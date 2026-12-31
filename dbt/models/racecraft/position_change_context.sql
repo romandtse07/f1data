@@ -72,7 +72,19 @@ with_stops as (
       and c.changed_at between st.loses_from and st.loses_until), false) as passed_holding_time_penalty,
     min_by(struct(st.loses_from, st.lane_out, st.loses_until),
       if(st.driver_number = c.passing_driver_number and not st.is_penalty and st.lane_out > c.changed_at,
-        st.lane_out, null)) as next_stop
+        st.lane_out, null)) as next_stop,
+    min_by(struct(st.lane_in, st.made_under, st.in_lap),
+      if(st.driver_number = c.passing_driver_number and not st.is_penalty and st.lane_out > c.changed_at,
+        st.lane_out, null)) as passing_next,
+    max_by(struct(st.lane_in, st.made_under, st.in_lap),
+      if(st.driver_number = c.passing_driver_number and not st.is_penalty and st.lane_out <= c.changed_at,
+        st.lane_out, null)) as passing_last,
+    max_by(struct(st.lane_in, st.made_under, st.in_lap),
+      if(st.driver_number = c.passing_driver_number and not st.is_penalty
+        and c.changed_at between st.lane_in and st.lane_out, st.lane_out, null)) as passing_now,
+    max_by(struct(st.lane_in, st.made_under, st.in_lap),
+      if(st.driver_number = c.passed_driver_number and not st.is_penalty
+        and c.changed_at between st.loses_from and st.loses_until, st.lane_out, null)) as passed_stop
   from changes as c
   left join {{ ref('pit_visits') }} as st
     on st.session_key = c.session_key
@@ -113,7 +125,12 @@ swapped_back as (
 joined as (
   select
     c.*,
-    w.* except (change_id),
+    w.* except (change_id, passing_next, passing_last, passing_now, passed_stop),
+    -- The two stops a place changed over: the one the passed car was in, and the passer's that
+    -- answers it: the one it was in too, else its last if it had stopped as often, else its next.
+    if(c.reason = 'pit_stop', w.passed_stop, null) as passed_stop,
+    if(c.reason = 'pit_stop' and c.sub_reason != 'from_pit_lane',
+      coalesce(w.passing_now, if(w.passing_stops >= w.passed_stops, w.passing_last, w.passing_next)), null) as passing_stop,
     b.regained_id,
     b.regained_at,
     -- A pit cycle: the place came with one stop and went back with the other car's next one.
@@ -196,6 +213,11 @@ select
   op.pace_vs_own as passed_pace_vs_own,
   j.passing_stops,
   j.passed_stops,
+  j.passing_stop.made_under as passing_stop_under,
+  j.passed_stop.made_under as passed_stop_under,
+  j.passing_stop.lane_in as passing_stop_at,
+  j.passed_stop.lane_in as passed_stop_at,
+  j.passing_stop.in_lap - j.passed_stop.in_lap as stop_laps_apart,
   sp.compound as passing_compound,
   sq.compound as passed_compound,
   sp.tyre_age as passing_tyre_age,

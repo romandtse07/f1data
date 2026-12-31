@@ -150,7 +150,8 @@ Racecraft (`silver.racecraft__*`): where places were won and lost.
   overtakes (`feed`) or `inferred_changes`. `pass_segment` is where a pass began, and
   `pass_located_by` how far to trust it.
 - `position_change_context`: what a change meant, by our own definitions: undercut, overcut, pit cycle
-  or another strategy, a slow car, an incident and whose fault. Join on `change_id`.
+  or another strategy, what each car's stop was made under and how far apart they were, a slow car, an
+  incident and whose fault. Join on `change_id`.
 - `inferred_changes`: the ones the feed misses, from the order at the line, laps completed, penalties
   added to finish times, and disqualifications. Never from finishing places, so the classification
   can check it: the test `race_ledger_adds_up` warns about any car that doesn't get there, and
