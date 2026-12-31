@@ -1,7 +1,7 @@
-"""DAGs reach GCS and BigQuery only through the include helpers that report lineage.
+"""DAGs reach GCS and BigQuery only through the include helpers that check it against the declarations.
 
 A DAG, helper or f1data function that opened its own storage or BigQuery client would move data
-with no lineage event, and nothing else would notice. Static: reads the source, imports nothing.
+that no declaration mentions, and nothing else would notice. Static: reads the source, imports nothing.
 """
 
 import ast
