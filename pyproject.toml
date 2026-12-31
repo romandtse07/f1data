@@ -1,0 +1,39 @@
+# The Python environment for src/, tests/, openmetadata/'s scripts and research/: `uv sync` builds .venv from it.
+# Not here: the Airflow image (airflow/requirements.txt), dbt (.venv-dbt) and OpenMetadata's CLI (.venv-om).
+[project]
+name = "f1data"
+version = "0"
+requires-python = ">=3.11"
+# What src/f1data imports. One a DAG imports also goes in airflow/requirements.txt.
+dependencies = [
+    "numpy",
+    "pandas",
+    "pdfplumber",
+    "pyarrow",
+    "requests",
+    "tzdata",  # zoneinfo has no time zones of its own on Windows
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "pyyaml",  # tests and openmetadata/ read dbt's yml
+    "ruff",
+]
+# So the tests can import the DAGs and airflow/include. Everything in airflow/requirements.txt that isn't
+# above, with the same pins (tests/test_environment.py checks), and Airflow as in the image.
+airflow = [
+    "apache-airflow==3.4.0",
+    "apache-airflow-providers-google",
+    # Linux only (CI): openlineage-sql, which it needs, has no Windows wheel. Its test skips on Windows.
+    "apache-airflow-providers-openlineage==2.21.2; sys_platform == 'linux'",
+]
+research = ["scipy"]
+notebook = ["fastf1", "jupyterlab"]
+
+[tool.uv]
+# Never installed: .venv would then import one checkout's src/ from every worktree. pytest.ini and the
+# scripts put their own checkout's src/ on the path.
+package = false
+default-groups = "all"
+environments = ["sys_platform == 'win32'", "sys_platform == 'linux'"]

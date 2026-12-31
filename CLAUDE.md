@@ -20,6 +20,7 @@ Models are reusable: the person using one decides what to leave out, in their to
 - Before calling a model done, compare its rows per season and session type with its source, and explain every gap to the user.
 
 ## Wiring that bites
+- `.venv` is uv's: change dependencies with `uv add` or in `pyproject.toml`, never with `pip install`, and commit `uv.lock`. Never install `f1data` itself into a venv: worktrees sharing it would import the main checkout's `src/`.
 - The DAGs import `f1data` from `src/`, mounted into the containers by `airflow/docker-compose.override.yml`, so `src/` changes need no rebuild. A new `f1data` dependency that a DAG imports also goes in `airflow/requirements.txt`.
 - GCP credentials are the host's gcloud login (`gcloud auth application-default login`); there are no key files. Code never names an identity: the local Airflow connection impersonates the Airflow service account, dbt's profile the dbt one.
 - `airflow/.env` is generated from the tofu outputs by `airflow/sync-airflow-env.ps1`; rerun it after an infra change. Tofu needs the gitignored `infra/terraform/prod.tfvars` and access to the state's KMS key: see `infra/README.md`. Never destroy that key.
@@ -38,7 +39,7 @@ Tracking lives outside the repo in `~/.work/f1data/`; its `README.md` has the fo
 - **Git.** Don't commit, push or merge unless asked. Branch off `main`.
 
 ## Worktrees, Airflow and infra
-- Worktrees go in `.claude/worktrees/<name>/`; remove them with `git worktree remove`. They lack gitignored files: point at the main `.venv`, and copy `prod.tfvars` only for tofu.
+- Worktrees go in `.claude/worktrees/<name>/`; remove them with `git worktree remove`. They lack gitignored files: run `uv sync` for a `.venv` of their own, and copy `prod.tfvars` only for tofu.
 - Local Airflow runs only from the main checkout (`astro dev start` in `airflow/`); one started in a worktree is a separate, empty stack. The VM follows `main` by itself, so a merge is a deploy there; schedules gated by `F1DATA_UNATTENDED` run only on the VM. To test a branch: commit, free the branch from its worktree, take the `airflow` lease, `git switch` the main checkout to it, test, switch back to `main` and release. Changes to `airflow/requirements.txt`, the Dockerfile or the compose override need a restart.
 - With no dev project, a tofu change is tried by applying it from its branch, with the user's go-ahead, under the `tofu` lease with a rollback written in it. Nobody applies from anywhere else until the branch is merged and `main` applied.
 
