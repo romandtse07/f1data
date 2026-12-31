@@ -25,8 +25,6 @@ dev = [
 airflow = [
     "apache-airflow==3.4.0",
     "apache-airflow-providers-google",
-    # Linux only (CI): openlineage-sql, which it needs, has no Windows wheel. Its test skips on Windows.
-    "apache-airflow-providers-openlineage==2.21.2; sys_platform == 'linux'",
 ]
 research = ["scipy"]
 notebook = ["fastf1", "jupyterlab"]

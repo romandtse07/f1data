@@ -5,12 +5,11 @@ Declared: a task's decorator takes `**declare(...)`, which adds OpenMetadata xle
 to its inlets and outlets. They're read when the DAG is parsed, so OpenMetadata's Airflow connector
 draws the whole graph, table -> DAG -> table, from the serialized DAGs without anything running.
 
-Reported: gcloud_lake, gcloud_bronze and gcloud_external_tables report the lake or bronze table each
-call touches (identities are f1data.lineage's), all with one REPORTER, through Airflow's hook lineage
-collector; the OpenLineage provider lists them as the task's inputs and outputs. A report of a table
-the running task didn't declare is logged as a warning: the declaration has fallen behind the code.
+Checked: gcloud_lake, gcloud_bronze and gcloud_external_tables report the lake or bronze table each
+call touches (identities are f1data.lineage's). One the running task didn't declare is logged as a
+warning: the declaration has fallen behind the code.
 
-Best effort: a report or check that fails is logged and skipped, never fails the task.
+Best effort: a check that fails is logged and skipped, never fails the task.
 """
 
 import logging
@@ -18,28 +17,11 @@ import os
 from collections.abc import Iterable
 from typing import NamedTuple
 
-from airflow.sdk.lineage import get_hook_lineage_collector
-
 from f1data.external_tables import BRONZE_DATASET, bronze_table_name
-from f1data.lineage import BIGQUERY_NAMESPACE, DatasetId, bigquery_dataset, lake_dataset
+from f1data.lineage import DatasetId, bigquery_dataset, lake_dataset
 from f1data.openmetadata import Catalog, EntityRef, api_endpoint_ref, xlet
 
 log = logging.getLogger(__name__)
-
-
-class TableLineage:
-    """What reports the datasets: the collector keys entries by it, so one instance means one entry per table."""
-
-
-REPORTER = TableLineage()
-
-
-def asset_uri(dataset: DatasetId) -> str:
-    """The Airflow asset URI the Google provider translates back to this OpenLineage dataset."""
-    if dataset.namespace == BIGQUERY_NAMESPACE:
-        project, bq_dataset, table = dataset.name.rsplit(".", 2)
-        return f"bigquery://{project}/{bq_dataset}/{table}"
-    return f"{dataset.namespace}/{dataset.name}"
 
 
 def report_input(name_dataset, *args) -> None:
@@ -55,17 +37,8 @@ def report_output(name_dataset, *args) -> None:
 def _report(is_input: bool, name_dataset, args: tuple) -> None:
     # Runs after the data step succeeded: nothing here may fail the task.
     try:
-        dataset = name_dataset(*args)
-        uri = asset_uri(dataset)
-        collector = get_hook_lineage_collector()
-        add = collector.add_input_asset if is_input else collector.add_output_asset
-        add(context=REPORTER, uri=uri)
-    except Exception as e:  # noqa: BLE001 - reporting must never fail the task
-        log.warning("lineage: %s%r not reported: %r", name_dataset.__name__, args, e)
-        return
-    try:
-        _check_declared(dataset, is_input)
-    except Exception as e:  # noqa: BLE001 - nor may the check
+        _check_declared(name_dataset(*args), is_input)
+    except Exception as e:  # noqa: BLE001 - the check must never fail the task
         log.warning("lineage: declaration not checked for %s%r: %r", name_dataset.__name__, args, e)
 
 

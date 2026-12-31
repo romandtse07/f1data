@@ -1,10 +1,8 @@
 """
 Getting lake files into GCS. f1data.lake decides the layout and how files are written;
 this just writes them to a temp dir and uploads.
-Each call reports the lake table it reads or writes as the task's lineage (include.lineage).
-Objects move through the hook's storage client, not GCSHook.upload/download: those report every
-object and temp file as lineage too, and the collector would keep each one (and its hook) for the
-whole task. By default GCSHook adds nothing over the client's own retry and timeout.
+Each call reports the lake table it reads or writes, checked against what the task declared (include.lineage).
+Objects move through the hook's storage client: by default GCSHook adds nothing over its retry and timeout.
 The hooks use the google_cloud_default connection: who they act as is the environment's to say
 (airflow/README.md), never the code's.
 """
