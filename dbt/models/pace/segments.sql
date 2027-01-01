@@ -4,6 +4,7 @@ select
   g.meeting_key,
   m.year,
   m.circuit_short_name,
+  g.layout_year,
   g.segment as segment_order,
   g.kind,
   g.label,
