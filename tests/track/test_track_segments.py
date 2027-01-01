@@ -153,6 +153,43 @@ def test_a_label_just_past_a_big_bend_nobody_has_is_that_bends():
     assert t2.turn_deg < -40
 
 
+def test_a_label_further_from_a_big_bend_keeps_its_own():
+    layout = stadium_with([("A", 60, 45, True), ("A", 60, -57, False), ("S", 50), ("A", 90, 12, True)])
+    t2 = [g for g in track_segments(layout) if g.kind == CORNER][1]
+    assert t2.direction == "left" and t2.turn_deg < 15
+
+
+def test_a_label_by_a_big_bend_with_its_own_number_keeps_its_own():
+    layout = stadium_with([("A", 60, 45, True), ("A", 60, -57, True), ("A", 90, 12, True)])
+    assert [g.direction for g in track_segments(layout) if g.kind == CORNER][:3] == ["left", "right", "left"]
+
+
+def test_two_labels_by_one_big_bend_do_not_share_it():
+    layout = stadium_with([("A", 100, -12, True), ("A", 25, 50, False), ("A", 100, -12, True), ("S", 100), ("A", 60, -26, False)])
+    segments = track_segments(layout)
+    assert all(a.end_m == b.start_m for a, b in zip(segments, segments[1:]))
+    t1, t2 = [g for g in segments if g.kind == CORNER][:2]
+    assert t1.direction != t2.direction
+
+
+def test_a_label_beside_anothers_bend_is_not_cut_from_it():
+    # Mexico City's T15: hardly a bend, between the exit of T14 and T16, which both turn the other way.
+    layout = stadium_with([("A", 40, -45, True), ("S", 15), ("A", 400, 2, True), ("S", 15), ("A", 40, -60, True), ("A", 60, 103, False)])
+    t1, t2, t3 = [g for g in track_segments(layout) if g.kind == CORNER][:3]
+    assert t1.turn_deg < -40 and t3.turn_deg < -45
+    assert abs(t2.turn_deg) < 6
+
+
+def test_a_cut_does_not_depend_on_the_point_spacing(monkeypatch):
+    # Between two rights, a slight left: it goes straight on either side of that, 40 m apart.
+    layout = stadium_with([("A", 50, -50, True), ("A", 700, 2.8, False), ("S", 8), ("A", 50, -50, True), ("A", 50, 97.2, False)])
+    cuts = []
+    for step in np.arange(0.5, 1.5, 0.05):
+        monkeypatch.setattr("f1data.track.segments.STEP_M", step)
+        cuts.append(track_segments(layout)[1].end_m)
+    assert np.ptp(cuts) < 5
+
+
 def test_a_tight_corner_runs_on_through_the_wide_part_of_its_exit():
     layout = stadium_with([("A", 25, 60, True), ("A", 200, 14, False), ("S", 150), ("A", 50, -74, True)])
     segments = track_segments(layout)

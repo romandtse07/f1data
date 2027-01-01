@@ -243,6 +243,7 @@ def _apexes(line: Centerline, points: list[int]) -> tuple[list[int], list[bool]]
 
     nearest = [min(bends, key=lambda b: away(b, p), default=None) for p in points]
     taken = {b[0] % n for b in nearest if b}
+    labelled = {b[0] % n for b, p in zip(nearest, points) if b and not away(b, p)}  # with a label in them
     apexes, has_peak = [], []
     for j, p in enumerate(points):
         prev = points[j - 1] - (n if j == 0 else 0)
@@ -252,10 +253,16 @@ def _apexes(line: Centerline, points: list[int]) -> tuple[list[int], list[bool]]
         near = [b for b in bends if b[0] <= hi and b[1] > lo]
         if near:
             bend = min(near, key=lambda b: away(b, p))
+            if away(bend, p) and bend[0] % n in labelled:
+                # Beside another corner's bend, and its own is too slight to be one: it is where its label is.
+                own = [b for b in near if b[0] % n not in labelled]
+                between = (max((b[1] for b in near if b[1] <= p), default=lo), min((b[0] for b in near if b[0] > p), default=hi + 1))
+                bend = min(own, key=lambda b: away(b, p), default=between)
             free = [b for b in near if b[0] % n not in taken and away(b, p) * line.length_m / n <= SLIP_M
                     and turn(b) >= SLIP_TIMES * turn(bend)]
             if free:
                 lo, hi = max(free, key=turn)
+                taken.add(lo % n)
                 hi -= 1
             else:
                 lo, hi = max(lo, bend[0]), min(hi, bend[1] - 1)
@@ -337,7 +344,9 @@ def _spans(line: Centerline, points: list[int]) -> tuple[list[tuple[int, int, in
         end, start = one[2], two[0] + wrap
         if 0 < (start - end) * ds < MIN_STRAIGHT_M and (one is not two):
             gap = np.arange(end, start + 1)
-            cut = int(gap[np.argmin(a[gap % n])])
+            # It can cross zero more than once: then the crossing nearest its middle.
+            zero = gap[1:][np.sign(k[gap[1:] % n]) != np.sign(k[gap[:-1] % n])]
+            cut = int(min(zero, key=lambda g: abs(g - gap.mean())) if len(zero) else gap[np.argmin(a[gap % n])])
             one[2], two[0] = cut, cut - wrap
     return [tuple(s) for s in spans], [[tuple(s) for s in found] for found in kinks]
 
