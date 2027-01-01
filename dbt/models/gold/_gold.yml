@@ -123,6 +123,11 @@ models:
         description: By points in the season's races and sprints so far, not as it was at the time; level teams share a place.
       - name: team_season_points
         description: Points in the season's races and sprints so far, not as they were at the time.
+      - name: driver_season_position
+        dimension: categorical
+        description: The driver's, by points in the season's races and sprints so far, not as it was at the time; level drivers share a place. Null for one who has raced in none.
+      - name: driver_season_points
+        description: The driver's points in the season's races and sprints so far, for every team.
       - name: grid_position
         description: Races and sprints; the order before the start.
       - name: finish_position
@@ -131,9 +136,26 @@ models:
         dimension: categorical
         description: False for a car with no finishing place, whose places lost as it stopped still count in fact_place_changes.
       - name: points
-        description: Points scored in that session.
+        description: Points scored in that session. To add them up by season or round, use fact_results.
       - name: is_dnf
         description: Didn't finish, by OpenF1's result.
+      - name: is_dns
+        dimension: categorical
+        description: Didn't start, by OpenF1's result. Null with no result, as is_dnf and is_disqualified.
+      - name: is_disqualified
+        dimension: categorical
+        description: By OpenF1's result.
+      - name: retirement_category
+        dimension: categorical
+        description: >
+          Why the car retired, such as collision, crash, power_unit or brakes; codes in retirement_codes. Grands prix only,
+          by Formula1.com's report on the day; not_stated where the report names the car but not why. Null where the
+          report leaves the car out, and for one that is_dnf but that the official results don't count as retired.
+      - name: retirement_certainty
+        dimension: categorical
+        description: How sure the report was, such as stated or suspected.
+      - name: retirement_cause
+        description: The cause in a few words.
 
   - name: dim_segment
     description: The corners, kinks and straights of each race's track. segment_id 0 is Unknown.
@@ -289,16 +311,19 @@ models:
         description: "A lap fit to compare cars on through corners and straights, ready made (laps). It leaves out laps whose segments couldn't be timed, nearly a whole race where positions failed: for lap times use is_pace_lap."
       - name: is_pace_lap
         dimension: categorical
-        description: "A lap fit to compare cars on by lap time, sector times or the speed trap: an ordinary racing lap, or the car's best lap in qualifying or practice. Takes in laps whose segments couldn't be timed, so not for fact_segments. A time the stewards deleted still counts, in is_representative too."
+        description: "A lap fit to compare cars on by lap time, sector times or the speed trap: an ordinary racing lap, or the car's best lap in qualifying or practice. Takes in laps whose segments couldn't be timed, so not for fact_segments. A time the stewards deleted still counts, in is_representative too: see is_time_deleted."
       - name: is_restart_lap
         dimension: categorical
         description: "The car's first lap after a red flag in a race or sprint, not counting its lap out of the pits. Mostly a slow one, with the start in it. Not in is_pace_lap; is_representative has those whose segments could be timed."
       - name: is_green
         dimension: categorical
         description: "Fit for judging tyre wear: a timed dry lap on slicks, not lap 1, an in-lap or an out-lap, nor one the whole race ran slow. Null where OpenF1 has no stint for the lap. In practice and qualifying, push laps and cool-down laps are both in it."
+      - name: is_time_deleted
+        dimension: categorical
+        description: "The stewards deleted its time, for track limits mostly, and didn't give it back. The lap and its time are still here; for official qualifying times leave these out. In a race the lap still counts."
 
   - name: fact_laps
-    description: Lap times and speed traps, one row a lap.
+    description: Lap times, speed traps and the car's place at the end of the lap, one row a lap.
     semantic_model: true
     primary_entity: car_lap
     agg_time_dimension: session_date
@@ -369,6 +394,10 @@ models:
         description: "Average gap to the car one place ahead over the lap, by OpenF1's intervals, races and sprints only. That car need not be the next on the road: fact_segments.gap_ahead_s is."
       - name: gap_ahead_min_s
         description: "The smallest that gap was over the lap."
+      - name: position
+        description: "The car's place as it ended the lap, races and sprints only, by OpenF1's feed. Laps led are the rows where it is 1, short where OpenF1 lacks the laps. Null for a lap the car didn't finish."
+      - name: gap_to_leader_s
+        description: "Seconds behind the first car to end the same lap, races and sprints only: a lapped car's is a time too. Good to about a tenth. Many minutes for a car repaired and sent back out. Null where a red flag came between the two."
     metrics:
       - name: speed_trap_vs_field
         label: Speed trap vs field
@@ -830,6 +859,133 @@ models:
       - name: is_estimated
         dimension: categorical
         description: "Not in OpenF1's pit data: lane_in_utc and lane_out_utc are only about right."
+        data_tests: [not_null]
+
+  - name: fact_results
+    description: >
+      What each car took from each session, one row each, started or not: points, laps completed and the gap to the winner.
+      Filter it by driver, team, grid, finish or retirement in dim_entry, and by season or round in dim_session.
+    semantic_model: true
+    primary_entity: result
+    agg_time_dimension: session_date
+    columns:
+      - name: entry_id
+        entity: {type: foreign, name: entry}
+        description: "Joins dim_entry: the car. One row."
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_entry')
+                field: entry_id
+      - name: session_id
+        entity: {type: foreign, name: session}
+        description: "Joins dim_session."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_session')
+                field: session_id
+      - name: session_date
+        description: "Joins dim_date: the day at the track."
+        granularity: day
+        dimension: {type: time}
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date
+      - name: points
+        description: "Points scored in that session, official. Add up a season's rounds for the championship as it went."
+      - name: laps_completed
+        description: "By OpenF1's result."
+      - name: gap_to_winner_s
+        description: "Seconds behind at the flag, penalties included, in races and sprints; to the fastest lap in practice; null in qualifying. Null for a lapped car and one that stopped. A disqualified car can have one."
+
+  - name: fact_penalties
+    description: >
+      Every penalty the stewards gave a car, one row each, in every session: time and grid penalties, fines, reprimands,
+      penalty points and the rest. One decision can be several rows, such as ten seconds and two penalty points. A team's
+      fine that names no car isn't here.
+    semantic_model: true
+    agg_time_dimension: session_date
+    columns:
+      - name: penalty_id
+        entity: {type: primary, name: penalty}
+        description: "One row; as text, silver's penalties.penalty_id, with the message or document behind it."
+        data_tests: [unique, not_null]
+      - name: session_id
+        entity: {type: foreign, name: session}
+        description: "Joins dim_session: the session it was given for."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_session')
+                field: session_id
+      - name: session_date
+        description: "Joins dim_date: the day at the track."
+        granularity: day
+        dimension: {type: time}
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date
+      - name: entry_id
+        entity: {type: foreign, name: entry}
+        description: "Joins dim_entry: the car. In practice, a driver whose car another drove has their entry in the nearest race, that weekend's once it is run."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_entry')
+                field: entry_id
+      - name: lap_id
+        entity: {type: foreign, name: lap}
+        description: "Joins dim_lap: the lap the car was on as it was announced. 0 for one announced after its last timed lap, or only in a document."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_lap')
+                field: lap_id
+      - name: penalty_type
+        dimension: categorical
+        description: "Such as time, grid, fine, reprimand or penalty_points; codes in race_control_codes."
+        data_tests: [not_null]
+      - name: reason
+        description: "What for, in race control's or the stewards' words."
+      - name: penalty_seconds
+        description: "Length of a time penalty."
+      - name: grid_places
+        description: "Places lost, for a grid penalty."
+      - name: penalty_points
+        description: "Points on the driver's licence."
+      - name: fine_eur
+        description: "Euros, suspended fines included: see is_suspended."
+      - name: laps_deducted
+        description: "Laps taken off, for a lap penalty."
+      - name: is_suspended
+        dimension: categorical
+        description: "Only applies if the car or driver offends again."
+        data_tests: [not_null]
+      - name: served_how
+        dimension: categorical
+        description: "How it was served or applied, such as pit_stop, pit_lane, race_time or grid; codes in race_control_codes."
+      - name: seconds_held_in_pit
+        description: "Seconds held stationary for it."
+      - name: seconds_added_to_result
+        description: "Seconds added to the race time instead."
+      - name: announced_at_utc
+        description: "When race control announced it, UTC; null for one only a document has."
+      - name: is_document_only
+        dimension: categorical
+        description: "Race control never announced it: nearly all of those outside races."
         data_tests: [not_null]
 
   - name: fact_battles

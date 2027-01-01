@@ -25,11 +25,17 @@ select
   l.is_representative,
   l.is_pace_lap,
   l.is_restart_lap,
-  st.is_green
+  st.is_green,
+  d.lap_number is not null as is_time_deleted
 from {{ ref('laps') }} as l
 join {{ ref('dim_session') }} as s on s.session_id = l.session_key
 left join {{ ref('stint_laps') }} as st using (session_key, driver_number, lap_number)
 left join {{ ref('traffic') }} as t using (session_key, driver_number, lap_number)
+left join (
+  select distinct session_key, driver_number, lap_number
+  from {{ ref('affected_laps') }}
+  where effect = 'time_deleted' and not reinstated
+) as d using (session_key, driver_number, lap_number)
 union all
 select 0, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
-  null, null, null, null, null, null, null
+  null, null, null, null, null, null, null, null
