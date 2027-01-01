@@ -66,7 +66,7 @@ STADIUM_LENGTH = 800 + 2 * math.pi * 50
 # The stadium with a right-left chicane in each straight: corners T1, T2 adjacent.
 JOG = [("A", 40, -45, True), ("A", 40, 45, True)]
 CHICANES = [
-    ("S", 50), *JOG, ("S", 100), ("A", 50, 180, True), ("S", 100), *JOG, ("S", 100), ("A", 50, 180, True), ("S", 50),
+    ("S", 75), *JOG, ("S", 150), ("A", 50, 180, True), ("S", 150), *JOG, ("S", 150), ("A", 50, 180, True), ("S", 75),
 ]
 
 
@@ -110,7 +110,7 @@ def test_clockwise_corners_turn_right():
 
 def test_chicane_corners_meet_without_a_straight():
     segments = track_segments(trace(CHICANES))
-    assert_covers_lap(segments, 400 + 2 * math.pi * 50 + 4 * math.pi * 40 / 4)
+    assert_covers_lap(segments, 600 + 2 * math.pi * 50 + 4 * math.pi * 40 / 4)
     labels = [g.label for g in segments]
     assert labels == ["T6-T1", "T1", "T2", "T2-T3", "T3", "T3-T4", "T4", "T5", "T5-T6", "T6", "T6-T1"]
     t1, t2 = segments[1], segments[2]
@@ -161,7 +161,7 @@ def test_a_tight_corner_runs_on_through_the_wide_part_of_its_exit():
 
 
 def test_an_unnumbered_bend_is_a_kink():
-    layout = stadium_with([("A", 150, 25, False), ("S", 120), ("A", 150, -25, False)])
+    layout = stadium_with([("A", 150, 25, False), ("S", 160), ("A", 150, -25, False)])
     segments = track_segments(layout)
     assert [g.label for g in segments if g.kind == KINK] == ["K2A", "K2B", "K1A", "K1B"]
     k2a, k2b = [g for g in segments if g.kind == KINK][:2]
@@ -172,12 +172,21 @@ def test_an_unnumbered_bend_is_a_kink():
         assert g.kind != STRAIGHT or abs(g.turn_deg) < 5
 
 
+@pytest.mark.parametrize("gap, kinks", [(60, 1), (200, 0)])
+def test_slight_bends_the_same_way_close_together_are_one_kink(gap, kinks):
+    # Melbourne, round the lake: neither is a kink alone.
+    layout = stadium_with([("A", 250, 11, False), ("S", gap), ("A", 250, 11, False), ("S", 200), ("A", 60, -22, True)])
+    found = [g for g in track_segments(layout) if g.kind == KINK]
+    assert len(found) == 2 * kinks  # one in each half of the lap
+    assert all(g.turn_deg == pytest.approx(22, abs=2) for g in found)
+
+
 def test_a_slight_bend_is_part_of_the_straight():
     segments = track_segments(stadium_with([("A", 300, 6, False), ("S", 100), ("A", 300, -6, False)]))
     assert {g.kind for g in segments} == {CORNER, STRAIGHT}
 
 
-@pytest.mark.parametrize("gap, straights", [(40, 0), (120, 1)])
+@pytest.mark.parametrize("gap, straights", [(80, 0), (160, 1)])
 def test_a_short_gap_goes_to_the_corners_either_side(gap, straights):
     segments = track_segments(stadium_with([("A", 40, 45, True), ("S", gap), ("A", 40, -45, True)]))
     i, j = (next(i for i, g in enumerate(segments) if g.label == label) for label in ("T1", "T2"))

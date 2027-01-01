@@ -28,7 +28,8 @@ How (MultiViewer's outline is one real lap of position samples, in decimetres):
 4. A corner grows from its apex while the line curves the same way, until it is as good as straight: under
    EXTENT_FRACTION of the apex's curvature and under STRAIGHT_CURVATURE. Two numbered corners in one bend meet
    at the flattest point between them.
-5. What is left of the bends, KINK_DEG or more, are kinks, grown the same way. Gaps between corners and kinks
+5. What is left of the bends, KINK_DEG or more, are kinks, grown the same way. Bends the same way with less than
+   MIN_STRAIGHT_M between them are one: the curve round the lake at Melbourne. Gaps between corners and kinks
    shorter than MIN_STRAIGHT_M are given to those on either side; the rest are straights.
 6. Distances run from the outline's first point (the start of MultiViewer's lap), and a
    segment spanning that point is cut in two with the same label.
@@ -65,8 +66,8 @@ KINK_DEG = 15.0
 # along: Monaco's T11, past the right-hander of the harbour chicane.
 SLIP_M = 30.0
 SLIP_TIMES = 3.0
-# A car covers this in well under a second.
-MIN_STRAIGHT_M = 50.0
+# A second or two: between two corners a car is still turning, or braking for the next.
+MIN_STRAIGHT_M = 100.0
 
 CORNER = "corner"
 KINK = "kink"
@@ -313,16 +314,20 @@ def _spans(line: Centerline, points: list[int]) -> tuple[list[tuple[int, int, in
     kinks = []
     for j in range(m):
         lo, hi = spans[j][2], spans[(j + 1) % m][0] + (n if j == m - 1 else 0)
-        found = []
+        found, bend_end = [], lo
         for b0, b1 in sorted((b0 + t * n, b1 + t * n) for b0, b1 in _bends(line) for t in (-1, 0, 1)):
             b0, b1 = max(b0, lo), min(b1, hi)
-            if b1 <= b0:
+            if b1 <= b0 or abs(np.degrees(np.sum(k[np.arange(b0, b1) % n]) * ds)) < MIN_BEND_DEG:
                 continue
             c = b0 + int(np.argmax(a[np.arange(b0, b1) % n]))
             start, end = _grow(line, c, b0 - 1, b1 - 1)
-            if abs(np.degrees(np.sum(k[np.arange(start, end) % n]) * ds)) >= KINK_DEG:
+            last = found[-1] if found else None
+            if last and np.sign(k[last[1] % n]) == np.sign(k[c % n]) and (b0 - bend_end) * ds < MIN_STRAIGHT_M:
+                found[-1] = [last[0], max(last[1], c, key=lambda i: a[i % n]), end]
+            else:
                 found.append([start, c, end])
-        kinks.append(found)
+            bend_end = b1
+        kinks.append([f for f in found if abs(np.degrees(np.sum(k[np.arange(f[0], f[2]) % n]) * ds)) >= KINK_DEG])
     # A gap too short to be a straight goes to what is either side, cut at the flattest point.
     lap = [span for j in range(m) for span in (spans[j], *kinks[j])]
     for i, one in enumerate(lap):
