@@ -61,7 +61,7 @@ last `dbt parse`.
 ## Models
 
 The crossings themselves are computed in Airflow (the track_crossings DAG) into
-`bronze.track__crossings`; the models here are SQL over it and rebuild whole.
+`bronze.track__crossings`, from every car's place round the lap (`bronze.track__placements`); the models here are SQL over it and rebuild whole.
 
 - `track_crossings`: every boundary pass per session, driver and lap, for the
   `centerline_method` var. A lap runs from its own s = 0 pass (the one at its date_start, or
@@ -80,7 +80,7 @@ The crossings themselves are computed in Airflow (the track_crossings DAG) into
   On a straight, `max_kmh` is its top speed; `stg_openf1__laps.st_speed` is the speed trap.
 - `corner_classes`: each corner of a meeting slow, medium or fast by the field's median
   minimum speed over clean push laps (`push_lap_ratio`, `corner_slow_below_kmh`,
-  `corner_fast_above_kmh`). Flat-out kinks count as fast corners.
+  `corner_fast_above_kmh`). Numbered corners taken flat count as fast; kinks (bends with no number) aren't classed.
   `analyses/track_position/team_vs_field.sql` puts the two together: each team's time per
   corner class and top speed against the field, per season.
 - `corner_names` (a seed, `seeds/track_position/`): corner names by MultiViewer corner number,

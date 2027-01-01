@@ -1,7 +1,7 @@
 """
 ## Track segments
 
-Splits every meeting's track layout into corners and straights (f1data.track.segments)
+Splits every meeting's track layout into corners, kinks and straights (f1data.track.segments)
 and writes them to **bronze.track__segments**, a native BigQuery table, not a lake one.
 The smoothed centerline their distances are measured along goes to **bronze.track__centerline**,
 one row per metre or so of each lap, for placing telemetry on the same scale.

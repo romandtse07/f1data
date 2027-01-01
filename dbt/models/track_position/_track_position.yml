@@ -37,6 +37,20 @@ models:
       - name: position_fit
         description: Null where the fit couldn't be made.
 
+  - name: session_boundaries
+    description: >
+      One row per session with crossings: whether they were timed at the boundaries its track has now (bronze.track__segments).
+      Until track_crossings has timed it again, a session with moved boundaries has no segment_times and is
+      pending in session_quality.
+    columns:
+      - name: session_key
+        data_tests: [unique, not_null]
+      - name: meeting_key
+        data_tests: [not_null]
+      - name: is_current
+        description: Every segment in its crossings starts where it does now.
+        data_tests: [not_null]
+
   - name: segment_times
     description: >
       Seconds through each corner and straight per session, driver and lap, by each
@@ -132,7 +146,7 @@ models:
           has no positions while moving.
       - name: grade
         description: >
-          pending: track_crossings hasn't been through the session yet. unusable: gap_share at or over quality_unusable_gap_share, no positions while moving,
+          pending: track_crossings hasn't been through the session yet, or not since its track's boundaries moved. unusable: gap_share at or over quality_unusable_gap_share, no positions while moving,
           or no checkable lap. degraded: gap_share at or over quality_degraded_gap_share,
           checked_share under quality_min_checked_share, or median_abs_lap_err_s over
           clean_lap_max_err_s. good otherwise.
