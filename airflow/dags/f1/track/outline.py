@@ -1,19 +1,20 @@
 """
 ## Track outline
 
-Builds a centerline from a race's own OpenF1 positions (f1data.track.outline), for
+Builds a centerline from a session's own OpenF1 positions (f1data.track.outline), for
 layouts where MultiViewer's outline differs from the path the feed is snapped to. One per circuit,
-MultiViewer layout and season, from that season's first race on the layout. Writes
+MultiViewer layout and season, from that season's first race on the layout, or a fallback (below). Writes
 track/outline/year=YYYY/meeting_key=N/part-0.parquet (the race's meeting), with the
 file's `method`, `layout_id` (of the MultiViewer centerline it was built on), `circuit_key` and
 `session_key` as metadata. track_segments turns the outlines into every meeting's
 `outline.METHOD` centerline and segments.
 
 A build is due when there is no file for it, or its file was built with another method, on
-another layout (MultiViewer redrew it), or from a race outside the season's races on that layout.
+another layout (MultiViewer redrew it), or from a session it wouldn't be built from now.
 Positions are placed on MultiViewer's centerline in its frame first (track_alignment, fitted afresh
-for the race). A race whose positions leave part of the lap uncovered gives way to the season's next
-race on the layout; when none can be built the build is skipped (and tried again next run), and the
+for the session). A race whose positions leave part of the lap uncovered, or don't follow it, gives way to
+its weekend's other sessions, latest first, then the season's next race on the layout; when none can be
+built the build is skipped (and tried again next run), and the
 layout keeps the nearest season's outline, or MultiViewer's.
 At most `max_builds` due builds per run, newest first. Forced builds don't count toward it:
 - `meeting_keys`: builds whose race is in these meetings, even if done
@@ -68,8 +69,8 @@ def _metadata_of(build: dict, session_key: int) -> dict[str, str]:
 
 
 def _sessions_of(build: dict) -> list[int]:
-    """The races an outline may be built from, in order: the season's first on the layout, then the later ones."""
-    return [build["session_key"], *build["later_session_keys"]]
+    """The sessions an outline may be built from, in order: the season's first race on the layout, then its fallbacks."""
+    return [build["session_key"], *build["fallback_session_keys"]]
 
 
 @task(**declare(checks=[
@@ -87,16 +88,17 @@ def select_builds(params=None):
     }
     layout_of = layout_ids(bronze_table(track.SOURCE, CENTERLINE_ENDPOINT, ["meeting_key", "point", "x_m", "y_m", "method"],
                                         method=LAYOUT_METHOD))
-    races = []
+    races, others = [], []
     for r in bronze_rows(OPENF1, "sessions", ["session_key", "meeting_key", "year", "payload"]):
         payload = json.loads(r["payload"]) if isinstance(r["payload"], str) else r["payload"]
         meeting = r["meeting_key"]
-        if payload.get("session_name") != _RACE or r["session_key"] not in location or meeting not in layout_of:
+        if r["session_key"] not in location or meeting not in layout_of:
             continue
-        races.append({"session_key": r["session_key"], "meeting_key": meeting, "year": r["year"],
-                      "circuit_key": circuit_of[meeting], "layout_id": layout_of[meeting],
-                      "date_start": payload.get("date_start") or ""})
-    builds = build_sessions(races)
+        sessions = races if payload.get("session_name") == _RACE else others
+        sessions.append({"session_key": r["session_key"], "meeting_key": meeting, "year": r["year"],
+                         "circuit_key": circuit_of[meeting], "layout_id": layout_of[meeting],
+                         "date_start": payload.get("date_start") or ""})
+    builds = build_sessions(races, others)
 
     existing = {}
     for name, metadata in lake_files_metadata(lake_table(track.SOURCE, OUTLINE_ENDPOINT)).items():
@@ -127,9 +129,9 @@ def select_builds(params=None):
     inlets=[OPENF1_LAKE_FACTS, TRACK_SEGMENTS],
 ))
 def build(race):
-    """Builds from the season's first race on the layout, or else the first later one that can be built.
+    """Builds from the season's first race on the layout, or else the first of its fallbacks that can be built.
 
-    Every race of the group shares the layout_id, so the first race's meeting gives the geometry
+    They all share the layout_id, so the first race's meeting gives the geometry
     and names the file either way.
     """
     meeting, year = race["meeting_key"], race["year"]
@@ -154,7 +156,7 @@ def build(race):
               f"{on_track:.1%} on track; lap {outline['layout_lap_length_m'][0]} -> {outline['lap_length_m'][0]} m")
         name = lake_name(track.SOURCE, OUTLINE_ENDPOINT, year, meeting_key=meeting)
         return [write_and_upload(outline, name, metadata=_metadata_of(race, key))]
-    raise AirflowSkipException(f"no outline from any of {len(failures)} races: {failures}")
+    raise AirflowSkipException(f"no outline from any of {len(failures)} sessions: {failures}")
 
 
 # all_done: publish what did upload even if some builds failed.

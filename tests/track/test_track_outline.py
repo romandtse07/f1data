@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
@@ -152,6 +154,60 @@ def test_too_few_positions_somewhere_is_no_outline(track, race):
         build_outline(location.filter(pa.array(keep)), line, segments, IDENTITY, session_key=9473)
 
 
+def with_pit_lane(location, passes):
+    """The race plus cars at 20 m/s in a pit lane, a line 15 m inside the first straight."""
+    start = pc.min(location["date"]).as_py()
+    rows = [{"date": start + timedelta(seconds=0.25 * i), "driver_number": 50 + p,
+             "x": round((10 + p % 5 + 5 * i) * 10), "y": 150} for p in range(passes) for i in range(76)]
+    return pa.concat_tables([location, pa.Table.from_pylist(rows, schema=location.schema)])
+
+
+def test_the_pit_lane_does_not_pull_the_outline(track, race, built):
+    # Far more cars in the pit lane than on track, beside a straight taken at racing speed.
+    outline, gaps = build_outline(with_pit_lane(race[0], 200), *track, IDENTITY, session_key=9473)
+    ox, oy = xy(outline)
+    bx, by = xy(built[0])
+    off = np.min(np.hypot(ox[:, None] - bx[None, :], oy[:, None] - by[None, :]), axis=1)
+    assert off.max() < 0.5
+    assert gaps[1] < 0.5
+
+
+def test_a_few_fast_cars_leaving_the_pits_do_not_pull_a_slow_stretch(track, monkeypatch):
+    # The field at 20 m/s round the lap, and six cars at 40 m/s on a line 15 m inside the first straight.
+    # Nobody races on this track, so the check that the cars raced on the outline has nothing to go by.
+    monkeypatch.setattr("f1data.track.outline.MAX_STRETCH_GAP_M", np.inf)
+    line, segments = track
+    field, _ = drive(line, drivers=list(range(1, 9)), laps=2, rate_hz=50.0)
+    first = pc.min(field["date"]).as_py()
+    slowed = [first + 2.5 * (d - first) for d in field["date"].to_pylist()]
+    field = field.set_column(field.schema.get_field_index("date"), "date", pa.array(slowed, field["date"].type))
+    rows = [{"date": first + timedelta(seconds=0.1 * i), "driver_number": 50 + p, "x": round((60 + 0.7 * p + 4 * i) * 10),
+             "y": 150} for p in range(6) for i in range(70)]
+    outline, _ = build_outline(pa.concat_tables([field, pa.Table.from_pylist(rows, schema=field.schema)]),
+                               line, segments, IDENTITY, session_key=9473)
+    x, y = xy(outline)
+    assert np.abs(y[(x > 60) & (x < 340) & (y < 50)]).max() < 0.5
+
+
+def test_an_outline_the_cars_did_not_race_on_is_refused(track, race):
+    # Most of the race's positions on the straight are missing, too few per bin to count alone: the pit lane wins.
+    location = race[0]
+    x, y = location["x"].to_numpy() / 10, location["y"].to_numpy() / 10
+    missing = (y < 5) & (x > 10) & (x < 390) & (location["driver_number"].to_numpy() > 2)
+    with pytest.raises(ValueError, match="off the outline"):
+        build_outline(with_pit_lane(location.filter(pa.array(~missing)), 200), *track, IDENTITY, session_key=9473)
+
+
+def test_an_outline_with_no_racing_positions_to_check_is_refused(track):
+    line, segments = track
+    field, _ = drive(line, drivers=list(range(1, 9)), laps=2, rate_hz=50.0)
+    first = pc.min(field["date"]).as_py()
+    slowed = [first + 2.5 * (d - first) for d in field["date"].to_pylist()]  # 20 m/s all the way round
+    field = field.set_column(field.schema.get_field_index("date"), "date", pa.array(slowed, field["date"].type))
+    with pytest.raises(ValueError, match="too few positions at racing speed"):
+        build_outline(field, line, segments, IDENTITY, session_key=9473)
+
+
 def test_moving_samples_drop_held_positions_and_keep_slow_corners():
     t = np.arange(12) * 0.25
     x = 100 + np.r_[np.arange(6) * 4.0, [20.0] * 3, 70.0, 74.0, 78.0]  # 16 m/s, then held, then a jump
@@ -193,6 +249,12 @@ def test_build_sessions_takes_each_seasons_first_race_per_layout():
         {"session_key": 2, "meeting_key": 20, "year": 2025, "circuit_key": 63, "layout_id": "a", "date_start": "2025-04-13"},
         {"session_key": 4, "meeting_key": 40, "year": 2024, "circuit_key": 49, "layout_id": "b", "date_start": "2024-04-21"},
     ]
-    builds = build_sessions(races)
+    # The weekend's other sessions come before another meeting's race; a meeting with no race builds nothing.
+    others = [
+        {"session_key": 11, "meeting_key": 10, "year": 2024, "circuit_key": 63, "layout_id": "a", "date_start": "2024-02-29"},
+        {"session_key": 12, "meeting_key": 10, "year": 2024, "circuit_key": 63, "layout_id": "a", "date_start": "2024-03-01"},
+        {"session_key": 51, "meeting_key": 50, "year": 2024, "circuit_key": 63, "layout_id": "a", "date_start": "2024-02-21"},
+    ]
+    builds = build_sessions(races, others)
     assert [r["session_key"] for r in builds] == [1, 2, 4]
-    assert [r["later_session_keys"] for r in builds] == [[3], [], []]
+    assert [r["fallback_session_keys"] for r in builds] == [[12, 11, 3], [], []]

@@ -1,4 +1,4 @@
-"""A centerline built from a race's own positions, with MultiViewer's segments moved onto it.
+"""A centerline built from a session's own positions (a race's, if they're complete), with MultiViewer's segments moved onto it.
 
 OpenF1 positions are snapped to a path of their own. Where MultiViewer's outline differs
 from that path by more than a shift and a rotation (track_alignment can't fix it: Shanghai,
@@ -12,15 +12,16 @@ boundaries go untimed. So the feed's own path becomes the centerline:
 How:
 1. Every driver's moving positions (MIN_MPS or faster, no held repeats), placed on the
    meeting's MultiViewer centerline (position.match_to_centerline, after `alignment`).
-2. Their median x and y per BIN_M of MultiViewer distance, smoothed (SMOOTH_M) and resampled
+2. Their median x and y per BIN_M of MultiViewer distance, from the cars at racing speed where
+   there are enough (the pit lane runs beside the track), smoothed (SMOOTH_M) and resampled
    every STEP_M: a path in the feed's own frame, with its own distances from MultiViewer's start.
 3. Each point keeps the MultiViewer distance it came from (layout_s_m), so segment boundaries,
    apexes and corner labels carry over by distance: nothing is renumbered.
 
 Positions are ordered by MultiViewer's outline, so it has to be roughly right (within
 MATCH_OFF_M); a stretch with too few positions (MAX_THIN_RUN_M) fails the build rather than
-cut a corner. METHOD names this algorithm in track_centerline and track_segments, beside
-segments.METHOD. Meetings without an outline get MultiViewer's geometry under METHOD
+cut a corner, and so does one the racing cars aren't on (MAX_STRETCH_GAP_M). METHOD names this
+algorithm in track_centerline and track_segments, beside segments.METHOD. Meetings without an outline get MultiViewer's geometry under METHOD
 (fallback_tables), so every meeting has one.
 """
 import numpy as np
@@ -37,11 +38,14 @@ from f1data.track.position import (
 from f1data.track.segments import CENTERLINE_SCHEMA, SEGMENTS_SCHEMA
 
 OUTLINE_ENDPOINT = "outline"
-# Names the algorithm and its constants; bump on any change that moves the outline.
+# Names the algorithm and its constants; bump on any change that moves the outline. Not bumped when the pit
+# lane was kept out (2026-12-31): that only moved outlines with a kink beside it, rebuilt by meeting_keys.
 METHOD = "telemetry-v1"
 
 # A position counts when the car moves at least this fast both sides of it: slow corners in,
-# a held position (repeated, then a jump) and the garage out. Pit-lane passes are outvoted by the median.
+# a held position (repeated, then a jump) and the garage out. The pit lane passes it too: a bin with
+# enough positions at racing speed (position.racing_samples; MIN_BIN_SAMPLES, MIN_FAST_SHARE) uses only
+# those, the rest leave out the cars that were in it (PIT_OFF_M).
 MIN_MPS = 10.0
 MAX_MPS = 100.0
 MAX_STEP_S = 1.0
@@ -50,8 +54,17 @@ MATCH_OFF_M = 25.0
 # Positions are binned by MultiViewer distance this finely; a bin with fewer is filled from its neighbours.
 BIN_M = 1.0
 MIN_BIN_SAMPLES = 5
+# Positions at racing speed decide a bin alone only from this share of it: beside a slow corner the few fast cars are the
+# ones on their way in or out of the pits (Montreal, Jeddah, Sepang).
+MIN_FAST_SHARE = 0.25
+# Beside bins with enough racing positions, a car further than this from their median is in the pit lane (the
+# feed's scatter on track is centimetres). In the slow bins it came from or goes to, it doesn't count.
+PIT_OFF_M = 3.0
 # Filled bins in a row longer than this would cut a corner: no outline.
 MAX_THIN_RUN_M = 20.0
+# Racing positions further than this from the outline over a stretch (position.alignment_gaps): it isn't the
+# track. On 2026-12-31 every good outline was within 0.15; Monaco 2026's race, most of its positions missing, 1.0.
+MAX_STRETCH_GAP_M = 0.5
 # Gaussian smoothing along the lap (sigma), and the spacing of the resampled points.
 SMOOTH_M = 3.0
 STEP_M = 1.0
@@ -107,6 +120,36 @@ def _driver_positions(location: pa.Table):
         yield td - td[0], x[one][first], y[one][first]
 
 
+def _bin_medians(bins, v, n_bins):
+    """Median of v per bin; NaN for an empty one."""
+    out = np.full(n_bins, np.nan)
+    order = np.argsort(bins, kind="stable")
+    found, starts = np.unique(bins[order], return_index=True)
+    out[found] = [np.median(part) for part in np.split(v[order], starts[1:])]
+    return out
+
+
+def _from_pit_lane(car, bins, x, y, fast, enough_fast):
+    """Which positions in bins without enough racing ones belong to a car in the pit lane.
+
+    Positions are in time order per car. A car was in the pit lane if its last position before, or its next
+    one after, in a bin with enough racing positions was PIT_OFF_M or more from their median.
+    """
+    if not enough_fast.any():
+        return np.zeros(len(x), bool)
+    mx, my = (_bin_medians(bins[fast], v[fast], len(enough_fast)) for v in (x, y))
+    known = enough_fast[bins]
+    off = known & (np.hypot(x - mx[bins], y - my[bins]) >= PIT_OFF_M)
+    out = np.zeros(len(x), bool)
+    index = np.arange(len(x))
+    for at in (np.maximum.accumulate(np.where(known, index, -1)),
+               np.minimum.accumulate(np.where(known, index, len(x))[::-1])[::-1]):
+        inside = (at >= 0) & (at < len(x))
+        near = np.where(inside, at, 0)
+        out |= inside & off[near] & (car[near] == car)
+    return out & ~known
+
+
 def _smooth(v, spacing):
     """Circular Gaussian smoothing (SMOOTH_M) of evenly spaced values round a loop."""
     gain = np.exp(-2 * (np.pi * np.fft.rfftfreq(len(v), d=spacing) * SMOOTH_M) ** 2)
@@ -136,37 +179,40 @@ def build_outline(
     centerline, segments: the meeting's MultiViewer rows (segments.METHOD). alignment: what
     puts these positions in the centerline's frame (alignment.session_alignment).
     The gaps are position.alignment_gaps of the session's racing positions: (median, worst
-    stretch, share on track). Raises ValueError where positions are too few to follow the track.
+    stretch, share on track). Raises ValueError where positions are too few to follow the track,
+    or the outline isn't where the cars raced.
     """
     line = centerline.sort_by("point")
     cx, cy, cs, ch = (line[c].to_numpy() for c in ("x_m", "y_m", "s_m", "heading_rad"))
     layout_length = float(line["lap_length_m"][0].as_py())
-    S, X, Y, RX, RY = [], [], [], [], []
+    S, X, Y, FAST, CAR, RX, RY = [], [], [], [], [], [], []
     for t, x, y in _driver_positions(location):
         missing = (x == 0) & (y == 0)
         ax, ay = apply_alignment(x, y, alignment)
         ax, ay = np.where(missing, 0.0, ax), np.where(missing, 0.0, ay)
         s, offset = match_to_centerline(t, ax, ay, cx, cy, cs, ch, layout_length)
         ok = moving_samples(t, x, y) & np.isfinite(s) & (np.abs(offset) <= MATCH_OFF_M)
-        S.append(s[ok]), X.append(x[ok]), Y.append(y[ok])
         racing = racing_samples(t, x, y)
+        S.append(s[ok]), X.append(x[ok]), Y.append(y[ok]), FAST.append(racing[ok])
+        CAR.append(np.full(ok.sum(), len(CAR)))
         RX.append(x[racing]), RY.append(y[racing])
     if not S:
         raise ValueError(f"session {session_key}: no positions")
-    S, X, Y = np.concatenate(S), np.concatenate(X), np.concatenate(Y)
+    S, X, Y, FAST, CAR = (np.concatenate(v) for v in (S, X, Y, FAST, CAR))
 
     # Median position per bin of MultiViewer distance; thin bins filled round the loop.
     n_bins = max(8, round(layout_length / BIN_M))
     bins = np.minimum((S / layout_length * n_bins).astype(int), n_bins - 1)
+    fast = np.bincount(bins[FAST], minlength=n_bins)
+    enough_fast = (fast >= MIN_BIN_SAMPLES) & (fast >= MIN_FAST_SHARE * np.bincount(bins, minlength=n_bins))
+    use = np.where(enough_fast[bins], FAST, ~_from_pit_lane(CAR, bins, X, Y, FAST, enough_fast))
+    X, Y, bins = X[use], Y[use], bins[use]
     counts = np.bincount(bins, minlength=n_bins)
     thick = np.flatnonzero(counts >= MIN_BIN_SAMPLES)
     run_m = _longest_run(counts < MIN_BIN_SAMPLES) * layout_length / n_bins
     if run_m > MAX_THIN_RUN_M:
         raise ValueError(f"session {session_key}: {run_m:.0f} m of the lap with too few positions")
-    order = np.argsort(bins, kind="stable")
-    starts = np.r_[0, np.cumsum(counts)]
-    mx = np.array([np.median(X[order[starts[b]:starts[b + 1]]]) for b in thick])
-    my = np.array([np.median(Y[order[starts[b]:starts[b + 1]]]) for b in thick])
+    mx, my = (_bin_medians(bins, v, n_bins)[thick] for v in (X, Y))
     loop = np.r_[thick - n_bins, thick, thick + n_bins]
     every = np.arange(n_bins)
     bx = _smooth(np.interp(every, loop, np.tile(mx, 3)), layout_length / n_bins)
@@ -211,6 +257,10 @@ def build_outline(
         "layout_lap_length_m": np.full(n, layout_length),
     }, schema=OUTLINE_SCHEMA)
     gaps = alignment_gaps(np.concatenate(RX), np.concatenate(RY), xs, ys, s_new, tangent)
+    if np.isnan(gaps[1]):
+        raise ValueError(f"session {session_key}: too few positions at racing speed to check the outline against")
+    if gaps[1] > MAX_STRETCH_GAP_M:
+        raise ValueError(f"session {session_key}: racing positions {gaps[1]:.1f} m off the outline over a stretch")
     return outline, gaps
 
 
@@ -299,15 +349,20 @@ def choose_outline(outlines: list[dict], circuit_key: int, layout: str, year: in
     return min(mine, key=lambda o: (abs(o["year"] - year), o["year"] > year, o["session_key"]))
 
 
-def build_sessions(races: list[dict]) -> list[dict]:
+def build_sessions(races: list[dict], others: list[dict] = ()) -> list[dict]:
     """The race each outline is built from: the first, by date_start, per circuit_key, layout_id and year.
 
     races: dicts with session_key, meeting_key, year, circuit_key, layout_id, date_start (any order).
-    Each returned race also carries later_session_keys: the same season's later races on that
-    layout, in date order, to build from when the first can't be.
+    others: the same dicts for the meetings' other sessions (practice, qualifying, sprints).
+    Each returned race also carries fallback_session_keys, to build from when it can't be: the
+    others of its meeting, latest first, then the same season's later races on that layout, in date order.
     """
+    weekend = {}
+    for r in sorted(others, key=lambda r: (r["date_start"], r["session_key"]), reverse=True):
+        weekend.setdefault(r["meeting_key"], []).append(r["session_key"])
     groups = {}
     for r in sorted(races, key=lambda r: (r["date_start"], r["session_key"])):
         groups.setdefault((r["circuit_key"], r["layout_id"], r["year"]), []).append(r)
-    builds = [{**g[0], "later_session_keys": [r["session_key"] for r in g[1:]]} for g in groups.values()]
+    builds = [{**g[0], "fallback_session_keys": weekend.get(g[0]["meeting_key"], []) + [r["session_key"] for r in g[1:]]}
+              for g in groups.values()]
     return sorted(builds, key=lambda r: r["session_key"])
