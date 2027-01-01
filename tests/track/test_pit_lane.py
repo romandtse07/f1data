@@ -178,6 +178,15 @@ def test_a_lane_is_current_until_what_it_was_drawn_with_changes():
     assert not lane_is_current(kept, "p", [])
 
 
+def test_no_lane_is_current_until_there_is_another_session():
+    none = lane_metadata("p", [3, 4], drawn=False)
+    assert none["session_key"] == ""
+    assert lane_is_current(none, "p", [3, 4])
+    assert not lane_is_current(none, "p", [3, 4, 5]) and not lane_is_current(none, "q", [3, 4])
+    assert lane_is_current(lane_metadata("p", [], drawn=False), "p", [])
+    assert not lane_is_current(lane_metadata("p", [], drawn=False), "p", [3])
+
+
 def test_a_rebuilt_outline_is_noticed_by_its_points():
     before = outline().append_column("method", pa.array(["m"] * outline().num_rows))
     y = before["y_m"].to_numpy().copy()

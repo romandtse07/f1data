@@ -4,7 +4,7 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 import pytest
-from test_track_crossings import drive, stadium_row
+from test_track_crossings import crossings, drive, stadium_row
 
 from f1data.track.alignment import (
     ALIGNED_M,
@@ -20,7 +20,6 @@ from f1data.track.alignment import (
     session_alignment,
     starting_correction,
 )
-from f1data.track.crossings import session_crossings
 from f1data.track.position import (
     alignment_gaps,
     apply_alignment,
@@ -220,10 +219,10 @@ def test_crossings_are_lost_off_frame_and_found_aligned(track, session):
     location, car_data = session
     off_frame = in_feed_frame(location, OFF)
     kwargs = {"session_key": 9000, "meeting_key": 1229}
-    truth = session_crossings(location, car_data, *track, **kwargs)
-    assert session_crossings(off_frame, car_data, *track, **kwargs).num_rows < truth.num_rows / 2
+    truth = crossings(track, location, car_data)
+    assert crossings(track, off_frame, car_data).num_rows < truth.num_rows / 2
     alignment, _ = session_alignment(off_frame, *track, [], **kwargs)
-    aligned = session_crossings(off_frame, car_data, *track, alignment=alignment, **kwargs)
+    aligned = crossings(track, off_frame, car_data, alignment)
     assert aligned.num_rows == truth.num_rows
     err = pc.subtract(aligned["speed_fit"], truth["speed_fit"]).cast(pa.int64()).to_numpy(zero_copy_only=False)
     assert np.array_equal(np.isnan(err), pc.is_null(truth["speed_fit"]).to_numpy(zero_copy_only=False))

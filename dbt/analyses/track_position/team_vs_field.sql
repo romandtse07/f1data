@@ -45,8 +45,9 @@ select
   round(avg(if(class = 'slow', delta_s, null)) * 1000, 1) as slow_corner_ms,
   round(avg(if(class = 'medium', delta_s, null)) * 1000, 1) as medium_corner_ms,
   round(avg(if(class = 'fast', delta_s, null)) * 1000, 1) as fast_corner_ms,
+  round(avg(if(class = 'kink', delta_s, null)) * 1000, 1) as kink_ms,
   round(avg(if(class = 'straight', delta_s, null)) * 1000, 1) as straight_ms,
-  round(avg(if(class = 'straight', max_kmh_delta, null)), 1) as straight_top_kmh,
+  round(avg(if(class in ('straight', 'kink'), max_kmh_delta, null)), 1) as straight_top_kmh,
   (select round(avg(st_delta), 1) from traps as t where t.season = d.season and t.team_name = d.team_name) as speed_trap_kmh
 from deltas as d
 group by 1, 2

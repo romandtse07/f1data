@@ -15,8 +15,9 @@ nothing due. New pit records or positions of a session already used don't either
 meeting in `meeting_keys`.
 
 Drawn from the outline's own session, else its weekend's race, then the weekend's other sessions, then
-the season's others on that layout (pit_lane.lane_sessions). When none can draw it the build is skipped
-(and tried again next run) and the outline has no pit lane: another season's is never used.
+the season's others on that layout (pit_lane.lane_sessions). When none can draw it the outline has no pit
+lane, never another season's: its file is written without rows, replacing any lane drawn beside an earlier
+outline, and it is tried again once there is another session to try.
 At most `max_builds` due lanes per run, newest first. Forced builds don't count toward it:
 - `meeting_keys`: the lanes beside these meetings' outlines, even if up to date
 - `rebuild_all`: every lane
@@ -30,7 +31,7 @@ import json
 from collections import Counter
 
 from airflow.sdk import Param, dag, get_current_context, task
-from airflow.sdk.exceptions import AirflowFailException, AirflowSkipException
+from airflow.sdk.exceptions import AirflowFailException
 from include.lineage import Bronze, Lake, declare, flow
 from include.gcloud_bronze import bronze_column, bronze_rows, bronze_table
 from include.gcloud_lake import (
@@ -58,6 +59,7 @@ from f1data.track.pit_lane import (
     METHOD,
     MIN_VISITS,
     PIT_LANE_ENDPOINT,
+    PIT_LANE_SCHEMA,
     build_pit_lane,
     lane_is_current,
     lane_metadata,
@@ -117,20 +119,15 @@ def select_builds(params=None):
     unknown = forced - {b["meeting_key"] for b in builds}
     if unknown:
         raise AirflowFailException(f"meeting_keys with no outline to draw a pit lane beside: {sorted(unknown)}")
-    for b in builds:
-        if not b["session_keys"]:
-            print(f"{b['year']} meeting {b['meeting_key']}: NO PIT LANE, no session of its season and layout has "
-                  "positions and enough pit visits")
-    drawable = [b for b in builds if b["session_keys"]]
-    done = {b["meeting_key"] for b in drawable
+    done = {b["meeting_key"] for b in builds
             if lane_is_current(existing.get(b["meeting_key"]), points[b["meeting_key"]], b["session_keys"])}
     if params["rebuild_all"]:
-        todo = drawable
+        todo = builds
     else:
-        due = sorted((b for b in drawable if b["meeting_key"] not in forced | done),
+        due = sorted((b for b in builds if b["meeting_key"] not in forced | done),
                      key=lambda b: (b["year"], b["meeting_key"]), reverse=True)
-        todo = [b for b in drawable if b["meeting_key"] in forced] + due[:params["max_builds"]]
-    print(f"{len(builds)} outlines, {len(drawable)} with sessions to draw a pit lane from, {len(done)} up to date with "
+        todo = [b for b in builds if b["meeting_key"] in forced] + due[:params["max_builds"]]
+    print(f"{len(builds)} outlines, {len(done)} up to date with "
           f"{METHOD}, {len(todo)} to build" + (" (rebuild_all)" if params["rebuild_all"] else ""))
     return todo
 
@@ -148,6 +145,7 @@ def build(lane):
     meeting, year = lane["meeting_key"], lane["year"]
     get_current_context()["label"] = f"{year} meeting {meeting}"
     outline = read_lake_file(lake_name(track.SOURCE, OUTLINE_ENDPOINT, year, meeting_key=meeting))
+    name = lake_name(track.SOURCE, PIT_LANE_ENDPOINT, year, meeting_key=meeting)
     tried = []
     for key in lane["session_keys"]:
         tried.append(key)
@@ -164,10 +162,10 @@ def build(lane):
         row = table.slice(0, 1).to_pylist()[0]
         print(f"session {key}: {row['lane_length_m']:.0f} m from {row['visits']} of {len(visits)} visits, "
               f"leaves the outline at {row['entry_m']:.0f} m, rejoins at {row['exit_m']:.0f} m")
-        name = lake_name(track.SOURCE, PIT_LANE_ENDPOINT, year, meeting_key=meeting)
         # The outline read here, not the one selected: it may have been rebuilt in between.
         return [write_and_upload(table, name, metadata=lane_metadata(layout_id(outline), tried))]
-    raise AirflowSkipException(f"{year} meeting {meeting}: NO PIT LANE from any of sessions {tried}")
+    print(f"{year} meeting {meeting}: NO PIT LANE, from " + (f"any of sessions {tried}" if tried else "no session with enough pit visits"))
+    return [write_and_upload(PIT_LANE_SCHEMA.empty_table(), name, metadata=lane_metadata(layout_id(outline), tried, drawn=False))]
 
 
 # all_done: publish what did upload even if some builds failed.

@@ -3,9 +3,21 @@ from datetime import UTC, datetime, timedelta
 import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
+import pyarrow.parquet as pq
 import pytest
 
-from f1data.track.crossings import CROSSINGS_SCHEMA, session_crossings
+from f1data.track.alignment import IDENTITY, layout_id
+from f1data.track.crossings import (
+    CROSSINGS_SCHEMA,
+    boundaries_id,
+    boundaries_ids,
+    session_crossings,
+)
+from f1data.track.placements import (
+    PLACEMENTS_SCHEMA,
+    placements_metadata,
+    session_placements,
+)
 from f1data.track.segments import centerline_table, segments_table
 
 START = datetime(2024, 3, 2, 15, 0, tzinfo=UTC)
@@ -57,9 +69,10 @@ def track():
     return centerline_table(row), segments_table(row)
 
 
-def crossings(track, location, car_data):
+def crossings(track, location, car_data, alignment=IDENTITY):
     line, segments = track
-    return session_crossings(location, car_data, line, segments, session_key=9472, meeting_key=1229)
+    keys = {"session_key": 9472, "meeting_key": 1229}
+    return session_crossings(session_placements(location, line, alignment=alignment, **keys), car_data, segments, **keys)
 
 
 def test_every_driver_passes_every_boundary_each_lap(track):
@@ -109,9 +122,9 @@ def test_no_car_data_gives_no_speed_fit(track):
 
 
 def test_a_session_without_car_data(track):
-    line, segments = track
+    line, _ = track
     location, _ = drive(line, [1])
-    out = session_crossings(location, None, line, segments, session_key=9472, meeting_key=1229)
+    out = crossings(track, location, None)
     assert out.num_rows > 0
     assert out["speed_fit"].null_count == out.num_rows
 
@@ -134,10 +147,54 @@ def test_no_location_is_an_empty_table(track):
     assert out.schema == CROSSINGS_SCHEMA
 
 
-def test_centerline_and_segments_must_share_a_method(track):
+def test_placements_and_segments_must_share_a_method(track):
     line, segments = track
     location, car_data = drive(line, [1])
     other = segments.set_column(segments.schema.get_field_index("method"), "method",
                                 pa.array(["other"] * segments.num_rows))
     with pytest.raises(ValueError, match="method"):
-        session_crossings(location, car_data, line, other, session_key=9472, meeting_key=1229)
+        crossings((line, other), location, car_data)
+
+
+def test_placements_keep_every_sample_and_its_centerline(track):
+    line, _ = track
+    location, _ = drive(line, [1, 44])
+    nowhere = pa.table({"date": pa.array([START - timedelta(minutes=5)], location.schema.field("date").type),
+                        "driver_number": pa.array([1], pa.int16()),
+                        "x": pa.array([0], pa.int32()), "y": pa.array([0], pa.int32())})
+    placed = session_placements(pa.concat_tables([location, nowhere]), line, session_key=9472, meeting_key=1229)
+    assert placed.schema == PLACEMENTS_SCHEMA
+    assert placed.num_rows == location.num_rows + 1
+    assert placed["s_m"][0].as_py() is None and placed["s_m"].null_count == placed["offset_m"].null_count == 1
+    assert set(placed["layout_id"].to_pylist()) == {layout_id(line)}
+    length = line["lap_length_m"][0].as_py()
+    one = placed.filter(pc.and_(pc.equal(placed["driver_number"], 1), pc.is_valid(placed["s_m"])))
+    driven = np.array([(d - START).total_seconds() for d in one["date"].to_pylist()]) * SPEED
+    off = (one["s_m"].to_numpy() - driven + length / 2) % length - length / 2
+    assert np.abs(off).max() < 0.5
+
+
+def test_stored_placements_give_the_same_crossings(track, tmp_path):
+    line, segments = track
+    location, car_data = drive(line, [1, 44])
+    keys = {"session_key": 9472, "meeting_key": 1229}
+    pq.write_table(session_placements(location, line, **keys), tmp_path / "placed.parquet")
+    stored = session_crossings(pq.read_table(tmp_path / "placed.parquet"), car_data, segments, **keys)
+    assert stored.equals(crossings(track, location, car_data))
+
+
+def test_moved_boundaries_are_noticed_and_names_are_not(track):
+    rows = [{**g, "meeting_key": m} for m in (1, 2) for g in track[1].to_pylist()]
+    before = boundaries_ids(rows)
+    assert before[1] == before[2] == boundaries_id(track[1].to_pylist()[::-1])
+    renamed = [{**g, "label": "T99", "kind": "kink"} for g in track[1].to_pylist()]
+    assert boundaries_id(renamed) == before[1]
+    moved = [{**g, "start_m": g["start_m"] + (g["segment"] == 2)} for g in track[1].to_pylist()]
+    assert boundaries_id(moved) != before[1]
+    assert boundaries_id(track[1].to_pylist()[:-1]) != before[1]
+
+
+def test_placements_metadata_tells_what_moves_them():
+    same = placements_metadata("abc", (0.0, 0.0, 0.0))
+    assert same == placements_metadata("abc", (-0.0, 0.0, 1e-9))
+    assert same != placements_metadata("abd", IDENTITY) and same != placements_metadata("abc", (1.0, 0.0, 0.0))

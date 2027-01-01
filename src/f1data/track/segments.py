@@ -1,4 +1,4 @@
-"""Split a MultiViewer track layout into corners and straights, from its geometry alone.
+"""Split a MultiViewer track layout into corners, kinks and straights, from its geometry alone.
 
 Every metre of the lap falls in exactly one segment, so per-lap analysis can sum them:
 
@@ -11,37 +11,44 @@ centerline the distances are measured along (centerline_table), to
 bronze.track__centerline, so telemetry can be placed on the same scale.
 
 MultiViewer's numbered corners decide which corners there are and their names; the
-outline's curvature decides where each starts and ends. Everything between two corners
-is a straight, unnumbered kinks included. Whether a corner is taken flat is a speed
-question for later models, not this one.
+outline's curvature decides where each starts and ends. A bend nobody numbered is a kink if it
+turns KINK_DEG or more, and otherwise part of the straight it is on. Whether a corner is taken flat
+is a speed question for later models, not this one.
 
 How (MultiViewer's outline is one real lap of position samples, in decimetres):
 1. Clean: drop jitter (points under MIN_STEP_M apart) and trailing points that run past
    the start, so closing the loop doesn't double back.
 2. Resample the closed loop every STEP_M and smooth it (Gaussian, SMOOTH_M or more for
    sparse outlines), then take the signed curvature from the heading.
-3. Each numbered corner's apex is the highest curvature peak within APEX_SEARCH_M of its
-   point, and nearer it than to the next corner's.
-   Between neighbouring apexes, the flattest point is the furthest either may reach.
-4. A corner grows from its apex while curvature keeps its sign and stays above
-   EXTENT_FRACTION of the apex's (and MIN_CURVATURE, for all but faint kinks). Gaps shorter than MIN_STRAIGHT_M
-   are given to the corners on either side; the rest are straights.
-5. Distances run from the outline's first point (the start of MultiViewer's lap), and a
+3. Find the bends: stretches that curve one way, MIN_CURVATURE or more, and turn MIN_BEND_DEG.
+   A numbered corner is in the bend its point is in, else the nearest one up to APEX_SEARCH_M away
+   (SLIP_M has the exception). Its
+   apex is that bend's tightest place nearer its point than the next corner's. Never simply the tightest
+   place around: at Eau Rouge (Spa) that is the next corner's.
+4. A corner grows from its apex while the line curves the same way, until it is as good as straight: under
+   EXTENT_FRACTION of the apex's curvature and under STRAIGHT_CURVATURE. Two numbered corners in one bend meet
+   at the flattest point between them.
+5. What is left of the bends, KINK_DEG or more, are kinks, grown the same way. Bends the same way with less than
+   MIN_STRAIGHT_M between them are one: the curve round the lake at Melbourne. Gaps between corners and kinks
+   shorter than MIN_STRAIGHT_M are given to those on either side; the rest are straights.
+6. Distances run from the outline's first point (the start of MultiViewer's lap), and a
    segment spanning that point is cut in two with the same label.
 
 Distances are metres along this smoothed outline; its length (lap_length_m) is within
-about 1% of the official one. Change the constants or the method and bump METHOD:
-manual corrections are tied to it.
+about 1% of the official one. After changing where segments start and end, see METHOD.
 """
 import json
 from dataclasses import dataclass
+from string import ascii_uppercase
 
 import numpy as np
 import pyarrow as pa
 
 SEGMENTS_ENDPOINT = "segments"
 CENTERLINE_ENDPOINT = "centerline"
-# Names the algorithm and its constants; bump on any change that moves boundaries.
+# Names the centerline, and is in every outline's layout_id (alignment.layout_id): bump it when that line moves, and
+# all outlines are built again. Not bumped when only the boundaries changed (2027-01-01: kinks, and corners kept in
+# their label's bend): track_crossings sees those itself (crossings.boundaries_id).
 METHOD = "curvature-v1"
 
 MIN_STEP_M = 1.0
@@ -52,9 +59,19 @@ SMOOTH_SPACINGS = 0.8
 APEX_SEARCH_M = 60.0
 EXTENT_FRACTION = 0.3
 MIN_CURVATURE = 1 / 1000  # 1/m
-MIN_STRAIGHT_M = 10.0
+# Flatter than this is straight enough to end any corner, however tight its apex.
+STRAIGHT_CURVATURE = 1 / 400  # 1/m
+MIN_BEND_DEG = 3.0
+KINK_DEG = 15.0
+# A point this close to a bend nobody else has, turning SLIP_TIMES as much as the one it is in, was put too far
+# along: Monaco's T11, past the right-hander of the harbour chicane.
+SLIP_M = 30.0
+SLIP_TIMES = 3.0
+# A second or two: between two corners a car is still turning, or braking for the next.
+MIN_STRAIGHT_M = 100.0
 
 CORNER = "corner"
+KINK = "kink"
 STRAIGHT = "straight"
 
 SEGMENTS_SCHEMA = pa.schema([
@@ -65,13 +82,14 @@ SEGMENTS_SCHEMA = pa.schema([
     # Order around the lap from the start, 1-based.
     ("segment", pa.int16()),
     ("kind", pa.string()),
-    # "T9", "T1A"; a straight is named after its corners, "T18-T1".
+    # "T9", "T1A"; a kink is named after the corner before it, "K9", or "K9A" and "K9B"; a straight after what
+    # is either side, "T18-T1", "T9-K9".
     ("label", pa.string()),
     ("corner_number", pa.int16()),
     ("corner_letter", pa.string()),
     ("start_m", pa.float32()),
     ("end_m", pa.float32()),
-    # Corners only: the curvature peak, its radius, and left or right.
+    # Corners and kinks only: the curvature peak, its radius, and left or right.
     ("apex_m", pa.float32()),
     ("min_radius_m", pa.float32()),
     ("direction", pa.string()),
@@ -197,26 +215,90 @@ def _corner_points(layout: dict, line: Centerline) -> list[tuple[int, int | None
     return [f for j, f in enumerate(found) if j == 0 or f[0] != found[j - 1][0]]
 
 
-def _corner_spans(line: Centerline, points: list[int]) -> list[tuple[int, int, int]]:
-    """(start, apex, end) per corner, as indices on an unrolled loop: start may be < 0, end > n."""
-    k, n, m = line.curvature, len(line.s), len(points)
-    ds = line.length_m / n
-    a = np.abs(k)
-    reach = int(APEX_SEARCH_M / ds)
+def _bends(line: Centerline) -> list[tuple[int, int]]:
+    """(start, end) of each stretch that curves one way and turns MIN_BEND_DEG, unrolled: end may be > n."""
+    k, n = line.curvature, len(line.s)
+    way = np.where(np.abs(k) >= MIN_CURVATURE, np.sign(k), 0)
+    changes = np.flatnonzero(way != np.roll(way, 1))
+    if not len(changes):
+        return [(0, n)] if way[0] else []
+    found = []
+    for a, b in zip(changes, np.r_[changes[1:], changes[0] + n]):
+        if way[a] and abs(np.degrees(np.sum(k[np.arange(a, b) % n]) * line.length_m / n)) >= MIN_BEND_DEG:
+            found.append((int(a), int(b)))
+    return found
+
+
+def _apexes(line: Centerline, points: list[int]) -> tuple[list[int], list[bool]]:
+    """Each corner's apex, and whether it is a curvature peak; an index on the unrolled loop."""
+    n, m, a = len(line.s), len(points), np.abs(line.curvature)
+    reach = int(APEX_SEARCH_M / (line.length_m / n))
+    bends = [(b0 + t * n, b1 + t * n) for b0, b1 in _bends(line) for t in (-1, 0, 1)]
+
+    def away(bend, p):
+        return max(bend[0] - p, p - bend[1] + 1, 0)
+
+    def turn(bend):
+        return abs(np.sum(line.curvature[np.arange(*bend) % n]))
+
+    nearest = [min(bends, key=lambda b: away(b, p), default=None) for p in points]
+    taken = {b[0] % n for b in nearest if b}
+    labelled = {b[0] % n for b, p in zip(nearest, points) if b and not away(b, p)}  # with a label in them
     apexes, has_peak = [], []
     for j, p in enumerate(points):
         prev = points[j - 1] - (n if j == 0 else 0)
         nxt = points[(j + 1) % m] + (n if j == m - 1 else 0)
         lo = max(p - reach, (prev + p) // 2 + 1) if m > 1 else p - reach
         hi = min(p + reach, (p + nxt) // 2) if m > 1 else p + reach
+        near = [b for b in bends if b[0] <= hi and b[1] > lo]
+        if near:
+            bend = min(near, key=lambda b: away(b, p))
+            if away(bend, p) and bend[0] % n in labelled:
+                # Beside another corner's bend, and its own is too slight to be one: it is where its label is.
+                own = [b for b in near if b[0] % n not in labelled]
+                between = (max((b[1] for b in near if b[1] <= p), default=lo), min((b[0] for b in near if b[0] > p), default=hi + 1))
+                bend = min(own, key=lambda b: away(b, p), default=between)
+            free = [b for b in near if b[0] % n not in taken and away(b, p) * line.length_m / n <= SLIP_M
+                    and turn(b) >= SLIP_TIMES * turn(bend)]
+            if free:
+                lo, hi = max(free, key=turn)
+                taken.add(lo % n)
+                hi -= 1
+            else:
+                lo, hi = max(lo, bend[0]), min(hi, bend[1] - 1)
         window = np.arange(lo, hi + 1)
-        # The highest peak of |curvature| in the window. A window edge can sit on a
-        # neighbour's flank, higher than this corner's own peak, so edges aren't peaks.
+        # A window edge can sit on the flank of a neighbour in the same bend, higher than this
+        # corner's own peak, so edges aren't peaks.
         here, before, after = a[window % n], a[(window - 1) % n], a[(window + 1) % n]
         peaks = window[(here >= before) & (here > after)]
-        # No peak: the corner is part of a longer sweep, and its point is the best apex there is.
         has_peak.append(bool(len(peaks)))
-        apexes.append(int(peaks[np.argmax(a[peaks % n])]) if len(peaks) else p)
+        # No peak: the corner is part of a longer sweep, and its point is the best apex there is.
+        apexes.append(int(peaks[np.argmax(a[peaks % n])]) if len(peaks) else min(max(p, lo), hi))
+    return apexes, has_peak
+
+
+def _grow(line: Centerline, apex: int, left: int, right: int) -> tuple[int, int]:
+    """(start, end) of the bend round an apex, no further than left and right."""
+    k, n = line.curvature, len(line.s)
+    a, sign = np.abs(k), np.sign(k[apex % n])
+    # MIN_CURVATURE keeps a corner out of the noise on the straights around it, but not
+    # past half its own peak: a numbered kink that barely bends still gets some length.
+    peak = a[apex % n]
+    threshold = max(min(EXTENT_FRACTION * peak, STRAIGHT_CURVATURE), min(MIN_CURVATURE, 0.5 * peak))
+    start = apex
+    while start - 1 > left and np.sign(k[(start - 1) % n]) == sign and a[(start - 1) % n] >= threshold:
+        start -= 1
+    end = apex + 1
+    while end <= right and np.sign(k[end % n]) == sign and a[end % n] >= threshold:
+        end += 1
+    return start, end
+
+
+def _spans(line: Centerline, points: list[int]) -> tuple[list[tuple[int, int, int]], list[list[tuple[int, int, int]]]]:
+    """(start, apex, end) per corner, and of the kinks after each, as indices on an unrolled loop: start may be < 0, end > n."""
+    k, n, m = line.curvature, len(line.s), len(points)
+    ds, a = line.length_m / n, np.abs(line.curvature)
+    apexes, has_peak = _apexes(line, points)
     # The flattest point between consecutive apexes bounds both corners. Next to a
     # corner with no peak the flattest point is just beside it, so take the midpoint.
     limits = []
@@ -233,30 +315,40 @@ def _corner_spans(line: Centerline, points: list[int]) -> list[tuple[int, int, i
             limits.append((p + q) // 2)
     spans = []
     for j, c in enumerate(apexes):
-        sign = np.sign(k[c % n])
-        # MIN_CURVATURE keeps a corner out of the noise on the straights around it, but not
-        # past half its own peak: a numbered kink that barely bends still gets some length.
-        threshold = max(EXTENT_FRACTION * a[c % n], min(MIN_CURVATURE, 0.5 * a[c % n]))
         left = limits[j - 1] - (n if j == 0 else 0) if m > 1 else c - n // 2
         right = limits[j] if m > 1 else c + n // 2
-
-        start = c
-        while start - 1 > left and np.sign(k[(start - 1) % n]) == sign and a[(start - 1) % n] >= threshold:
-            start -= 1
-        end = c + 1
-        while end <= right and np.sign(k[end % n]) == sign and a[end % n] >= threshold:
-            end += 1
+        start, end = _grow(line, c, left, right)
         spans.append([start, c, end])
-    # A gap too short to be a straight goes to the corners either side, cut at the limit.
-    for j in range(m if m > 1 else 0):
-        nj = (j + 1) % m
-        wrap = n if nj == 0 else 0
-        end, next_start = spans[j][2], spans[nj][0] + wrap
-        if (next_start - end) * ds < MIN_STRAIGHT_M:
-            cut = min(max(limits[j] + 1, end), next_start)
-            spans[j][2] = cut
-            spans[nj][0] = cut - wrap
-    return [tuple(s) for s in spans]
+    kinks = []
+    for j in range(m):
+        lo, hi = spans[j][2], spans[(j + 1) % m][0] + (n if j == m - 1 else 0)
+        found, bend_end = [], lo
+        for b0, b1 in sorted((b0 + t * n, b1 + t * n) for b0, b1 in _bends(line) for t in (-1, 0, 1)):
+            b0, b1 = max(b0, lo), min(b1, hi)
+            if b1 <= b0 or abs(np.degrees(np.sum(k[np.arange(b0, b1) % n]) * ds)) < MIN_BEND_DEG:
+                continue
+            c = b0 + int(np.argmax(a[np.arange(b0, b1) % n]))
+            start, end = _grow(line, c, b0 - 1, b1 - 1)
+            last = found[-1] if found else None
+            if last and np.sign(k[last[1] % n]) == np.sign(k[c % n]) and (b0 - bend_end) * ds < MIN_STRAIGHT_M:
+                found[-1] = [last[0], max(last[1], c, key=lambda i: a[i % n]), end]
+            else:
+                found.append([start, c, end])
+            bend_end = b1
+        kinks.append([f for f in found if abs(np.degrees(np.sum(k[np.arange(f[0], f[2]) % n]) * ds)) >= KINK_DEG])
+    # A gap too short to be a straight goes to what is either side, cut at the flattest point.
+    lap = [span for j in range(m) for span in (spans[j], *kinks[j])]
+    for i, one in enumerate(lap):
+        last = i == len(lap) - 1
+        two, wrap = lap[0 if last else i + 1], n if last else 0
+        end, start = one[2], two[0] + wrap
+        if 0 < (start - end) * ds < MIN_STRAIGHT_M and (one is not two):
+            gap = np.arange(end, start + 1)
+            # It can cross zero more than once: then the crossing nearest its middle.
+            zero = gap[1:][np.sign(k[gap[1:] % n]) != np.sign(k[gap[:-1] % n])]
+            cut = int(min(zero, key=lambda g: abs(g - gap.mean())) if len(zero) else gap[np.argmin(a[gap % n])])
+            one[2], two[0] = cut, cut - wrap
+    return [tuple(s) for s in spans], [[tuple(s) for s in found] for found in kinks]
 
 
 def _label(number: int | None, letter: str | None) -> str:
@@ -273,25 +365,32 @@ def track_segments(layout: dict) -> list[Segment]:
     if not points:
         turn = float(np.degrees(np.sum(k) * ds))
         return [Segment(STRAIGHT, "straight", 0.0, line.length_m, turn)]
-    spans = _corner_spans(line, [p for p, _, _ in points])
-    labels = [_label(num, let) for _, num, let in points]
+    spans, kinks = _spans(line, [p for p, _, _ in points])
 
     def turn_deg(i0, i1):
         return float(np.degrees(np.sum(k[np.arange(i0, i1) % n]) * ds))
 
+    bends = []  # (span, kind, label, number, letter), in lap order
+    for span, after, (_, num, let) in zip(spans, kinks, points):
+        bends.append((span, CORNER, _label(num, let), num, let))
+        if len(after) > len(ascii_uppercase):
+            raise ValueError(f"{len(after)} kinks after {_label(num, let)}")
+        for i, kink in enumerate(after):
+            bends.append((kink, KINK, "K" + _label(num, let)[1:] + (ascii_uppercase[i] if len(after) > 1 else ""), None, None))
     pieces = []  # (start index, end index, Segment without positions), unrolled
-    m = len(spans)
-    for j, ((s, c, e), (_, num, let)) in enumerate(zip(spans, points)):
+    for i, ((s, c, e), kind, label, num, let) in enumerate(bends):
         turn = turn_deg(s, e)
         pieces.append((s, e, {
-            "kind": CORNER, "label": labels[j], "turn_deg": turn, "corner_number": num, "corner_letter": let,
+            "kind": kind, "label": label, "turn_deg": turn, "corner_number": num, "corner_letter": let,
             "apex_m": (c % n) * ds, "min_radius_m": float(1 / max(abs(k[c % n]), 1e-9)),
             "direction": "left" if turn > 0 else "right",
         }))
-        nxt_start = spans[(j + 1) % m][0] + (n if j == m - 1 else 0)
+        last = i == len(bends) - 1
+        nxt = bends[0 if last else i + 1]
+        nxt_start = nxt[0][0] + (n if last else 0)
         if nxt_start > e:
             pieces.append((e, nxt_start, {
-                "kind": STRAIGHT, "label": f"{labels[j]}-{labels[(j + 1) % m]}", "turn_deg": turn_deg(e, nxt_start),
+                "kind": STRAIGHT, "label": f"{label}-{nxt[2]}", "turn_deg": turn_deg(e, nxt_start),
             }))
     # Lay the unrolled pieces onto [0, n): shift into range, cut any that span the start.
     segments = []

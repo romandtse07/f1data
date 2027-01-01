@@ -59,10 +59,9 @@ PASSES_M = ((5.0, 5.0, 12.0), (2.0, 3.0, 5.0), (2.0, 3.0, 3.0))
 MIN_BIN_SAMPLES = 2
 # Each pass runs the line on this far at both ends, for visits that went further than the one before showed.
 RUN_ON_M = 20
-# The first pass is repeated until the line grows by less than this, as the visit it starts from can have left the
-# track's line late; and at most this many times.
-GROWN_M = 5.0
-MAX_GROWTHS = 15
+# The first pass is made this many times, as the visit it starts from can have left the track's line late. Not until
+# the line stops growing: it can stand still for a few passes first.
+GROWING_PASSES = 20
 MIN_END_SHARE = 0.25
 # Filled bins in a row longer than this would cut a corner: no lane.
 MAX_THIN_RUN_M = 40.0
@@ -141,21 +140,25 @@ def lane_sessions(outline: dict, sessions: list[dict]) -> list[int]:
     return list(dict.fromkeys(s["session_key"] for s in ordered))
 
 
-def lane_metadata(outline_points: str, tried: list[int]) -> dict[str, str]:
-    """What a stored lane was drawn with, kept on its file.
+def lane_metadata(outline_points: str, tried: list[int], *, drawn: bool = True) -> dict[str, str]:
+    """What a stored lane was drawn with, kept on its file; for an outline without one, a file with no rows.
 
     outline_points: alignment.layout_id of the outline itself, a fingerprint of its points. The outline's
     own layout_id is its MultiViewer layout's, and stays the same when it is rebuilt.
-    tried: the sessions gone through, in order; the last drew it.
+    tried: the sessions gone through, in order; the last drew it, unless none did (drawn False, no session_key).
     """
-    return {"method": METHOD, "outline_points": outline_points, "session_key": str(tried[-1]),
+    return {"method": METHOD, "outline_points": outline_points, "session_key": str(tried[-1]) if drawn else "",
             "tried_session_keys": ",".join(map(str, tried))}
 
 
 def lane_is_current(metadata: dict[str, str] | None, outline_points: str, sessions: list[int]) -> bool:
     """Whether a stored lane is what would be drawn now: same METHOD and outline, and no session to try before its own
-    (sessions: lane_sessions) that wasn't tried then."""
-    tried = (metadata or {}).get("tried_session_keys", "").count(",") + 1
+    (sessions: lane_sessions) that wasn't tried then. Stored without a lane, no session at all that wasn't tried."""
+    if not metadata:
+        return False
+    if not metadata.get("session_key"):
+        return metadata == lane_metadata(outline_points, sessions, drawn=False)
+    tried = metadata.get("tried_session_keys", "").count(",") + 1
     return bool(sessions) and metadata == lane_metadata(outline_points, sessions[:tried])
 
 
@@ -290,6 +293,8 @@ def _refine(fx, fy, paths, bin_m, smooth_m, off_m):
     if run > MAX_THIN_RUN_M:
         raise ValueError(f"{run:.0f} m of the pit lane with too few positions")
     at = np.flatnonzero(thick)
+    if len(at) * bin_m < MIN_LANE_M:
+        raise ValueError(f"only {len(at) * bin_m:.0f} m that the pit visits have in common")
     return _smooth(*(np.array([np.median(v[b == j]) for j in at]) for v in (x, y)), smooth_m)
 
 
@@ -309,14 +314,7 @@ def build_pit_lane(location: pa.Table, outline: pa.Table, visits: list[dict], *,
     seed = min((paths[j] for j in middle), key=_turning)
     try:
         fx, fy = _smooth(*seed.T, STEP_M)
-        # Once before measuring: this pass can take off one end what it adds at the other.
-        fx, fy = _refine(fx, fy, paths, *PASSES_M[0])
-        for _ in range(MAX_GROWTHS):
-            before = len(fx)
-            fx, fy = _refine(fx, fy, paths, *PASSES_M[0])
-            if (len(fx) - before) * STEP_M < GROWN_M:
-                break
-        for passes in PASSES_M[1:]:
+        for passes in (*[PASSES_M[0]] * GROWING_PASSES, *PASSES_M[1:]):
             fx, fy = _refine(fx, fy, paths, *passes)
     except ValueError as e:
         raise ValueError(f"session {session_key}: {e}") from None

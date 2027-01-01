@@ -54,7 +54,7 @@ sources:
       - name: segments
         identifier: track__segments
         description: >
-          Corners and straights per meeting, start_m and end_m along the centerline. One row per
+          Corners, kinks (bends with no number) and straights per meeting, start_m and end_m along the centerline. One row per
           meeting_key, method and segment: join on all three. Meetings on one layout repeat its
           corners, and their distances can differ. Each meeting has two methods; the
           track_position models keep the centerline_method var's.
@@ -65,10 +65,11 @@ sources:
             description: Order round the lap from 1, straights included, so not the turn number (corner_number).
           - name: label
             description: >
-              T9, T1A; a straight is named after its corners, T18-T1. A corner or straight that
+              T9, T1A; a kink is named after the corner before it, K9 (K9A and K9B if there are two), and a
+              straight after what is either side, T18-T1 or T9-K9. A corner or straight that
               spans the start of the lap is two segments with one label.
           - name: corner_number
-            description: The turn number, with corner_letter where a number is split (T1A). Null on straights.
+            description: The turn number, with corner_letter where a number is split (T1A). Null on kinks and straights.
           - name: lap_length_m
             description: Length of the whole lap along the centerline, repeated on every segment.
       - name: centerline
@@ -99,7 +100,8 @@ sources:
           The pit lane beside each track outline (track_pit_lane DAG, f1data.track.pit_lane), a point every metre or so
           from where cars leave the track's line to where they rejoin it. One row per meeting_key and
           point. Outlines are one per circuit, layout and season, so most meetings with the same layout in
-          a season share one meeting's rows, and an outline no session could draw a lane beside has none.
+          a season share one meeting's rows. An outline no session could draw a lane beside has none: left join it, and
+          draw the track without.
         columns:
           - name: meeting_key
             description: The outline's meeting, whichever session drew the lane.
@@ -134,6 +136,20 @@ sources:
       - name: alignment
         identifier: track__alignment
         description: One row per session the track_crossings DAG has been through, per method; the alignment it used.
+      - name: placements
+        identifier: track__placements
+        description: >
+          Where every car was round the lap at every OpenF1 position sample, one row per session, driver and date
+          (track_crossings DAG, f1data.track.placements). Large: always filter on year, and session_key.
+        columns:
+          - name: layout_id
+            description: Which centerline it is measured on, a fingerprint of its points.
+          - name: s_m
+            description: Metres round the lap from the start, on the centerline's scale. Null where it couldn't be placed, such as in the garage.
+          - name: offset_m
+            description: Metres from the centerline; positive is left of the direction of travel. The pit lane is placed too, beside the track.
+          - name: lap_length_m
+            description: Length of the whole lap, repeated on every row.
       - name: crossings
         identifier: track__crossings
         description: >

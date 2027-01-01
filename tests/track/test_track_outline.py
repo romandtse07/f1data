@@ -4,10 +4,9 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 import pytest
-from test_track_crossings import drive, stadium_row
+from test_track_crossings import crossings, drive, stadium_row
 
 from f1data.track.alignment import IDENTITY, layout_id
-from f1data.track.crossings import session_crossings
 from f1data.track.outline import (
     METHOD,
     OUTLINE_SCHEMA,
@@ -136,8 +135,8 @@ def test_crossings_on_the_outline_time_every_boundary(track, race, built):
     new_line, new_segments = outline_tables(built[0], line, segments)
     location, car_data = race
     one = pc.equal(location["driver_number"], 1)
-    out = session_crossings(location.filter(one), car_data.filter(pc.equal(car_data["driver_number"], 1)),
-                            new_line, new_segments, session_key=9473, meeting_key=1229)
+    out = crossings((new_line, new_segments), location.filter(one),
+                    car_data.filter(pc.equal(car_data["driver_number"], 1)))
     assert set(out["method"].to_pylist()) == {METHOD}
     # Two laps: every boundary at least twice but the ones the run starts or ends inside.
     counts = np.bincount(out["segment"].to_numpy())[1:]
@@ -177,16 +176,29 @@ def test_a_few_fast_cars_leaving_the_pits_do_not_pull_a_slow_stretch(track, monk
     # Nobody races on this track, so the check that the cars raced on the outline has nothing to go by.
     monkeypatch.setattr("f1data.track.outline.MAX_STRETCH_GAP_M", np.inf)
     line, segments = track
-    field, _ = drive(line, drivers=list(range(1, 9)), laps=2, rate_hz=50.0)
+    field, _ = drive(line, drivers=list(range(1, 9)), laps=2, rate_hz=200.0)
     first = pc.min(field["date"]).as_py()
     slowed = [first + 2.5 * (d - first) for d in field["date"].to_pylist()]
     field = field.set_column(field.schema.get_field_index("date"), "date", pa.array(slowed, field["date"].type))
-    rows = [{"date": first + timedelta(seconds=0.1 * i), "driver_number": 50 + p, "x": round((60 + 0.7 * p + 4 * i) * 10),
-             "y": 150} for p in range(6) for i in range(70)]
+    # Enough of them to go by on their own in a bin, if it weren't for the field's share (MIN_FAST_SHARE).
+    rows = [{"date": first + timedelta(seconds=0.02 * i), "driver_number": 50 + p, "x": round((60 + 0.13 * p + 0.8 * i) * 10),
+             "y": 150} for p in range(6) for i in range(350)]
     outline, _ = build_outline(pa.concat_tables([field, pa.Table.from_pylist(rows, schema=field.schema)]),
                                line, segments, IDENTITY, session_key=9473)
     x, y = xy(outline)
     assert np.abs(y[(x > 60) & (x < 340) & (y < 50)]).max() < 0.5
+
+
+def test_cars_in_the_pit_lane_do_not_fill_a_gap_in_the_racing(track, race, built):
+    # Hardly any racing positions for a few metres of the straight, but plenty either side to tell who is in the pits.
+    location = race[0]
+    x, y = location["x"].to_numpy() / 10, location["y"].to_numpy() / 10
+    missing = (y < 5) & (x > 190) & (x < 210) & (location["driver_number"].to_numpy() > 1)
+    outline, _ = build_outline(with_pit_lane(location.filter(pa.array(~missing)), 60), *track, IDENTITY, session_key=9473)
+    ox, oy = xy(outline)
+    bx, by = xy(built[0])
+    off = np.min(np.hypot(ox[:, None] - bx[None, :], oy[:, None] - by[None, :]), axis=1)
+    assert off.max() < 0.5
 
 
 def test_an_outline_the_cars_did_not_race_on_is_refused(track, race):

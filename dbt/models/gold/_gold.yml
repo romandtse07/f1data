@@ -136,7 +136,7 @@ models:
         description: Didn't finish, by OpenF1's result.
 
   - name: dim_segment
-    description: The corners and straights of each race's track. segment_id 0 is Unknown.
+    description: The corners, kinks and straights of each race's track. segment_id 0 is Unknown.
     semantic_model: true
     columns:
       - name: segment_id
@@ -154,26 +154,26 @@ models:
         description: Place in the lap, from the start line. Sort corners by it, one race at a time.
       - name: kind
         dimension: categorical
-        description: corner or straight; unknown for segment_id 0.
+        description: "corner, kink (a bend of some size with no turn number, mostly flat out) or straight; unknown for segment_id 0."
       - name: segment
         dimension: {type: categorical, name: segment_label}
-        description: Its label, such as T4. A corner across the start line is two segments with one label.
+        description: Its label, such as T4; K4 is a kink after T4, T4-T5 or T4-K4 a straight. A corner across the start line is two segments with one label.
       - name: corner_name
         dimension: categorical
         description: The corner's name, where it has one (corner_names).
       - name: speed_class
         dimension: categorical
-        description: slow, medium, fast or straight; the next columns say what a corner's was decided on.
+        description: slow, medium, fast, kink or straight; the next columns say what a corner's was decided on.
       - name: length_m
         description: Length along the centerline, metres.
       - name: class_min_kmh
         description: The field's middle minimum speed there, held against slow_below_kmh and fast_above_kmh.
       - name: slow_below_kmh
-        description: The corner is slow if class_min_kmh is below this. Null for a straight.
+        description: The corner is slow if class_min_kmh is below this. Only for a corner.
       - name: fast_above_kmh
-        description: The corner is fast if class_min_kmh is above this. Null for a straight.
+        description: The corner is fast if class_min_kmh is above this. Only for a corner.
       - name: class_full_throttle_share
-        description: How much of it the middle car takes flat out; near 1 is a flat-out kink.
+        description: How much of it the middle car takes flat out; near 1 is a corner taken flat.
       - name: class_laps
         description: Laps the class was decided on.
 
@@ -286,7 +286,13 @@ models:
         description: Its segments add up to the lap time. Says the timing is good, not how the lap was driven.
       - name: is_representative
         dimension: categorical
-        description: A lap fit to compare cars on, ready made (laps); the other flags are for choosing your own.
+        description: "A lap fit to compare cars on through corners and straights, ready made (laps). It leaves out laps whose segments couldn't be timed, nearly a whole race where positions failed: for lap times use is_pace_lap."
+      - name: is_pace_lap
+        dimension: categorical
+        description: "A lap fit to compare cars on by lap time, sector times or the speed trap: an ordinary racing lap, or the car's best lap in qualifying or practice. Takes in laps whose segments couldn't be timed, so not for fact_segments. A time the stewards deleted still counts, in is_representative too."
+      - name: is_restart_lap
+        dimension: categorical
+        description: "The car's first lap after a red flag in a race or sprint, not counting its lap out of the pits. Mostly a slow one, with the start in it. Not in is_pace_lap; is_representative has those whose segments could be timed."
       - name: is_green
         dimension: categorical
         description: "Fit for judging tyre wear: a timed dry lap on slicks, not lap 1, an in-lap or an out-lap, nor one the whole race ran slow. Null where OpenF1 has no stint for the lap. In practice and qualifying, push laps and cool-down laps are both in it."
@@ -346,7 +352,7 @@ models:
       - name: speed_trap_kmh
         description: Speed at the speed trap, any tow included.
       - name: speed_trap_vs_field_kmh
-        description: speed_trap_kmh less the middle one of the session's representative laps; positive is faster. Average this, not the raw speed. A tow isn't taken out.
+        description: speed_trap_kmh less the middle one of the session's pace laps (dim_lap.is_pace_lap); positive is faster. Average this, not the raw speed. A tow isn't taken out.
       - name: intermediate_1_kmh
         description: Speed at the first intermediate point.
       - name: intermediate_2_kmh
@@ -373,7 +379,7 @@ models:
 
           - Any tow is in it, and only the whole lap's traffic is there to filter on
             (dim_lap.share_in_traffic).
-          - Filter dim_lap.is_representative, or in-laps, safety car laps and cool-down laps are all in.
+          - Filter dim_lap.is_pace_lap, or in-laps, safety car laps and cool-down laps are all in.
           - Keep races, qualifying and practice apart (dim_session.session_name).
         type: simple
         agg: average
@@ -525,7 +531,7 @@ models:
         label: Top speed vs field
         description: |
           How much faster than the field, in km/h, a team, driver or car is at the fastest point of the
-          straights. Positive is faster.
+          straights and kinks. Positive is faster.
 
           - The field's speed has tows in it, so with fact_segments.is_following filtered out most cars are
             below zero: compare teams with each other, not with zero.
@@ -536,7 +542,7 @@ models:
         type: simple
         agg: average
         expr: max_vs_field_kmh
-        filter: "{{ Dimension('segment__kind') }} = 'straight'"
+        filter: "{{ Dimension('segment__kind') }} in ('straight', 'kink')"
       - name: laps
         label: Laps
         description: |
