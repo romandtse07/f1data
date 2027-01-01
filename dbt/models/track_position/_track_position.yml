@@ -1,7 +1,7 @@
 models:
   - name: track_crossings
     description: >
-      Each pass of a segment's start (at_m along the MultiViewer centerline) per session,
+      Each pass of a segment's start (at_m along the centerline) per session,
       driver and lap, timed three ways: linear (between the two position samples either
       side), speed_fit (car_data speed fitted to positions, best dry), position_fit
       (quadratic in the positions, better in the wet). From bronze.track__crossings; see research/track_position/position.md.

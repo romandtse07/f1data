@@ -119,7 +119,7 @@ Nothing is applied for you. Without a filter, in-laps, safety car laps and cool-
 | Traffic over the lap | `dim_lap[share_in_traffic]`; high behind a safety car, so add `is_neutralised` |
 | Tyre wear over a stint | `dim_lap[is_green]`, with `stint_lap` or `tyre_age` on the axis |
 | Wet | `dim_lap[is_wet]`, `is_raining`, `compound`; `dim_session[wet_lap_share]` |
-| Sessions with poor timing data | `dim_session[timing_grade]` |
+| Sessions with poor timing data | `dim_session[timing_grade]`; in an unusable one, `time_s` can be seconds or more out on laps that aren't `is_representative` |
 | Races with a less reliable running order | `dim_session[is_order_doubtful]` |
 | Rivals | `dim_entry[team_season_position]`, `team` |
 | Corner type | `dim_segment[speed_class]`; `class_full_throttle_share` for flat-out kinks |
