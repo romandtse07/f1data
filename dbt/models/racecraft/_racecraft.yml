@@ -10,7 +10,7 @@ models:
         data_tests: [not_null]
       - name: ended_at
         description: >
-          UTC, the middle of what OpenF1's lap starts and lengths say. Null for a lap the car didn't finish, and where laps are missing.
+          UTC: the next lap's start, or where that is off, what the lap starts and lengths around it say. Null for a lap the car didn't finish, and where laps are missing.
       - name: position
         description: By OpenF1's feed at that moment.
       - name: gap_to_leader_s

@@ -27,12 +27,9 @@ timed as (
   from starts
 ),
 
-laps as (
+likely as (
   select
-    t.session_key,
-    t.meeting_key,
-    t.driver_number,
-    t.lap_number,
+    t.*,
     case
       when by_length is not null and next_start is not null and next_start_by_end is not null
         then (select e from unnest([by_length, next_start, next_start_by_end]) as e order by e limit 1 offset 1)
@@ -45,8 +42,20 @@ laps as (
         )
         then least(by_length, next_start)
       else coalesce(next_start, by_length, next_start_by_end)
-    end as ended_at
+    end as likely_end
   from timed as t
+),
+
+-- The next lap's start itself, where it is about right.
+laps as (
+  select
+    session_key,
+    meeting_key,
+    driver_number,
+    lap_number,
+    if(abs(timestamp_diff(next_start, likely_end, millisecond)) <= {{ var('line_clear_s') }} * 1000, next_start, likely_end)
+      as ended_at
+  from likely
 ),
 -- The feed's last word on the car's place by then.
 places as (

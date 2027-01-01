@@ -46,7 +46,7 @@ Every season and every session with laps or pit visits is in them. Leave out wha
 - **For a smaller file**, round in Power Query, before loading (Transform, Rounding): Power BI stores repeated
   values far smaller. The columns of `fact_segments` matter most. Nothing is rounded for you, so set the
   decimals shown with each column's format.
-- Power BI guesses `dim_lap` to `fact_laps` is one to one, both ways. Change it to one to many, single.
+- Power BI guesses `dim_lap` to `fact_laps` and `dim_entry` to `fact_results` are one to one, both ways. Change them to one to many, single.
 - Don't relate the dimensions to each other or the facts to each other: that gives two paths. `dim_segment` to
   `dim_track_point` is the one exception.
 - Hide the `_id` columns and set them to not summarise. Turn off auto date/time.
@@ -269,18 +269,28 @@ standings, which are the season's to date, not as they were at each race.
 ## A season in review
 
 - **Laps led:** rows of `fact_laps` with `position` 1. OpenF1 lacks some laps, most of all Miami 2025's first half. A race as a chart: `position` or `gap_to_leader_s` by `dim_lap[lap_number]`, a line per driver.
-- **The championship as it went:** `fact_results[points]` added up by `dim_session[round]`. Not `dim_entry[points]`: no filter on
+- **The championship as it went:** `Points so far` below by `dim_session[round]`, one `year` picked. Not `dim_entry[points]`: no filter on
   `dim_session` reaches `dim_entry`. `driver_season_position` and `team_season_position` are
   where it stands now, the same on every row.
 - **Retirements:** count rows of `fact_results` with `dim_entry[is_dnf]` True, by `dim_entry[retirement_category]` (grands prix only).
 - **Penalties:** filter `fact_penalties[penalty_type]`; a decision with a time penalty and licence points is two rows. Leave out
   `is_suspended` for those that counted.
 
+```dax
+Points so far =
+VAR this_round = MAX ( dim_session[round] )
+RETURN
+    CALCULATE (
+        SUM ( fact_results[points] ),
+        FILTER ( ALL ( dim_session[round], dim_session[race], dim_session[race_label] ), dim_session[round] <= this_round )
+    )
+```
+
 ## More detail, in silver
 
 Gold is made from `silver.pace__lap_segments`, `pace__laps`, `pace__segments`, `season__sessions`,
 `season__entries`, `racecraft__race_ledger`, `racecraft__position_change_context`, `racecraft__battles`,
-`racecraft__traffic`, `racecraft__lap_positions`, `race_control__penalties`, `history__retirements`, `strategy__stint_laps`, `strategy__lap_telemetry`, `strategy__pit_visits` and `strategy__pit_loss`: the
+`racecraft__traffic`, `racecraft__lap_positions`, `race_control__penalties`, `history__retirements`, `strategy__stint_laps`, `strategy__lap_telemetry`, `strategy__pit_visits`, `strategy__pit_loss` and `stg_openf1__session_result`: the
 same rows and values, with text keys. A gold id reads back to silver: `session_id` is `session_key`; `lap_id` is the session,
 the car in two digits and the lap in three; `change_id` is the same in both.
 

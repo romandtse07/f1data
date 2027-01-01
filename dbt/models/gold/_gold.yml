@@ -899,11 +899,11 @@ models:
                 to: ref('dim_date')
                 field: date
       - name: points
-        description: "Points scored in that session, official: add them up by round for the championship as it went."
+        description: "Points scored in that session, official. Add up a season's rounds for the championship as it went."
       - name: laps_completed
         description: "By OpenF1's result."
       - name: gap_to_winner_s
-        description: "Seconds behind at the flag, penalties included, in races and sprints; to the fastest lap in practice. Null for a lapped car, and for one not classified."
+        description: "Seconds behind at the flag, penalties included, in races and sprints; to the fastest lap in practice; null in qualifying. Null for a lapped car and one that stopped. A disqualified car can have one."
 
   - name: fact_penalties
     description: >
