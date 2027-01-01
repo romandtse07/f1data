@@ -51,10 +51,10 @@ The longest lap, Spa, has 6,949 points (2026-12-31), so a circuit fits without t
 | `thinning_step` at least | Points at Spa | |
 |---|---|---|
 | 1 | 6,949 | |
-| 8 | 869 | recommended; every segment of every race keeps a point |
-| 16 | 435 | too few: some short segments lose all theirs |
+| 8 | 869 | recommended |
+| 16 | 435 | coarser bends |
 
-Thinning changes the drawing only, not the figures.
+Every segment of every race keeps a point at each of these (2027-01-01). Thinning changes the drawing only, not the figures.
 
 ## How a gap is worked out
 
@@ -100,5 +100,6 @@ pair of teams and one of drivers; `preview/sample.py` makes it again, with SELEC
 - **The DAX has never been run**, not even for syntax. The preview works the same sums out in Python, so it checks the
   chart, not the measures. Check first: the preview's figures against the visual's, with the same filters.
 - **Speed of the measures.** They are worked out for every point. If it is slow, look at Performance analyzer.
-- `dim_track_point` wasn't in BigQuery yet: the sample's track comes from the bronze tables it is made from.
+- The sample is from before kinks were segments of their own, so the preview shows none. Its track comes from the bronze
+  tables `dim_track_point` is made from.
 - Tooltips as Deneb shows them, the size of the visual next to its scrollbars, and export.
