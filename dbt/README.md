@@ -173,7 +173,7 @@ detail there is, with every qualifier as a column to filter on.
 - `lap_segments` (fact): a car through a corner or straight on a lap, with its times and speeds.
   `sum(vs_field_s) / sum(field_time_s)` is how much slower than the field, however it is grouped;
   the gap between two teams is the difference of theirs.
-- `laps`: tyre, weather, traffic, speed trap. Filter on `is_representative`, or on what it's made of.
+- `laps`: tyre, weather, traffic, speed trap. Filter on `is_representative` (`is_pace_lap` for lap times), or on what it's made of.
 - `segments`: the corners and straights, with the speeds and limits each corner was classed by.
 - `sessions` and `entries` (driver, team, standings) also join to `race_ledger`.
 

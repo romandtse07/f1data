@@ -80,7 +80,7 @@ models:
   - name: laps
     description: >
       Every lap of every session, with what it was run in. Nothing is filtered out; is_representative
-      picks the ones to compare cars on, wet ones included (is_wet).
+      picks the ones to compare cars on through corners and straights, is_pace_lap by lap time; wet ones included (is_wet).
     columns:
       - name: lap_key
         data_tests: [unique, not_null]
@@ -95,6 +95,11 @@ models:
         description: >
           In a race or sprint, a clean lap that isn't lap 1, an in- or out-lap or neutralised. In
           qualifying and practice, the car's best clean lap, if within push_lap_ratio of the fastest.
+        data_tests: [not_null]
+      - name: is_pace_lap
+        description: >
+          is_representative without asking for a clean lap: for lap times, sector times and the speed
+          trap, which are right even where positions couldn't time the segments.
         data_tests: [not_null]
       - name: is_clean_lap
         description: Its segments add up to lap_duration (segment_times); no word on how it was driven.
