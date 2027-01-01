@@ -94,6 +94,45 @@ sources:
             description: 1 over the radius in metres; positive turns left.
           - name: lap_length_m
             description: Length of the whole lap, repeated on every point.
+      - name: pit_lane
+        identifier: track__pit_lane
+        description: >
+          The pit lane beside each track outline (track_pit_lane DAG, f1data.track.pit_lane), a point every metre or so
+          from where cars leave the track's line to where they rejoin it. One row per meeting_key and
+          point. Outlines are one per circuit, layout and season, so most meetings with the same layout in
+          a season share one meeting's rows. An outline no session could draw a lane beside has none: left join it, and
+          draw the track without.
+        columns:
+          - name: meeting_key
+            description: The outline's meeting, whichever session drew the lane.
+          - name: layout_id
+            description: The MultiViewer layout the outline was built on.
+          - name: method
+            description: The algorithm that drew the lane (f1data.track.pit_lane.METHOD), not the outline's.
+          - name: session_key
+            description: The session whose pit visits drew it, not always the one that drew the outline.
+          - name: visits
+            description: How many of its pit visits were used.
+          - name: point
+            description: Order along the lane, from 0 at its entry.
+          - name: s_m
+            description: Metres along the lane from its entry.
+          - name: x_m
+            description: Metres, in the frame of OpenF1's location (its x / 10).
+          - name: y_m
+            description: Metres, as x_m.
+          - name: track_s_m
+            description: >
+              The nearest point of the outline, as metres along it. It can jump where the lane cuts across a
+              bend, so order by point.
+          - name: offset_m
+            description: How far that is, metres; positive is left of the direction of travel.
+          - name: lane_length_m
+            description: Length of the whole lane, repeated on every point.
+          - name: entry_m
+            description: Where along the outline cars leave it, metres. The lane's end needn't touch the outline.
+          - name: exit_m
+            description: Where along the outline they rejoin it, metres; below entry_m when the lane passes the start.
       - name: alignment
         identifier: track__alignment
         description: One row per session the track_crossings DAG has been through, per method; the alignment it used.
