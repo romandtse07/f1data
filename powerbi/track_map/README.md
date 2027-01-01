@@ -70,9 +70,9 @@ Why not something simpler, for Norris less Leclerc on Suzuka's straights in the 
 
 | | |
 |---|---|
-| As here | -0.18% |
-| Plain average of the segments' percentages: a short link counts as much as a long straight | -0.82% |
-| `% vs field` of the class for A, less B's: each side weighted by its own laps, thin segments included | +0.05% |
+| As here | -0.19% |
+| Plain average of the segments' percentages: a short link counts as much as a long straight | -0.23% |
+| `% vs field` of the class for A, less B's: each side weighted by its own laps, thin segments included | -0.13% |
 
 - The class of a corner is the drawn race's. So these can differ from `% vs field` by `speed_class` elsewhere in a report,
   where each race's own class counts.
@@ -100,6 +100,5 @@ pair of teams and one of drivers; `preview/sample.py` makes it again, with SELEC
 - **The DAX has never been run**, not even for syntax. The preview works the same sums out in Python, so it checks the
   chart, not the measures. Check first: the preview's figures against the visual's, with the same filters.
 - **Speed of the measures.** They are worked out for every point. If it is slow, look at Performance analyzer.
-- The sample is from before kinks were segments of their own, so the preview shows none. Its track comes from the bronze
-  tables `dim_track_point` is made from.
+- The sample's track comes from the bronze tables `dim_track_point` is made from, not from `dim_track_point` itself.
 - Tooltips as Deneb shows them, the size of the visual next to its scrollbars, and export.
