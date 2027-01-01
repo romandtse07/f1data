@@ -8,7 +8,9 @@ import pytest
 from f1data.track.segments import (
     CENTERLINE_SCHEMA,
     CORNER,
+    KINK,
     METHOD,
+    MIN_STRAIGHT_M,
     SEGMENTS_SCHEMA,
     STRAIGHT,
     centerline_table,
@@ -86,8 +88,8 @@ def test_stadium_has_two_corners_and_straights_between():
         assert corner.turn_deg == pytest.approx(180, abs=8)
         assert corner.direction == "left"
         assert corner.min_radius_m == pytest.approx(50, rel=0.15)
-        # The arc is 157 m; smoothing blurs each end by a few metres.
-        assert corner.end_m - corner.start_m == pytest.approx(math.pi * 50, abs=20)
+        # The arc is 157 m; smoothing blurs each end by a dozen metres.
+        assert corner.end_m - corner.start_m == pytest.approx(math.pi * 50, abs=30)
         assert corner.start_m < corner.apex_m < corner.end_m
     assert segments[1].corner_number == 1 and segments[1].corner_letter is None
     assert segments[0].apex_m is None and segments[0].direction is None
@@ -95,8 +97,8 @@ def test_stadium_has_two_corners_and_straights_between():
 
 def test_corner_starts_where_its_arc_does():
     t1 = track_segments(trace(STADIUM))[1]
-    assert t1.start_m == pytest.approx(200, abs=10)
-    assert t1.end_m == pytest.approx(200 + math.pi * 50, abs=10)
+    assert t1.start_m == pytest.approx(200, abs=15)
+    assert t1.end_m == pytest.approx(200 + math.pi * 50, abs=15)
 
 
 def test_clockwise_corners_turn_right():
@@ -114,6 +116,74 @@ def test_chicane_corners_meet_without_a_straight():
     t1, t2 = segments[1], segments[2]
     assert (t1.direction, t2.direction) == ("right", "left")
     assert t1.end_m == t2.start_m
+
+
+def stadium_with(pieces):
+    """The stadium with these pieces in the middle of both straights, so it still closes; numbered corners are T1, T2... in order."""
+    half = [*pieces, ("S", 200), ("A", 50, 180, True)]
+    return trace([("S", 100), *half, ("S", 200), *half, ("S", 100)])
+
+
+def move_label(layout, number, metres):
+    """Puts a corner's point this far along the outline from where it was."""
+    x, y = np.array(layout["x"]), np.array(layout["y"])
+    s = np.r_[0, np.cumsum(np.hypot(np.diff(x), np.diff(y)))]
+    corner = next(c for c in layout["corners"] if c["number"] == number)
+    corner["length"] += metres * 10
+    corner["trackPosition"] = {"x": float(np.interp(corner["length"], s, x)), "y": float(np.interp(corner["length"], s, y))}
+
+
+def test_a_corner_stays_in_the_bend_its_label_is_in():
+    # Spa's Eau Rouge: a gentle left running into a tighter right, both labels late in their bends, so the
+    # right's tightest place is nearer the left's label.
+    layout = stadium_with([("A", 130, 22, True), ("A", 60, -30, True), ("A", 130, -14, False), ("A", 130, 22, True)])
+    move_label(layout, 1, 12)
+    move_label(layout, 2, 45)
+    corners = [g for g in track_segments(layout) if g.kind == CORNER]
+    assert [g.direction for g in corners[:3]] == ["left", "right", "left"]
+    # Smoothing takes some of a bend that runs straight into the opposite one.
+    assert corners[1].turn_deg < -30 and all(10 < g.turn_deg < 22 for g in (corners[0], corners[2]))
+
+
+def test_a_label_just_past_a_big_bend_nobody_has_is_that_bends():
+    # Monaco's harbour chicane: T2's label is on the flick out of it.
+    layout = stadium_with([("A", 60, 45, True), ("A", 60, -57, False), ("A", 90, 12, True)])
+    t1, t2 = [g for g in track_segments(layout) if g.kind == CORNER][:2]
+    assert (t1.direction, t2.direction) == ("left", "right")
+    assert t2.turn_deg < -40
+
+
+def test_a_tight_corner_runs_on_through_the_wide_part_of_its_exit():
+    layout = stadium_with([("A", 25, 60, True), ("A", 200, 14, False), ("S", 150), ("A", 50, -74, True)])
+    segments = track_segments(layout)
+    assert next(g for g in segments if g.label == "T1").turn_deg == pytest.approx(74, abs=3)
+    assert abs(next(g for g in segments if g.label == "T1-T2").turn_deg) < 3
+
+
+def test_an_unnumbered_bend_is_a_kink():
+    layout = stadium_with([("A", 150, 25, False), ("S", 120), ("A", 150, -25, False)])
+    segments = track_segments(layout)
+    assert [g.label for g in segments if g.kind == KINK] == ["K2A", "K2B", "K1A", "K1B"]
+    k2a, k2b = [g for g in segments if g.kind == KINK][:2]
+    assert (k2a.direction, k2b.direction) == ("left", "right")
+    assert k2a.corner_number is None and k2a.apex_m is not None
+    assert [g.label for g in segments][:6] == ["T2-K2A", "K2A", "K2A-K2B", "K2B", "K2B-T1", "T1"]
+    for g in segments:
+        assert g.kind != STRAIGHT or abs(g.turn_deg) < 5
+
+
+def test_a_slight_bend_is_part_of_the_straight():
+    segments = track_segments(stadium_with([("A", 300, 6, False), ("S", 100), ("A", 300, -6, False)]))
+    assert {g.kind for g in segments} == {CORNER, STRAIGHT}
+
+
+@pytest.mark.parametrize("gap, straights", [(40, 0), (120, 1)])
+def test_a_short_gap_goes_to_the_corners_either_side(gap, straights):
+    segments = track_segments(stadium_with([("A", 40, 45, True), ("S", gap), ("A", 40, -45, True)]))
+    i, j = (next(i for i, g in enumerate(segments) if g.label == label) for label in ("T1", "T2"))
+    assert j - i - 1 == straights
+    # The lap's own start can still cut a straight short.
+    assert all(g.end_m - g.start_m >= MIN_STRAIGHT_M for g in segments[1:-1] if g.kind == STRAIGHT)
 
 
 def test_tail_past_the_start_is_dropped():

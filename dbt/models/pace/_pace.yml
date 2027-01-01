@@ -120,7 +120,7 @@ models:
 
   - name: segments
     description: >
-      The corners and straights of each meeting's track. Every corner's class comes with what decided it.
+      The corners, kinks and straights of each meeting's track. Every corner's class comes with what decided it.
       A circuit's corners match from year to year on circuit_short_name and label, if the layout is the same.
     columns:
       - name: segment_key
@@ -128,15 +128,15 @@ models:
       - name: layout_year
         description: Tells a circuit's layouts apart. The season the layout was recorded in, which can be before or after the meeting's.
       - name: speed_class
-        description: slow, medium or fast for a corner (corner until there are laps to tell), else straight.
+        description: slow, medium or fast for a corner (corner until there are laps to tell), else kink or straight.
         data_tests:
           - not_null
           - accepted_values:
               arguments:
-                values: [slow, medium, fast, straight, corner]
+                values: [slow, medium, fast, kink, straight, corner]
       - name: class_min_kmh
         description: The field's middle minimum speed in the corner, which slow_below_kmh and fast_above_kmh are held against.
       - name: class_full_throttle_share
-        description: How much of the corner the middle car takes flat out; near 1, a kink that counts as a fast corner.
+        description: How much of the corner the middle car takes flat out; near 1, a flat-out corner that counts as a fast one.
       - name: class_laps
         description: Laps the class was decided on.

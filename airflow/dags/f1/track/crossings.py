@@ -24,7 +24,8 @@ its alignment file is written.
 At most `max_sessions` per run, newest first. Forced sessions always compute both:
 - `session_keys`: these sessions, even if done (they don't count toward `max_sessions`)
 - `meeting_keys`: every session of these meetings, likewise
-- `recompute_all`: every session in scope, e.g. after the segments changed for a re-pulled layout
+- `recompute_all`: every session in scope, e.g. after segments start and end elsewhere on the same layouts, which
+  makes nothing due by itself
 
 Runs after any f1_fact_extract run that wrote files and any track_segments run, and
 by hand. Publishes track_lake_crossings when it writes files, so the BigQuery

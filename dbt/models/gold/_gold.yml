@@ -136,7 +136,7 @@ models:
         description: Didn't finish, by OpenF1's result.
 
   - name: dim_segment
-    description: The corners and straights of each race's track. segment_id 0 is Unknown.
+    description: The corners, kinks and straights of each race's track. segment_id 0 is Unknown.
     semantic_model: true
     columns:
       - name: segment_id
@@ -154,26 +154,26 @@ models:
         description: Place in the lap, from the start line. Sort corners by it, one race at a time.
       - name: kind
         dimension: categorical
-        description: corner or straight; unknown for segment_id 0.
+        description: "corner, kink (a bend of some size with no turn number, mostly flat out) or straight; unknown for segment_id 0."
       - name: segment
         dimension: {type: categorical, name: segment_label}
-        description: Its label, such as T4. A corner across the start line is two segments with one label.
+        description: Its label, such as T4; K4 is a kink after T4, T4-T5 or T4-K4 a straight. A corner across the start line is two segments with one label.
       - name: corner_name
         dimension: categorical
         description: The corner's name, where it has one (corner_names).
       - name: speed_class
         dimension: categorical
-        description: slow, medium, fast or straight; the next columns say what a corner's was decided on.
+        description: slow, medium, fast, kink or straight; the next columns say what a corner's was decided on.
       - name: length_m
         description: Length along the centerline, metres.
       - name: class_min_kmh
         description: The field's middle minimum speed there, held against slow_below_kmh and fast_above_kmh.
       - name: slow_below_kmh
-        description: The corner is slow if class_min_kmh is below this. Null for a straight.
+        description: The corner is slow if class_min_kmh is below this. Only for a corner.
       - name: fast_above_kmh
-        description: The corner is fast if class_min_kmh is above this. Null for a straight.
+        description: The corner is fast if class_min_kmh is above this. Only for a corner.
       - name: class_full_throttle_share
-        description: How much of it the middle car takes flat out; near 1 is a flat-out kink.
+        description: How much of it the middle car takes flat out; near 1 is a corner taken flat.
       - name: class_laps
         description: Laps the class was decided on.
 

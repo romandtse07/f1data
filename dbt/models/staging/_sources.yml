@@ -54,7 +54,7 @@ sources:
       - name: segments
         identifier: track__segments
         description: >
-          Corners and straights per meeting, start_m and end_m along the centerline. One row per
+          Corners, kinks (bends with no number) and straights per meeting, start_m and end_m along the centerline. One row per
           meeting_key, method and segment: join on all three. Meetings on one layout repeat its
           corners, and their distances can differ. Each meeting has two methods; the
           track_position models keep the centerline_method var's.
@@ -65,10 +65,11 @@ sources:
             description: Order round the lap from 1, straights included, so not the turn number (corner_number).
           - name: label
             description: >
-              T9, T1A; a straight is named after its corners, T18-T1. A corner or straight that
+              T9, T1A; a kink is named after the corner before it, K9 (K9A and K9B if there are two), and a
+              straight after what is either side, T18-T1 or T9-K9. A corner or straight that
               spans the start of the lap is two segments with one label.
           - name: corner_number
-            description: The turn number, with corner_letter where a number is split (T1A). Null on straights.
+            description: The turn number, with corner_letter where a number is split (T1A). Null on kinks and straights.
           - name: lap_length_m
             description: Length of the whole lap along the centerline, repeated on every segment.
       - name: centerline

@@ -123,7 +123,7 @@ Nothing is applied for you. Without a filter, in-laps, safety car laps and cool-
 | Sessions with poor timing data | `dim_session[timing_grade]`; in an unusable one, `time_s` can be seconds or more out on laps that aren't `is_representative` |
 | Races with a less reliable running order | `dim_session[is_order_doubtful]` |
 | Rivals | `dim_entry[team_season_position]`, `team` |
-| Corner type | `dim_segment[speed_class]`; `class_full_throttle_share` for flat-out kinks |
+| Corner type | `dim_segment[speed_class]`; `class_full_throttle_share` for corners taken flat. Bends with no number are `kink` |
 
 - `is_representative` is each car's best clean lap in qualifying and practice, and the ordinary racing laps of a
   race. Wet laps are in it.
@@ -186,7 +186,7 @@ RETURN
 ```
 
 - Without the `ISEMPTY` check every point comes back once for every segment. For turns against straights, use `kind`
-  in place of `speed_class`. The class is the drawn race's: a corner can be in another class in another season.
+  in place of `speed_class`; kinks are a kind of their own. The class is the drawn race's: a corner can be in another class in another season.
 - Draw a line per `segment_order`, ordered by `point_order`. Not per `segment`, `kind` or `speed_class`: those are in
   several places round the lap, and one line would cut across the map.
 - **Gaps:** a point is in one segment only, so each line stops a point short of the next one, and the last a point short of
@@ -221,6 +221,8 @@ standings, which are the season's to date, not as they were at each race.
 - **Minimum and top speeds** are sampled a few times a second, so a short peak can be missed.
 - **Speed traps** include any tow; only the whole lap's traffic is there to filter on.
 - **A corner across the start line** is two segments with one name.
+- **Kinks** (`K4`) are bends nobody numbered, kept out of the straights either side. They are in neither the corner nor
+  the straight measures.
 - **From year to year**, match corners on `circuit`, `layout_year` and `segment` (all in `dim_segment`).
 - **Times** are UTC. `changed_at_utc` is usually a few seconds (`feed_lag_s`) after the pass.
 
