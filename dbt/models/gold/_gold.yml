@@ -136,12 +136,12 @@ models:
         dimension: categorical
         description: False for a car with no finishing place, whose places lost as it stopped still count in fact_place_changes.
       - name: points
-        description: Points scored in that session. Add them up by round for the championship as it went.
+        description: Points scored in that session. To add them up by season or round, use fact_results.
       - name: is_dnf
         description: Didn't finish, by OpenF1's result.
       - name: is_dns
         dimension: categorical
-        description: Didn't start, by OpenF1's result.
+        description: Didn't start, by OpenF1's result. Null with no result, as is_dnf and is_disqualified.
       - name: is_disqualified
         dimension: categorical
         description: By OpenF1's result.
@@ -149,8 +149,8 @@ models:
         dimension: categorical
         description: >
           Why the car retired, such as collision, crash, power_unit or brakes; codes in retirement_codes. Grands prix only,
-          by Formula1.com's report on the day; not_stated where the report doesn't say. Null for a car that is_dnf but that
-          the official results don't count as retired.
+          by Formula1.com's report on the day; not_stated where the report names the car but not why. Null where the
+          report leaves the car out, and for one that is_dnf but that the official results don't count as retired.
       - name: retirement_certainty
         dimension: categorical
         description: How sure the report was, such as stated or suspected.
@@ -395,7 +395,7 @@ models:
       - name: gap_ahead_min_s
         description: "The smallest that gap was over the lap."
       - name: position
-        description: "The car's place as it ended the lap, races and sprints only, by OpenF1's feed. Laps led are the rows where it is 1. Null for a lap the car didn't finish."
+        description: "The car's place as it ended the lap, races and sprints only, by OpenF1's feed. Laps led are the rows where it is 1, short where OpenF1 lacks the laps. Null for a lap the car didn't finish."
       - name: gap_to_leader_s
         description: "Seconds behind the first car to end the same lap, races and sprints only: a lapped car's is a time too. Good to about a tenth. Many minutes for a car repaired and sent back out. Null where a red flag came between the two."
     metrics:
@@ -861,6 +861,50 @@ models:
         description: "Not in OpenF1's pit data: lane_in_utc and lane_out_utc are only about right."
         data_tests: [not_null]
 
+  - name: fact_results
+    description: >
+      What each car took from each session, one row each, started or not: points, laps completed and the gap to the winner.
+      Filter it by driver, team, grid, finish or retirement in dim_entry, and by season or round in dim_session.
+    semantic_model: true
+    primary_entity: result
+    agg_time_dimension: session_date
+    columns:
+      - name: entry_id
+        entity: {type: foreign, name: entry}
+        description: "Joins dim_entry: the car. One row."
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_entry')
+                field: entry_id
+      - name: session_id
+        entity: {type: foreign, name: session}
+        description: "Joins dim_session."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_session')
+                field: session_id
+      - name: session_date
+        description: "Joins dim_date: the day at the track."
+        granularity: day
+        dimension: {type: time}
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date
+      - name: points
+        description: "Points scored in that session, official: add them up by round for the championship as it went."
+      - name: laps_completed
+        description: "By OpenF1's result."
+      - name: gap_to_winner_s
+        description: "Seconds behind at the flag, penalties included, in races and sprints; to the fastest lap in practice. Null for a lapped car, and for one not classified."
+
   - name: fact_penalties
     description: >
       Every penalty the stewards gave a car, one row each, in every session: time and grid penalties, fines, reprimands,
@@ -871,7 +915,7 @@ models:
     columns:
       - name: penalty_id
         entity: {type: primary, name: penalty}
-        description: "One row; penalties has the message or document behind it."
+        description: "One row; as text, silver's penalties.penalty_id, with the message or document behind it."
         data_tests: [unique, not_null]
       - name: session_id
         entity: {type: foreign, name: session}
@@ -894,7 +938,7 @@ models:
                 field: date
       - name: entry_id
         entity: {type: foreign, name: entry}
-        description: "Joins dim_entry: the car. In practice, a driver whose car another drove has that weekend's race entry."
+        description: "Joins dim_entry: the car. In practice, a driver whose car another drove has their entry in the nearest race, that weekend's once it is run."
         data_tests:
           - not_null
           - relationships:
@@ -903,7 +947,7 @@ models:
                 field: entry_id
       - name: lap_id
         entity: {type: foreign, name: lap}
-        description: "Joins dim_lap: the lap the car was on as it was announced. 0 for one given after the session, or only in a document."
+        description: "Joins dim_lap: the lap the car was on as it was announced. 0 for one announced after its last timed lap, or only in a document."
         data_tests:
           - not_null
           - relationships:

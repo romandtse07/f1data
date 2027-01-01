@@ -1,20 +1,53 @@
 -- Each car's place and gap as it ended each lap of a race or sprint, at the line or in the pit lane.
-with laps as (
+with starts as (
   select
     l.session_key,
     l.meeting_key,
     l.driver_number,
     l.lap_number,
-    -- A lap ends where the next begins: after a red flag on lap 1, its own start can be the restart's.
-    coalesce(
-      lead(l.date_start) over (partition by l.session_key, l.driver_number order by l.lap_number),
-      timestamp_add(l.date_start, interval cast(l.lap_duration * 1000 as int64) millisecond)
-    ) as ended_at
+    l.date_start,
+    l.lap_duration,
+    -- Only the very next laps: OpenF1 can lack some (Miami 2025).
+    if(lead(l.lap_number) over w = l.lap_number + 1, lead(l.date_start) over w, null) as next_start,
+    if(lead(l.lap_number, 2) over w = l.lap_number + 2,
+      timestamp_sub(lead(l.date_start, 2) over w, interval cast(lead(l.lap_duration) over w * 1000 as int64) millisecond),
+      null) as next_start_by_end
   from {{ ref('stg_openf1__laps') }} as l
   join {{ ref('stg_openf1__sessions') }} as s using (session_key)
   where s.session_type = 'Race'
+  window w as (partition by l.session_key, l.driver_number order by l.lap_number)
 ),
 
+-- Three times for a lap's end: its start and length, the next lap's start, and the next lap's end less its
+-- length. The middle one, as OpenF1 has the odd start minutes off.
+timed as (
+  select
+    *,
+    timestamp_add(date_start, interval cast(lap_duration * 1000 as int64) millisecond) as by_length
+  from starts
+),
+
+laps as (
+  select
+    t.session_key,
+    t.meeting_key,
+    t.driver_number,
+    t.lap_number,
+    case
+      when by_length is not null and next_start is not null and next_start_by_end is not null
+        then (select e from unnest([by_length, next_start, next_start_by_end]) as e order by e limit 1 offset 1)
+      -- Two only, as on the last laps. A next lap begun late is made up (Monza 2023), unless the race was stopped.
+      when by_length is not null and next_start is not null
+        and not exists (
+          select 1 from {{ ref('neutralisations') }} as n
+          where n.session_key = t.session_key and n.neutralisation_type = 'red_flag'
+            and n.started_at < t.next_start and coalesce(n.ended_at, t.next_start) > t.date_start
+        )
+        then least(by_length, next_start)
+      else coalesce(next_start, by_length, next_start_by_end)
+    end as ended_at
+  from timed as t
+),
 -- The feed's last word on the car's place by then.
 places as (
   select l.session_key, l.driver_number, l.lap_number, max_by(p.position, p.date) as position

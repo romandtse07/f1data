@@ -14,6 +14,7 @@ The tables keep the detail and leave the choices to the report: laps are flagged
 | `fact_laps` | lap: time, sectors, speed trap, throttle and brake |
 | `fact_place_changes` | place won or lost by a car, races and sprints |
 | `fact_pit_visits` | trip through the pit lane by a car, every session |
+| `fact_results` | car in a session: points, laps completed, gap to the winner |
 | `fact_penalties` | penalty the stewards gave a car, every session |
 | `fact_battles` | car in a battle for a place, races and sprints: each battle twice, as chaser and as defender |
 | `dim_date` | day, racing or not: race weekend, sessions, breaks |
@@ -35,7 +36,7 @@ Every season and every session with laps or pit visits is in them. Leave out wha
 | `dim_date[date]` | `session_date` in every `fact_` table |
 | `dim_session[session_id]` | every `fact_` table |
 | `dim_entry[entry_id]` | every `fact_` table |
-| `dim_lap[lap_id]` | every `fact_` table |
+| `dim_lap[lap_id]` | every `fact_` table but `fact_results` |
 | `dim_segment[segment_id]` | `fact_segments`, `fact_place_changes`, `dim_track_point` |
 
 - **To import less**, filter in Power Query, before loading, and BigQuery does the work: filter `dim_session` by
@@ -267,10 +268,11 @@ standings, which are the season's to date, not as they were at each race.
 
 ## A season in review
 
-- **Laps led:** rows of `fact_laps` with `position` 1. A race as a chart: `position` or `gap_to_leader_s` by `dim_lap[lap_number]`, a line per driver.
-- **The championship as it went:** `dim_entry[points]` added up by `dim_session[round]`. `driver_season_position` and `team_season_position` are
+- **Laps led:** rows of `fact_laps` with `position` 1. OpenF1 lacks some laps, most of all Miami 2025's first half. A race as a chart: `position` or `gap_to_leader_s` by `dim_lap[lap_number]`, a line per driver.
+- **The championship as it went:** `fact_results[points]` added up by `dim_session[round]`. Not `dim_entry[points]`: no filter on
+  `dim_session` reaches `dim_entry`. `driver_season_position` and `team_season_position` are
   where it stands now, the same on every row.
-- **Retirements:** `dim_entry[retirement_category]`, grands prix only. Count `is_dnf` for how many, sprints included.
+- **Retirements:** count rows of `fact_results` with `dim_entry[is_dnf]` True, by `dim_entry[retirement_category]` (grands prix only).
 - **Penalties:** filter `fact_penalties[penalty_type]`; a decision with a time penalty and licence points is two rows. Leave out
   `is_suspended` for those that counted.
 
