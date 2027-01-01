@@ -56,7 +56,7 @@ x-server-env: &server-env
 services:
   postgresql:
     image: postgres:15.20-alpine
-    restart: ${OM_RESTART:-on-failure}
+    restart: ${OM_RESTART:-no}
     command: "--work_mem=10MB --shared_buffers=128MB"
     environment:
       POSTGRES_USER: openmetadata_user
@@ -73,7 +73,7 @@ services:
 
   opensearch:
     image: opensearchproject/opensearch:3.4.0
-    restart: ${OM_RESTART:-on-failure}
+    restart: ${OM_RESTART:-no}
     environment:
       - discovery.type=single-node
       - OPENSEARCH_JAVA_OPTS=${OPENSEARCH_JAVA_OPTS:--Xms512m -Xmx512m}
@@ -94,7 +94,7 @@ services:
   fuseki:
     # Pinned to the immutable <version>-<commit> tag the release pins (FusekiTestImage.DEFAULT_IMAGE).
     image: openmetadata/fuseki:6.3.0-9e53975
-    restart: ${OM_RESTART:-on-failure}
+    restart: ${OM_RESTART:-no}
     environment:
       - ADMIN_PASSWORD=${FUSEKI_ADMIN_PASSWORD:?set FUSEKI_ADMIN_PASSWORD in .env}
       - FUSEKI_DATASETS=openmetadata,openmetadata_a,openmetadata_b
@@ -133,7 +133,7 @@ services:
 
   openmetadata-server:
     image: docker.getcollate.io/openmetadata/server:2.1.2
-    restart: ${OM_RESTART:-on-failure}
+    restart: ${OM_RESTART:-no}
     environment:
       <<: *server-env
     volumes:
