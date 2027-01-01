@@ -141,6 +141,14 @@ joined as (
   left join swapped_back as b using (change_id)
 ),
 
+-- How many cars the passer went by at that same instant. After lap 1 nobody passes many: it is the feed,
+-- or a car we don't know was in the pit lane.
+at_once as (
+  select change_id, count(*) over (partition by session_key, changed_at, passing_driver_number) as passed_at_once
+  from changes
+  where reason = 'on_track' and sub_reason != 'lap_1' and source = 'feed'
+),
+
 -- A gap sample from just before the change; none is as recent for the leader or a lapped car.
 gaps as (
   select
@@ -223,11 +231,14 @@ select
   sp.tyre_age as passing_tyre_age,
   sq.tyre_age as passed_tyre_age,
   g.gap_before_s,
-  j.regained_at
+  j.regained_at,
+  o.passed_at_once,
+  coalesce(o.passed_at_once >= {{ var('places_won_at_once') }}, false) as is_doubtful
 from joined as j
 left join (select distinct regained_id from joined where opens_cycle) as cl on cl.regained_id = j.change_id
 left join neutral as n on n.change_id = j.change_id
 left join gaps as g on g.change_id = j.change_id
+left join at_once as o on o.change_id = j.change_id
 left join incidents as i on i.change_id = j.change_id
 left join own_pace as op
   on op.session_key = j.session_key and op.driver_number = j.passed_driver_number and op.lap_number = j.passed_lap

@@ -120,6 +120,8 @@ models:
     columns:
       - name: segment_key
         data_tests: [unique, not_null]
+      - name: layout_year
+        description: Tells a circuit's layouts apart. The season the layout was recorded in, which can be before or after the meeting's.
       - name: speed_class
         description: slow, medium or fast for a corner (corner until there are laps to tell), else straight.
         data_tests:

@@ -135,7 +135,8 @@ def suggestions(api, status: str) -> list[dict]:
          "at": (task.get("resolution") or {}).get("resolvedAt") or 0,
          "comments": [comment["message"] for comment in task.get("comments") or []]}
         for task in found
-        if task.get("type") == "RequestApproval" and (task.get("about") or {}).get("type") in ("table", "metric")
+        if task.get("type") in ("RequestApproval", "DescriptionUpdate")  # held changes, and the website's form
+        and (task.get("about") or {}).get("type") in ("table", "metric")
     ]
 
 

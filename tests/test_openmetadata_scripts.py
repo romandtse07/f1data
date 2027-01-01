@@ -2,6 +2,7 @@
 
 import json
 import sys
+import urllib.error
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -19,10 +20,11 @@ def scripts():
         import refresh
         import register_apis
         import register_reports
+        import suggestions
         import write_lake_manifest
     finally:
         sys.path.remove(str(OM_DIR))
-    return SimpleNamespace(wording=approved_wording, refresh=refresh, apis=register_apis, reports=register_reports, manifest=write_lake_manifest)
+    return SimpleNamespace(suggestions=suggestions, wording=approved_wording, refresh=refresh, apis=register_apis, reports=register_reports, manifest=write_lake_manifest)
 
 
 def test_manifest_from_a_gcloud_listing(scripts, tmp_path):
@@ -289,6 +291,7 @@ class WordingApi:
              "resolution": {"resolvedAt": 1_000_000}},
             {"type": "RequestApproval", "about": laps, "createdBy": {"name": "ann"}, "comments": [{"message": "Just before"}],
              "resolution": {"resolvedAt": 4_996_000}},
+            {"type": "DescriptionUpdate", "about": laps, "createdBy": {"name": "bob"}},
             {"type": "RequestApproval", "about": {"type": "glossaryTerm", "fullyQualifiedName": "g.t"}},
         ]}
 
@@ -374,3 +377,276 @@ def test_encoded_descriptions_count_as_the_text_that_was_written(scripts):
     assert scripts.refresh.sync_metrics(Api(), manifest) == ([], [])
     source["description"] = metric["description"] = "Other."
     assert {w.text for w in scripts.wording.unmerged(Api(), manifest, scripts.wording.Ingested(0, {}))} == {written.strip()}
+
+
+LAPS = "f1data_bigquery.p.gold.fact_laps"
+SUGGESTION_MANIFEST = {
+    "nodes": {"m": {"resource_type": "model", "name": "fact_laps", "database": "p", "schema": "gold", "alias": "fact_laps",
+                    "description": "Laps", "original_file_path": "x.sql", "patch_path": "f1data://models\\gold\\_gold.yml",
+                    "columns": {"a": {"description": "Old."}}}},
+    "sources": {},
+    "metrics": {"m": {"name": "pace", "description": "Pace.", "original_file_path": "models/gold/_gold.yml"}},
+}
+MAIN_YML = """
+models:
+  - name: other
+    columns: [{name: a, description: Not this one.}]
+  - name: fact_laps
+    description: >
+      Laps, in two
+      lines.
+    columns: [{name: a, description: Merged.}]
+    metrics:
+      - name: pace
+        description: |
+          Faster
+          <= slower.
+"""
+
+
+def _suggestion(scripts, entity, changes, other=()):
+    changes = [scripts.suggestions.Change(*c) for c in changes]
+    return scripts.suggestions.Suggestion("TASK-1", "t", entity, "ann", 1, changes, list(other), False, [])
+
+
+def test_a_suggestion_is_read_from_its_change_request(scripts):
+    def columns(a, tags=()):
+        return json.dumps([{"name": "a", "description": a, "tags": list(tags)}, {"name": "b"}])
+
+    ops = [{"field": "columns", "baseValue": columns("Old."), "value": columns("If &lt;&#61; 3.")},
+           {"field": "description", "value": json.dumps("New.")}]
+    changes, other = scripts.suggestions.proposed(ops)
+    assert changes == [("a", "Old.", "If <= 3."), (None, "", "New.")] and other == []
+    _, other = scripts.suggestions.proposed([{"field": "columns", "baseValue": columns("x"), "value": columns("x", ["PII"])}])
+    assert other == ["tags of column a"]
+
+
+def test_only_text_that_is_on_main_word_for_word_can_be_approved(scripts):
+    asked = []
+
+    def not_merged(entity, changes, other=()):
+        def read(path):
+            asked.append(path)
+            return MAIN_YML
+        return scripts.suggestions.not_merged(_suggestion(scripts, entity, changes, other), SUGGESTION_MANIFEST, read)
+
+    assert not_merged(LAPS, [(None, "Laps", "Laps, in two lines."), ("a", "Old.", "Merged.")]) == []
+    assert not_merged("pace", [(None, "Pace.", "Faster <= slower.")]) == []
+    assert set(asked) == {"dbt/models/gold/_gold.yml"}
+    assert not_merged(LAPS, [("a", "Old.", "Merged, nearly.")])
+    assert not_merged(LAPS, [("a", "Old.", "Not this one.")])  # another model's column
+    assert not_merged(LAPS, [("b", "", "x")]) and not_merged("bq.p.gold.unknown", [(None, "", "x")])
+    assert not_merged(LAPS, [("a", "Old.", "Merged.")], ["tags of column a"])
+    assert not_merged(LAPS, [])
+
+
+def test_an_unmerged_or_unreadable_file_approves_nothing(scripts):
+    s = _suggestion(scripts, LAPS, [("a", "Old.", "")])
+    assert scripts.suggestions.not_merged(s, SUGGESTION_MANIFEST, lambda path: "")
+
+
+def test_a_seed_without_a_yml_is_not_read_as_one(scripts):
+    seed = {"resource_type": "seed", "name": "codes", "database": "p", "schema": "silver", "alias": "codes",
+            "original_file_path": "seeds/codes.csv", "columns": {}}
+    manifest = {"nodes": {"s": seed}, "sources": {}, "metrics": {}}
+    s = _suggestion(scripts, "f1data_bigquery.p.silver.codes", [(None, "", "Codes.")])
+    assert scripts.suggestions.not_merged(s, manifest, lambda path: "code,text\nA,x: y: z")
+    assert "no yml describes it" in scripts.suggestions.report([s], manifest)
+
+
+def test_one_unreadable_task_does_not_hide_the_others(scripts):
+    def task(number, about, request):
+        return {"taskId": f"TASK-{number}", "id": str(number), "type": "RequestApproval", "about": about,
+                "payload": {"changeRequestId": request}}
+
+    class Api:
+        def _call(self, method, path):
+            if path.startswith("/v1/tasks?"):
+                table = {"type": "table", "fullyQualifiedName": LAPS}
+                return {"data": [task(1, None, "ok"), task(2, table, "gone"), task(3, table, "ok"),
+                                 {"taskId": "TASK-4", "type": "TestCaseResolution", "category": "Incident"},
+                                 {"taskId": "TASK-5", "type": "CustomTask", "category": "Custom", "about": None,
+                                  "displayName": "Tyre temperatures", "description": "If &lt; 3.",
+                                  "createdBy": {"name": "ann"}},
+                                 {"taskId": "TASK-6", "type": "DescriptionUpdate", "category": "MetadataUpdate",
+                                  "about": table, "payload": {"fieldPath": "columns.a.tags", "suggestedValue": "Better."}}]}
+            if path.endswith("/gone"):
+                raise urllib.error.HTTPError(path, 404, "Not Found", {}, None)
+            return {"requestedBy": "ann", "activeRevisionNumber": 1,
+                    "activeRevision": {"ops": [{"field": "description", "value": '"New."'}]}}
+
+    found, requests, unreadable = scripts.suggestions.open_suggestions(Api())
+    assert [(r.task, r.about, r.by) for r in requests] == [("TASK-5", None, "ann"), ("TASK-6", LAPS, "?")]
+    assert [s.task for s in found] == ["TASK-3"]
+    assert [line.split(":")[0] for line in unreadable] == ["TASK-1", "TASK-2"]
+    text = scripts.suggestions.report(found, SUGGESTION_MANIFEST, requests, unreadable)
+    for part in ("TASK-2", "Tyre temperatures", "If < 3.", "Better."):
+        assert part in text
+
+
+def test_each_kind_of_task_only_takes_its_own_action(scripts):
+    refused = scripts.suggestions.wrong_action
+    change = {"type": "RequestApproval", "category": "Approval", "payload": {"changeRequestId": "c"},
+              "about": {"type": "table", "fullyQualifiedName": LAPS}}
+    asked = {"type": "CustomTask", "category": "Custom"}
+    table = change["about"]
+    form = {"type": "DescriptionUpdate", "category": "MetadataUpdate", "about": table,
+            "payload": {"fieldPath": "description", "newDescription": "x"}}
+    tags = {"type": "TagUpdate", "category": "MetadataUpdate", "about": table}
+    failed_test = {"type": "TestCaseResolution", "category": "Incident"}
+    for task in (change, asked, form):
+        assert refused(task, "approve") is None and refused(task, "reject") is None
+    assert refused(tags, "approve") and refused(tags, "cancel") is None  # approving it would apply the tags
+    assert refused(change, "cancel") and refused(form, "cancel") is None and refused(asked, "cancel") is None
+    assert refused(failed_test, "reject") and refused(change | {"about": None}, "reject")
+
+
+def test_a_form_is_wording_when_it_describes_a_table_column_or_metric(scripts):
+    def form(path, about="table"):
+        return {"taskId": "TASK-1", "id": "1", "type": "DescriptionUpdate", "category": "MetadataUpdate",
+                "about": {"type": about, "name": "n", "fullyQualifiedName": LAPS}, "createdBy": {"name": "ann"},
+                "payload": {"fieldPath": path, "currentDescription": "Old.", "newDescription": "Merged."}}
+
+    assert scripts.suggestions.form_change(form("description")) == (None, "Old.", "Merged.")
+    assert scripts.suggestions.form_change(form("columns.a.description")).column == "a"
+    assert scripts.suggestions.form_change(form('columns."a.b".description')).column == "a.b"
+    assert scripts.suggestions.form_change(form("columns.a.tags")) is None
+    assert scripts.suggestions.form_change(form("description", "topic")) is None
+    s = scripts.suggestions.suggestion(None, form("columns.a.description"))
+    assert s.form and scripts.suggestions.not_merged(s, SUGGESTION_MANIFEST, lambda path: MAIN_YML) == []
+    s = scripts.suggestions.suggestion(None, form("description"))
+    assert scripts.suggestions.not_merged(s, SUGGESTION_MANIFEST, lambda path: MAIN_YML)
+
+
+def test_a_forms_text_is_published_on_its_own_column_and_only_the_reviewers_leftover_withdrawn(scripts):
+    sent = []
+
+    class Api:
+        def _call(self, method, path, body=None):
+            if method == "GET":
+                return {"columns": [{"name": "b"}, {"name": "a"}],
+                        "data": [{"id": "mine", "requestedBy": "wording-reviewer", "activeRevisionNumber": 2},
+                                 {"id": "theirs", "requestedBy": "ann"}]}
+            sent.append((method, path, body))
+
+    about = {"type": "table", "id": "t"}
+    scripts.suggestions.publish(Api(), about, scripts.suggestions.Change("a", "", "New."))
+    scripts.suggestions.withdraw_own(Api(), about)
+    assert sent[0] == ("PATCH", "/v1/tables/t", [{"op": "add", "path": "/columns/1/description", "value": "New."}])
+    assert [path for _, path, _ in sent[1:]] == ["/v1/changeRequests/mine/withdraw"]
+    assert sent[1][2]["expectedRevision"] == 2
+
+
+def test_a_request_is_approved_where_openmetadata_offers_it_and_closed_elsewhere(scripts):
+    sent = []
+
+    class Api:
+        def _call(self, method, path, body=None):
+            sent.append((path, body))
+
+    offered = {"id": "1", "availableTransitions": [{"id": "approve"}]}
+    assert scripts.suggestions.answer(Api(), offered, "approve", "Built") == "Approved"
+    assert scripts.suggestions.answer(Api(), {"id": "2"}, "approve", "Built & done") == "Cancelled"
+    assert [path for path, _ in sent] == ["/v1/tasks/1/resolve", "/v1/tasks/2/close?comment=Built%20%26%20done"]
+    assert sent[0][1]["resolutionType"] == "Approved"
+
+
+def test_a_failed_withdrawal_is_not_a_failed_approval(scripts, monkeypatch, capsys):
+    def refuse(api, about):
+        raise urllib.error.HTTPError("x", 409, "Conflict", {}, None)
+
+    done = []
+    monkeypatch.setattr(scripts.suggestions, "publish", lambda *a: done.append("published"))
+    monkeypatch.setattr(scripts.suggestions, "resolve", lambda *a: done.append("approved"))
+    monkeypatch.setattr(scripts.suggestions, "withdraw_own", refuse)
+    s = _suggestion(scripts, LAPS, [(None, "", "x")])._replace(form=True)
+    scripts.suggestions.approve(None, None, {"about": {}}, s, "Merged")
+    assert done == ["published", "approved"] and "is approved, but" in capsys.readouterr().out
+
+
+class TasksServer:
+    """One task, and everything sent about it."""
+
+    def __init__(self, task):
+        self.task, self.sent = task, []
+
+    def __call__(self, host, token):
+        return self
+
+    def _call(self, method, path, body=None):
+        if method == "GET":
+            return self.task
+        self.sent.append((path.split("?")[0], body))
+
+
+@pytest.fixture
+def run_suggestions(scripts, monkeypatch, tmp_path):
+    def run(task, *argv):
+        server = TasksServer(task)
+        monkeypatch.setattr(scripts.suggestions, "OpenMetadataApi", server)
+        monkeypatch.setattr(sys.stdout, "reconfigure", lambda **_: None, raising=False)
+        monkeypatch.setenv("OM_REVIEWER_JWT", "jwt")
+        monkeypatch.setenv("DBT_TARGET", str(tmp_path / "never-parsed"))
+        try:
+            scripts.suggestions.main(list(argv))
+        except SystemExit as e:
+            return server.sent, str(e)
+        return server.sent, None
+    return run
+
+
+def test_a_decision_posts_its_comment_and_needs_no_manifest(run_suggestions, tmp_path):
+    text = tmp_path / "why.txt"
+    text.write_text('Asked "how `hot`?" for $5', encoding="utf-8-sig")
+    task = {"id": "1", "status": "Open", "type": "CustomTask", "category": "Custom", "assignees": [{"name": "wording_approvers"}],
+            "availableTransitions": [{"id": "reject"}]}
+    sent, error = run_suggestions(task, "reject", "TASK-1", "--file", str(text))
+    assert error is None and [path for path, _ in sent] == ["/v1/tasks/1/resolve", "/v1/tasks/1/comments"]
+    assert sent[1][1]["message"] == 'Asked "how `hot`?" for $5'
+
+
+def test_nothing_is_done_to_a_task_assigned_to_someone_else(run_suggestions):
+    form = {"id": "1", "status": "Open", "type": "DescriptionUpdate", "category": "MetadataUpdate",
+            "about": {"type": "table", "id": "t", "fullyQualifiedName": LAPS}, "assignees": [{"name": "ann"}],
+            "payload": {"fieldPath": "description", "newDescription": "Laps, in two lines."}}
+    sent, error = run_suggestions(form, "approve", "TASK-1", "Merged")
+    assert sent == [] and "isn't assigned" in error
+
+
+def test_a_request_is_about_a_table_a_metric_or_gold(scripts):
+    link = scripts.suggestions.about_link
+    assert link(SUGGESTION_MANIFEST, "gold.fact_laps") == f"<#E::table::{LAPS}>"
+    assert link(SUGGESTION_MANIFEST, None) == "<#E::databaseSchema::f1data_bigquery.p.gold>"
+    assert link(SUGGESTION_MANIFEST, "pace") == "<#E::metric::pace>"
+    for unknown in ("fact_laps", "gold.laps"):
+        with pytest.raises(SystemExit):
+            link(SUGGESTION_MANIFEST, unknown)
+
+    sent = []
+
+    class Api:
+        def _call(self, method, path, body=None):
+            sent.append(body)
+            return {"taskId": "TASK-7"}
+
+    assert scripts.suggestions.file_request(Api(), "New feed", "Asked by ann", link(SUGGESTION_MANIFEST, None)) == "TASK-7"
+    assert sent[0]["about"].endswith(".gold>") and sent[0]["assignees"] == ["wording_approvers"]
+
+
+def test_the_list_shows_what_to_judge(scripts):
+    s = _suggestion(scripts, LAPS, [("a", "Older.", "New.")], ["tags of column a"])
+    text = scripts.suggestions.report([s._replace(outdated=True, comments=[("ann", "Asked: x?")])], SUGGESTION_MANIFEST)
+    for part in ("TASK-1", "dbt/models/gold/_gold.yml", "suggested: New.", "dbt has: Old.", "tags of column a", "outdated", "Asked: x?"):
+        assert part in text
+
+
+def test_refresh_keeps_the_reviewers_token_from_its_commands(scripts, monkeypatch):
+    given = []
+    monkeypatch.setenv("OM_REVIEWER_JWT", "from-environment")
+    monkeypatch.setenv("OM_REQUESTER_JWT", "from-environment")
+    monkeypatch.setattr(scripts.refresh, "tofu_outputs", dict)
+    monkeypatch.setattr(scripts.refresh, "missing", lambda steps, conf: [])
+    monkeypatch.setattr(scripts.refresh, "read_env_file", lambda text: {"OM_REVIEWER_JWT": "from-file"})
+    monkeypatch.setattr(scripts.refresh, "_run", lambda command, env: given.append(env))
+    scripts.refresh.main(["apis"])
+    assert given and all(not {"OM_REVIEWER_JWT", "OM_REQUESTER_JWT"} & env.keys() and "OM_HOST_PORT" in env for env in given)

@@ -3,6 +3,7 @@
 select
   {{ segment_id('g.meeting_key', 'g.segment_order') }} as segment_id,
   g.circuit_short_name as circuit,
+  g.layout_year,
   g.segment_order,
   g.kind,
   g.label as segment,
@@ -21,4 +22,4 @@ where g.meeting_key in (
   join {{ ref('dim_session') }} as d on d.session_id = s.session_key
 )
 union all
-select 0, null, 0, 'unknown', 'Unknown', null, 'unknown', null, null, null, null, null, null
+select 0, null, null, 0, 'unknown', 'Unknown', null, 'unknown', null, null, null, null, null, null

@@ -1,6 +1,6 @@
 ---
 name: find-f1-data
-description: Find which f1data table, column or metric answers a question, and what it means, in OpenMetadata; when the search missed or a description misled, suggest better wording for approval. Use for "where is...", "which table has...", "what does this column mean", "how is ... measured", and for "this description is wrong or unclear".
+description: Find which f1data table, column or metric answers a question, and what it means, in OpenMetadata; when the search missed or a description misled, suggest better wording for approval, or file a request for data that isn't there. Use for "where is...", "which table has...", "what does this column mean", "how is ... measured", "this description is wrong or unclear", and "can we add a column or source for...".
 ---
 
 # Find f1data tables and metrics, and improve their wording
@@ -30,7 +30,7 @@ judged by.
 ## Suggest better wording
 
 Offer this when the right thing was there but the question's words didn't find it, or when a description was
-wrong, unclear or missing. Don't when the data itself is missing: that isn't a wording problem.
+wrong, unclear or missing. When the data itself is missing, see "Request what isn't there" instead.
 
 1. Check who is logged in with `get_user_context`. If it's a bot, stop: a bot's changes aren't held for
    approval.
@@ -58,3 +58,22 @@ changed in the meantime the approval is refused, and the suggestion has to be se
 first.
 
 Never approve a suggestion yourself, and don't use the ingestion bot's token.
+
+## Request what isn't there
+
+For a column, table, metric or source that doesn't exist, after searching silver too (`ignorePersonaScope`). Write down
+what is wanted, what question it should answer, in the person's words, and who asks. Show it, and file it
+once they agree. The MCP tools can't, so it takes the repo:
+
+```powershell
+.venv\Scripts\python openmetadata\suggestions.py                       # is it asked for already?
+.venv\Scripts\python openmetadata\suggestions.py request "<title>" --file <text file> --about gold.fact_laps
+```
+
+Write the text to a temporary file first, as PowerShell changes quotes and backticks in an argument. Run it from the
+main checkout, which has `openmetadata/.env`, and leave `--about` out when no table or metric fits. The
+script files it under an account of its own, so the text has to name who asks.
+
+Without the repo, give the person the text and the link to OpenMetadata's description form for the nearest table,
+`http://localhost:8585/request-description/table/<table FQN>`: paste it as the description, and assign it to the team
+`wording_approvers`. It's read before anything is done with it, so it won't become the table's description.

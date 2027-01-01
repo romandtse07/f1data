@@ -31,7 +31,11 @@ select
   {{ local_date('s.date_start', 's.gmt_offset') }} as session_date,
   s.gmt_offset as local_time_offset,
   s.wet_lap_share,
-  s.timing_grade
+  s.timing_grade,
+  q.wrong_place_share,
+  q.wrong_order_share,
+  q.is_order_doubtful
 from sessions as s
 left join {{ ref('race_weekends') }} as r on r.meeting_key = s.meeting_key
 left join {{ ref('testing') }} as t on t.meeting_key = s.meeting_key
+left join {{ ref('place_order_quality') }} as q on q.session_key = s.session_key

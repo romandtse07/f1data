@@ -91,7 +91,14 @@ models:
         description: Share of its laps that were wet.
       - name: timing_grade
         dimension: categorical
-        description: "How far to trust its segment times: good, degraded or unusable (session_quality)."
+        description: "How far to trust its segment times: good, degraded or unusable (session_quality). Says nothing of the running order: is_order_doubtful does."
+      - name: wrong_place_share
+        description: "How often a car starts a lap in another place than OpenF1's running order has it, going by fact_place_changes; 0.01 is 1 in 100. Races and sprints only, null elsewhere, as the next two."
+      - name: wrong_order_share
+        description: "How often two cars cross the line in the other order than fact_place_changes gives, over every pair and lap."
+      - name: is_order_doubtful
+        dimension: categorical
+        description: "Either share is over its limit (places_max_wrong_share, replay_max_wrong_share): take this race's places won and lost with care."
 
   - name: dim_entry
     description: A car in a session, with its driver and team.
@@ -139,6 +146,10 @@ models:
       - name: circuit
         dimension: categorical
         description: Short name of the circuit. With segment, matches a corner from year to year if the layout is the same.
+      - name: layout_year
+        description: >
+          Tells a circuit's layouts apart: races with the same circuit and layout_year have the same corners. The season the
+          layout was recorded in, which can be before or after the race's.
       - name: segment_order
         description: Place in the lap, from the start line. Sort corners by it, one race at a time.
       - name: kind
@@ -165,6 +176,59 @@ models:
         description: How much of it the middle car takes flat out; near 1 is a flat-out kink.
       - name: class_laps
         description: Laps the class was decided on.
+
+  - name: dim_track_point
+    description: >
+      The points that trace each race's track, for drawing a map of it: a point every metre or so, none left out.
+      Every race has its own, so draw one race's at a time (is_layout_shape). What a corner or straight is, is in dim_segment.
+    data_tests:
+      - unique:
+          column_name: "format('%d/%d', meeting_id, point_order)"
+    columns:
+      - name: segment_id
+        description: "Joins dim_segment: the one corner or straight the point is in; 0 if it is in none."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_segment')
+                field: segment_id
+      - name: meeting_id
+        description: OpenF1's meeting_key, the race weekend or test. With point_order, one row.
+        data_tests: [not_null]
+      - name: year
+        description: Season.
+      - name: race_label
+        description: As in dim_session.
+      - name: is_layout_shape
+        description: >
+          The latest race or test run on this layout (circuit and layout_year in dim_segment). Filter on it to draw a layout once.
+        data_tests: [not_null]
+      - name: point_order
+        description: Order round the lap, from 0 at the start line. The last point joins up with the first.
+        data_tests: [not_null]
+      - name: thinning_step
+        description: >
+          For drawing fewer points: at least 2 keeps every second point, at least 4 every fourth, at least 8 every
+          eighth, and so on by powers of 2. At least 1 is all of them.
+        data_tests: [not_null]
+      - name: distance_m
+        description: Metres from the start line along the centerline.
+        data_tests: [not_null]
+      - name: lap_length_m
+        description: Length of the whole lap along the centerline, metres, the same on all of a race's points.
+      - name: x_m
+        description: >
+          Metres, in the frame of OpenF1's positions (its x / 10). Not east: the map isn't turned to north, and the frame
+          can move by metres from one season to the next.
+        data_tests: [not_null]
+      - name: y_m
+        description: Metres, as x_m. Upwards on a map.
+        data_tests: [not_null]
+      - name: heading_rad
+        description: Direction of travel, radians anticlockwise from the x axis.
+      - name: curvature
+        description: How sharply the track turns, 1 over the radius in metres; positive turns left.
 
   - name: dim_lap
     description: What each lap was run in, one row a lap, flagged and never left out. lap_id 0 is a lap not on record.
@@ -625,6 +689,11 @@ models:
         description: "The passing car's gap to the car ahead in the seconds before, seconds. On lap 1 or in a queue that need not be the car it passed. Null for the leader, or with no sample."
       - name: regained_at_utc
         description: When the passed car first took the place back, if it did, leaving out places won and lost within one pit visit.
+      - name: passed_at_once
+        description: "How many cars the passing car went by on track at that same instant, after lap 1. Null for any other change of place."
+      - name: is_doubtful
+        dimension: categorical
+        description: "passed_at_once is more than anyone manages (places_won_at_once): the feed, or a car we don't know was in the pit lane. Leaving these out means places no longer add up to grid less finish."
       - name: located_by
         description: How far to trust segment_id (racecraft_codes); feed_time is an estimate.
       - name: source
