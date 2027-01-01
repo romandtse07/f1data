@@ -113,7 +113,8 @@ Nothing is applied for you. Without a filter, in-laps, safety car laps and cool-
 
 | To choose | Column |
 |---|---|
-| Laps fit to compare, ready made | `dim_lap[is_representative]` |
+| Laps fit to compare, for corners and straights | `dim_lap[is_representative]` |
+| Laps fit to compare, for lap times, sectors and speed traps | `dim_lap[is_pace_lap]` |
 | The same by hand | `dim_lap`: `is_clean_lap`, `is_out_lap`, `is_in_lap`, `is_neutralised`, `lap_number`, `ratio_to_fastest` |
 | Tow or dirty air, per corner or straight | `fact_segments[gap_ahead_s]` (any cut-off), or `is_following` (`traffic_gap_s`) |
 | Traffic over the lap | `dim_lap[share_in_traffic]`; high behind a safety car, so add `is_neutralised` |
@@ -126,6 +127,8 @@ Nothing is applied for you. Without a filter, in-laps, safety car laps and cool-
 
 - `is_representative` is each car's best clean lap in qualifying and practice, and the ordinary racing laps of a
   race. Wet laps are in it.
+- `is_pace_lap` is the same without "clean", which says only that the lap's segments could be timed. Where a race's
+  positions failed, `is_representative` has next to none of its laps, and their lap times are still good.
 - **Keep races, qualifying and practice apart**: put `session_name` on every page. A sprint's `session_type` is
   Race too; the grand prix is `session_name` Race.
 - **What practice and testing have:** laps, segments, speeds, tyres and gaps ahead. `fact_place_changes`, grid

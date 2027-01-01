@@ -286,7 +286,10 @@ models:
         description: Its segments add up to the lap time. Says the timing is good, not how the lap was driven.
       - name: is_representative
         dimension: categorical
-        description: A lap fit to compare cars on, ready made (laps); the other flags are for choosing your own.
+        description: "A lap fit to compare cars on through corners and straights, ready made (laps). It leaves out laps whose segments couldn't be timed, nearly a whole race where positions failed: for lap times use is_pace_lap."
+      - name: is_pace_lap
+        dimension: categorical
+        description: "A lap fit to compare cars on by lap time, sector times or the speed trap: an ordinary racing lap, or the car's best lap in qualifying or practice. Takes in laps whose segments couldn't be timed, so not for fact_segments."
       - name: is_green
         dimension: categorical
         description: "Fit for judging tyre wear: a timed dry lap on slicks, not lap 1, an in-lap or an out-lap, nor one the whole race ran slow. Null where OpenF1 has no stint for the lap. In practice and qualifying, push laps and cool-down laps are both in it."

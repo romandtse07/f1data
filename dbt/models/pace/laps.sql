@@ -1,5 +1,6 @@
 -- Every lap of every session, with what it was run in, to filter and group by. Nothing is left out:
--- is_representative is the usual filter, and the columns it is made of are here to choose others.
+-- is_representative is the usual filter for corners and straights, is_pace_lap for lap times, and the
+-- columns they are made of are here to choose others.
 with laps as (
   select
     l.*,
@@ -126,7 +127,14 @@ flagged as (
       lap_number > 1 and not is_out_lap and not is_in_lap and not is_neutralised,
       ratio_to_fastest <= {{ var('push_lap_ratio') }}
         and row_number() over (partition by entry_key, is_clean_lap order by lap_duration is null, lap_duration, lap_number) = 1
-    ), false) as is_representative
+    ), false) as is_representative,
+    -- The same laps whether or not their segments could be timed: the lap time doesn't come from positions.
+    coalesce(lap_duration is not null and if(
+      session_type = 'Race',
+      lap_number > 1 and not is_out_lap and not is_in_lap and not is_neutralised,
+      ratio_to_fastest <= {{ var('push_lap_ratio') }}
+        and row_number() over (partition by entry_key order by lap_duration is null, lap_duration, lap_number) = 1
+    ), false) as is_pace_lap
   from described
 )
 
