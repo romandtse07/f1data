@@ -54,7 +54,7 @@
     },
     {
       "name": "everywhere",
-      "update": "resolution === 'Segment' ? 'everywhere' : resolution === 'Speed class' ? 'in every speed class' : 'in the turns and on the straights'"
+      "update": "resolution === 'Segment' ? 'everywhere' : resolution === 'Speed class' ? 'in every speed class' : 'in the turns, the kinks and the straights'"
     },
     {
       "name": "headline",

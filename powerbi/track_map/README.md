@@ -76,6 +76,8 @@ Why not something simpler, for Norris less Leclerc on Suzuka's straights in the 
 
 - The class of a corner is the drawn race's. So these can differ from `% vs field` by `speed_class` elsewhere in a report,
   where each race's own class counts.
+- **Kinks** (bends with no turn number, `kind` and `speed_class` kink) are a group of their own by speed class and by turns
+  vs straights: a third colour, in neither figure.
 - Colour is seconds, not percent, so a long straight shows more than a short corner with the same percentage. The
   percentage is in the tooltip. Each resolution has its own colour scale.
 - The default for `Map least laps` is a judgement: a two-driver gap on one lap carries 20 to 55 ms of noise (`dbt/README.md`,
