@@ -99,7 +99,10 @@ models:
       - name: is_pace_lap
         description: >
           is_representative without asking for a clean lap: for lap times, sector times and the speed
-          trap, which are right even where positions couldn't time the segments.
+          trap, which are right even where positions couldn't time the segments. Leaves out is_restart_lap too.
+        data_tests: [not_null]
+      - name: is_restart_lap
+        description: The car's first lap after a red flag in a race or sprint, round to the grid and off again, so slow.
         data_tests: [not_null]
       - name: is_clean_lap
         description: Its segments add up to lap_duration (segment_times); no word on how it was driven.
@@ -116,7 +119,7 @@ models:
       - name: ratio_to_fastest
         description: lap_duration over the session's fastest.
       - name: speed_trap_vs_field_kmh
-        description: speed_trap_kmh less the middle one of the session's representative laps; a tow isn't taken out.
+        description: speed_trap_kmh less the middle one of the session's pace laps (is_pace_lap); a tow isn't taken out.
 
   - name: segments
     description: >

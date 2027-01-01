@@ -290,6 +290,9 @@ models:
       - name: is_pace_lap
         dimension: categorical
         description: "A lap fit to compare cars on by lap time, sector times or the speed trap: an ordinary racing lap, or the car's best lap in qualifying or practice. Takes in laps whose segments couldn't be timed, so not for fact_segments. A time the stewards deleted still counts, in is_representative too."
+      - name: is_restart_lap
+        dimension: categorical
+        description: "The car's first lap after a red flag in a race or sprint: round to the grid and off again, so slow. Not in is_pace_lap; is_representative has the few whose segments could be timed."
       - name: is_green
         dimension: categorical
         description: "Fit for judging tyre wear: a timed dry lap on slicks, not lap 1, an in-lap or an out-lap, nor one the whole race ran slow. Null where OpenF1 has no stint for the lap. In practice and qualifying, push laps and cool-down laps are both in it."
@@ -349,7 +352,7 @@ models:
       - name: speed_trap_kmh
         description: Speed at the speed trap, any tow included.
       - name: speed_trap_vs_field_kmh
-        description: speed_trap_kmh less the middle one of the session's representative laps; positive is faster. Average this, not the raw speed. A tow isn't taken out.
+        description: speed_trap_kmh less the middle one of the session's pace laps (dim_lap.is_pace_lap); positive is faster. Average this, not the raw speed. A tow isn't taken out.
       - name: intermediate_1_kmh
         description: Speed at the first intermediate point.
       - name: intermediate_2_kmh

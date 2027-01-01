@@ -105,7 +105,7 @@ is picked, and where either has no data: DAX would subtract a blank as 0.
 
 ## Filters
 
-**Lap filters cut places too.** `dim_lap` also filters `fact_place_changes`, and `is_representative` leaves out
+**Lap filters cut places too.** `dim_lap` also filters `fact_place_changes`, and `is_representative` and `is_pace_lap` leave out
 lap 1, stops and safety cars, where many places change hands. Put it on the pace visuals (a visual-level
 filter), not on the page or in a slicer that reaches the places visuals.
 
@@ -115,7 +115,7 @@ Nothing is applied for you. Without a filter, in-laps, safety car laps and cool-
 |---|---|
 | Laps fit to compare, for corners and straights | `dim_lap[is_representative]` |
 | Laps fit to compare, for lap times, sectors and speed traps | `dim_lap[is_pace_lap]` |
-| The same by hand | `dim_lap`: `is_clean_lap`, `is_out_lap`, `is_in_lap`, `is_neutralised`, `lap_number`, `ratio_to_fastest` |
+| The same by hand | `dim_lap`: `is_clean_lap`, `is_out_lap`, `is_in_lap`, `is_neutralised`, `is_restart_lap`, `lap_number`, `ratio_to_fastest` |
 | Tow or dirty air, per corner or straight | `fact_segments[gap_ahead_s]` (any cut-off), or `is_following` (`traffic_gap_s`) |
 | Traffic over the lap | `dim_lap[share_in_traffic]`; high behind a safety car, so add `is_neutralised` |
 | Tyre wear over a stint | `dim_lap[is_green]`, with `stint_lap` or `tyre_age` on the axis |
@@ -128,7 +128,8 @@ Nothing is applied for you. Without a filter, in-laps, safety car laps and cool-
 - `is_representative` is each car's best clean lap in qualifying and practice, and the ordinary racing laps of a
   race. Wet laps are in it.
 - `is_pace_lap` is the same without "clean", which says only that the lap's segments could be timed. Where a race's
-  positions failed, `is_representative` has next to none of its laps, and their lap times are still good.
+  positions failed, `is_representative` has next to none of its laps, and their lap times are still good. It leaves out the first lap after
+  a red flag too (`is_restart_lap`).
 - Both can pick a lap whose time the stewards deleted: a car's best here isn't always its official one.
 - **Keep races, qualifying and practice apart**: put `session_name` on every page. A sprint's `session_type` is
   Race too; the grand prix is `session_name` Race.
@@ -208,6 +209,7 @@ The field value behind the `vs_field` columns is worked out before any filter:
   each other, not with zero.
 - It is blank where fewer than `field_min_cars` cars have such a lap with that value (`field_cars`
   counts those with a time). The raw values are still there.
+- The speed trap's (`speed_trap_vs_field_kmh`) is the middle value of the whole session's pace laps (`is_pace_lap`) instead.
 
 Also fixed: the class of each corner (`dim_segment` shows the speed and limits it was decided on), and the
 standings, which are the season's to date, not as they were at each race.
