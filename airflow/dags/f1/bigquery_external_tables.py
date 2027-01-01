@@ -25,6 +25,7 @@ from include.lake_assets import (
     TRACK_LAKE_CROSSINGS,
     TRACK_LAKE_DRAWN_LAYOUT,
     TRACK_LAKE_OUTLINE,
+    TRACK_LAKE_PIT_LANE,
     tables_from_events,
 )
 
@@ -56,7 +57,7 @@ def ensure_external_table(table, params=None):
     doc_md=__doc__,
     dag_id="f1_bigquery_external_tables",
     schedule=(OPENF1_LAKE_DIMS | OPENF1_LAKE_FACTS | MULTIVIEWER_LAKE_TRACK_LAYOUT | TRACK_LAKE_DRAWN_LAYOUT
-              | TRACK_LAKE_CROSSINGS | TRACK_LAKE_OUTLINE
+              | TRACK_LAKE_CROSSINGS | TRACK_LAKE_OUTLINE | TRACK_LAKE_PIT_LANE
               | JOLPICA_LAKE_HISTORY | FIA_LAKE_REGULATION_PROVISIONS
               | FIA_LAKE_DOCUMENT_INDEX | FIA_LAKE_DECISIONS | FORMULA1_LAKE_RETIREMENTS),
     default_args={"retries": 2},

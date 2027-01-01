@@ -4,7 +4,19 @@ import numpy as np
 import pyarrow as pa
 import pytest
 
-from f1data.track.pit_lane import PIT_LANE_SCHEMA, build_pit_lane, visit_paths
+from f1data.track.alignment import layout_id
+from f1data.track.pit_lane import (
+    METHOD,
+    MIN_VISITS,
+    PIT_LANE_SCHEMA,
+    build_pit_lane,
+    lane_is_current,
+    lane_metadata,
+    lane_sessions,
+    out_lap_visits,
+    pit_visits,
+    visit_paths,
+)
 
 T0 = datetime(2026, 1, 1, tzinfo=timezone.utc)
 HZ = 4
@@ -94,3 +106,75 @@ def test_no_lane_from_cars_the_feed_froze_in_the_pits():
 def test_no_lane_from_a_few_visits():
     with pytest.raises(ValueError, match="4 pit visits"):
         lane(*race(4))
+
+
+def test_pit_visits_from_openf1_records():
+    got = pit_visits([
+        {"driver_number": 43, "date": "2026-03-08T05:12:34.739000+00:00", "lane_duration": 18.5},
+        {"driver_number": 1, "date": "2026-03-08T05:12:34+00:00", "lane_duration": None},
+    ])
+    out = datetime(2026, 3, 8, 5, 12, 34, 739000, tzinfo=timezone.utc)
+    assert got[0] == {"driver_number": 43, "lane_out": out, "lane_in": out - timedelta(seconds=18.5)}
+    assert got[1]["lane_in"] is None and got[1]["lane_out"] == out.replace(microsecond=0)
+
+
+def test_out_laps_stand_in_for_pit_records():
+    def lap(number, out, at=T0):
+        return {"driver_number": 1, "lap_number": number, "is_pit_out_lap": out, "date_start": at and at.isoformat()}
+    # The start, an ordinary lap and one without a time are no visits.
+    assert len(out_lap_visits([lap(1, True), lap(2, False), lap(3, True), lap(4, None), lap(5, True, None)])) == 1
+    location, visits = race()
+    line = T0 + timedelta(seconds=45)  # the finish line halfway down the lane
+    laps = [{**lap(3, True, line), "driver_number": v["driver_number"]} for v in visits]
+    assert lane(location, out_lap_visits(laps))["entry_m"][0].as_py() == pytest.approx(600, abs=6)
+
+
+def session(key, name="Race", *, meeting=1, year=2026, layout="a", visits=MIN_VISITS, day=None):
+    return {"session_key": key, "meeting_key": meeting, "year": year, "layout_id": layout, "session_name": name,
+            "date_start": f"{year}-06-{day or key:02}", "visits": visits}
+
+
+def beside(key, meeting=1):
+    return {"session_key": key, "meeting_key": meeting, "year": 2026, "layout_id": "a"}
+
+
+def test_sessions_own_then_race_then_weekend_then_season():
+    sessions = [
+        session(1, "Practice 1"), session(2, "Practice 2"), session(3, "Qualifying"), session(4, "Race"),
+        session(11, "Practice 1", meeting=2), session(12, "Race", meeting=2), session(22, "Race", meeting=3),
+    ]
+    assert lane_sessions(beside(3), sessions) == [3, 4, 2, 1, 12, 22, 11]
+    assert lane_sessions(beside(4), sessions[::-1]) == [4, 3, 2, 1, 12, 22, 11]
+    # An outline its weekend couldn't give comes from a later race: still that one first.
+    assert lane_sessions(beside(12), sessions) == [12, 4, 3, 2, 1, 22, 11]
+
+
+def test_sessions_never_another_season_or_layout_or_one_without_visits():
+    sessions = [session(3, "Qualifying", visits=0), session(4, visits=MIN_VISITS - 1), session(12, meeting=2, year=2025),
+                session(22, meeting=3, layout="b"), session(23, meeting=4, layout=None)]
+    assert lane_sessions(beside(3), sessions) == []
+
+
+def test_a_lane_is_current_until_what_it_was_drawn_with_changes():
+    kept = lane_metadata("p", [3, 4])
+    assert kept["session_key"] == "4" and kept["method"] == METHOD
+    assert lane_is_current(kept, "p", [3, 4])
+    assert lane_is_current(kept, "p", [3, 4, 2, 12])  # new sessions after the one that drew it
+    assert not lane_is_current(None, "p", [3, 4])
+    assert not lane_is_current({}, "p", [3, 4])
+    assert not lane_is_current(kept, "q", [3, 4])
+    assert not lane_is_current({**kept, "method": "older"}, "p", [3, 4])
+    assert not lane_is_current(kept, "p", [5, 3, 4])  # one to try first
+    assert not lane_is_current(kept, "p", [])
+
+
+def test_a_rebuilt_outline_is_noticed_by_its_points():
+    before = outline().append_column("method", pa.array(["m"] * outline().num_rows))
+    y = before["y_m"].to_numpy().copy()
+    y[500:520] += 0.5
+    after = before.set_column(before.schema.get_field_index("y_m"), "y_m", pa.array(y))
+    # What the outline says of itself is the same; only its points aren't.
+    assert before["layout_id"].equals(after["layout_id"])
+    kept = lane_metadata(layout_id(before), [3])
+    assert lane_is_current(kept, layout_id(before.take(pa.array(np.arange(before.num_rows)[::-1]))), [3])
+    assert not lane_is_current(kept, layout_id(after), [3])

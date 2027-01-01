@@ -150,6 +150,8 @@ def test_checks_draw_no_edges(dags, edges):
     (lake("track/outline"), bronze("track", "segments"), "track_segments"),
     (lake("openf1/location"), lake("track/drawn_layout"), "track_drawn_layout"),
     (lake("openf1/location"), lake("track/outline"), "track_outline"),
+    (lake("track/outline"), lake("track/pit_lane"), "track_pit_lane"),
+    (bronze("openf1", "pit"), lake("track/pit_lane"), "track_pit_lane"),
     (bronze("track", "segments"), lake("track/crossings"), "track_crossings"),
     (lake("openf1/car_data"), lake("track/crossings"), "track_crossings"),
 ])

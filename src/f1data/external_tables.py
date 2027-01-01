@@ -25,6 +25,7 @@ from f1data.track.alignment import ALIGNMENT_ENDPOINT
 from f1data.track.crossings import CROSSINGS_ENDPOINT
 from f1data.track.drawn_layout import DRAWN_LAYOUT_ENDPOINT
 from f1data.track.outline import OUTLINE_ENDPOINT
+from f1data.track.pit_lane import PIT_LANE_ENDPOINT
 
 # The one dataset every bronze table is in, external or native.
 BRONZE_DATASET = "bronze"
@@ -32,7 +33,7 @@ BRONZE_DATASET = "bronze"
 LAKE_SOURCES: dict[str, tuple[str, ...]] = {
     OPENF1: (*get_args(DimEndpoint), *FCT_ENDPOINTS),
     multiviewer.SOURCE: (LAYOUT_ENDPOINT,),
-    track.SOURCE: (DRAWN_LAYOUT_ENDPOINT, OUTLINE_ENDPOINT, ALIGNMENT_ENDPOINT, CROSSINGS_ENDPOINT),
+    track.SOURCE: (DRAWN_LAYOUT_ENDPOINT, OUTLINE_ENDPOINT, PIT_LANE_ENDPOINT, ALIGNMENT_ENDPOINT, CROSSINGS_ENDPOINT),
     jolpica.SOURCE: tuple(JOLPICA_ENDPOINTS),
     fia.SOURCE: (fia.PROVISIONS_ENDPOINT, fia.DOCUMENT_INDEX_ENDPOINT, fia.DECISIONS_ENDPOINT),
     formula1.SOURCE: (formula1.RETIREMENTS_ENDPOINT,),

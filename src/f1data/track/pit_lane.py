@@ -17,7 +17,11 @@ same place for each: so the lane's ends needn't touch the outline, and a map has
 
 Distances (s_m) run along the lane from its start. track_s_m is the nearest point of the outline: it can
 jump where the lane cuts across a bend, so don't order by it.
+
+Which session draws a lane (lane_sessions) and when a stored one is out of date (lane_is_current) are here too.
 """
+from datetime import datetime, timedelta
+
 import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
@@ -39,6 +43,9 @@ MIN_OFF_M = 4.0
 PAD_S = 25.0
 # Without a time in, the visit is taken to be this long.
 DEFAULT_LANE_S = 40.0
+# For a stop OpenF1 has no pit record of: a car is out of the lane about this long after its out-lap starts at the
+# line (the median; Monaco's, at the lane's end, 1 s). Rough, as PAD_S allows.
+OUT_LAP_EXIT_S = 20.0
 # Steps longer than this in time leave a visit out: its path can't be followed.
 MAX_STEP_S = 3.0
 # A position this close to the one before is the car standing, or a repeat.
@@ -79,6 +86,73 @@ PIT_LANE_SCHEMA = pa.schema([
     ("entry_m", pa.float64()),
     ("exit_m", pa.float64()),
 ])
+
+_RACE = "Race"
+
+
+def pit_visits(stops: list[dict]) -> list[dict]:
+    """Visits for build_pit_lane, from one session's OpenF1 pit records.
+
+    A stop's date is when the car leaves the lane. Without a lane_duration, lane_in is None.
+    """
+    visits = []
+    for stop in stops:
+        out, lane_s = datetime.fromisoformat(stop["date"]), stop.get("lane_duration")
+        visits.append({"driver_number": stop["driver_number"], "lane_out": out,
+                       "lane_in": None if lane_s is None else out - timedelta(seconds=lane_s)})
+    return visits
+
+
+def out_lap_visits(laps: list[dict]) -> list[dict]:
+    """Visits for build_pit_lane, from a race's or sprint's OpenF1 lap records: one per out-lap, lane_in None.
+
+    For races without pit records (OpenF1 has none before Spain 2023). Not for other sessions: a car
+    is in the garage too long before its out-lap for its way in to be found.
+    """
+    return [{"driver_number": lap["driver_number"], "lane_in": None,
+             "lane_out": datetime.fromisoformat(lap["date_start"]) + timedelta(seconds=OUT_LAP_EXIT_S)}
+            for lap in laps if lap.get("is_pit_out_lap") and lap["lap_number"] > 1 and lap.get("date_start")]
+
+
+def lane_sessions(outline: dict, sessions: list[dict]) -> list[int]:
+    """The sessions an outline's pit lane may be drawn from, in order; none when no session has enough pit visits.
+
+    The outline's own, its weekend's race, the weekend's others (latest first), then the season's other
+    meetings on the layout: races in date order, then the rest. Never another season's.
+
+    outline: session_key, meeting_key, year, layout_id. sessions (any order, each with positions): the same,
+    plus session_name, date_start and visits, how many it has of them. Fewer than MIN_VISITS can't draw one.
+    """
+    def own_weekend(s):
+        return s["meeting_key"] == outline["meeting_key"]
+
+    usable = sorted((s for s in sessions if s["visits"] >= MIN_VISITS and s["year"] == outline["year"]
+                     and (own_weekend(s) or s["layout_id"] == outline["layout_id"])),
+                    key=lambda s: (s["date_start"], s["session_key"]))
+    weekend, elsewhere = [s for s in usable if own_weekend(s)], [s for s in usable if not own_weekend(s)]
+    # The outline's own can be another weekend's: its race gave none.
+    ordered = ([s for s in usable if s["session_key"] == outline["session_key"]]
+               + [s for s in weekend if s["session_name"] == _RACE] + weekend[::-1]
+               + [s for s in elsewhere if s["session_name"] == _RACE] + elsewhere)
+    return list(dict.fromkeys(s["session_key"] for s in ordered))
+
+
+def lane_metadata(outline_points: str, tried: list[int]) -> dict[str, str]:
+    """What a stored lane was drawn with, kept on its file.
+
+    outline_points: alignment.layout_id of the outline itself, a fingerprint of its points. The outline's
+    own layout_id is its MultiViewer layout's, and stays the same when it is rebuilt.
+    tried: the sessions gone through, in order; the last drew it.
+    """
+    return {"method": METHOD, "outline_points": outline_points, "session_key": str(tried[-1]),
+            "tried_session_keys": ",".join(map(str, tried))}
+
+
+def lane_is_current(metadata: dict[str, str] | None, outline_points: str, sessions: list[int]) -> bool:
+    """Whether a stored lane is what would be drawn now: same METHOD and outline, and no session to try before its own
+    (sessions: lane_sessions) that wasn't tried then."""
+    tried = (metadata or {}).get("tried_session_keys", "").count(",") + 1
+    return bool(sessions) and metadata == lane_metadata(outline_points, sessions[:tried])
 
 
 def nearest(px, py, ox, oy):
