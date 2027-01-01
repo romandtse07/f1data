@@ -43,5 +43,9 @@ models:
         data_tests: [unique, not_null]
       - name: team_season_position
         description: By points in the season's races and sprints so far; level teams share a place.
+      - name: driver_season_position
+        description: The driver's, in the same way, over every team they drove for.
+      - name: points
+        description: The official ones (Jolpica) for a grand prix, OpenF1's for a sprint or a race Jolpica doesn't have yet.
       - name: finish_position
         description: As classified in that session; null for a car that wasn't.

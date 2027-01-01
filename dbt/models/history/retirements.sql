@@ -30,6 +30,8 @@ dnfs as (
 
 select
   d.race_seq,
+  s.session_key,
+  n.car_number as driver_number,
   d.season,
   d.round,
   d.race_date,
@@ -46,5 +48,9 @@ select
   rr.quote_in_report,
   rr.url
 from dnfs as d
+left join {{ ref('stg_openf1__sessions') }} as s
+  on s.session_name = 'Race' and abs(date_diff(d.race_date, date(s.date_start), day)) <= 1
+left join {{ ref('stg_jolpica__results') }} as n
+  on n.season = d.season and n.round = d.round and n.driver_id = d.driver_id
 left join reports as re on re.race_seq = d.race_seq
 left join report_rows as rr on rr.report = re.report and d.family_name in unnest(rr.name_words)

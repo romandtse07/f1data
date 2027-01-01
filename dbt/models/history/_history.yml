@@ -32,6 +32,8 @@ models:
       - unique:
           column_name: "format('%d/%s', race_seq, driver_id)"
     columns:
+      - name: session_key
+        description: OpenF1's race, for a join to entries with driver_number, the car's.
       - name: has_report
         description: False where the race's report hasn't been read, or names no retirement at all.
       - name: category

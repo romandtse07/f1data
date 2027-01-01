@@ -14,6 +14,7 @@ The tables keep the detail and leave the choices to the report: laps are flagged
 | `fact_laps` | lap: time, sectors, speed trap, throttle and brake |
 | `fact_place_changes` | place won or lost by a car, races and sprints |
 | `fact_pit_visits` | trip through the pit lane by a car, every session |
+| `fact_penalties` | penalty the stewards gave a car, every session |
 | `fact_battles` | car in a battle for a place, races and sprints: each battle twice, as chaser and as defender |
 | `dim_date` | day, racing or not: race weekend, sessions, breaks |
 | `dim_session` | session: race, sprint, qualifying, practice, testing |
@@ -130,7 +131,7 @@ Nothing is applied for you. Without a filter, in-laps, safety car laps and cool-
 - `is_pace_lap` is the same without "clean", which says only that the lap's segments could be timed. Where a race's
   positions failed, `is_representative` has next to none of its laps, and their lap times are still good. It leaves out the first lap after
   a red flag too (`is_restart_lap`).
-- Both can pick a lap whose time the stewards deleted: a car's best here isn't always its official one.
+- Both can pick a lap whose time the stewards deleted: a car's best here isn't always its official one. `is_time_deleted` has those laps.
 - **Keep races, qualifying and practice apart**: put `session_name` on every page. A sprint's `session_type` is
   Race too; the grand prix is `session_name` Race.
 - **What practice and testing have:** laps, segments, speeds, tyres and gaps ahead. `fact_place_changes`, grid
@@ -264,11 +265,20 @@ standings, which are the season's to date, not as they were at each race.
 - A filter on `dim_lap` goes by the lap a battle began on or the lap the car came in on. Leave
   `is_representative` off these visuals: no in-lap is.
 
+## A season in review
+
+- **Laps led:** rows of `fact_laps` with `position` 1. A race as a chart: `position` or `gap_to_leader_s` by `dim_lap[lap_number]`, a line per driver.
+- **The championship as it went:** `dim_entry[points]` added up by `dim_session[round]`. `driver_season_position` and `team_season_position` are
+  where it stands now, the same on every row.
+- **Retirements:** `dim_entry[retirement_category]`, grands prix only. Count `is_dnf` for how many, sprints included.
+- **Penalties:** filter `fact_penalties[penalty_type]`; a decision with a time penalty and licence points is two rows. Leave out
+  `is_suspended` for those that counted.
+
 ## More detail, in silver
 
 Gold is made from `silver.pace__lap_segments`, `pace__laps`, `pace__segments`, `season__sessions`,
 `season__entries`, `racecraft__race_ledger`, `racecraft__position_change_context`, `racecraft__battles`,
-`racecraft__traffic`, `strategy__stint_laps`, `strategy__lap_telemetry`, `strategy__pit_visits` and `strategy__pit_loss`: the
+`racecraft__traffic`, `racecraft__lap_positions`, `race_control__penalties`, `history__retirements`, `strategy__stint_laps`, `strategy__lap_telemetry`, `strategy__pit_visits` and `strategy__pit_loss`: the
 same rows and values, with text keys. A gold id reads back to silver: `session_id` is `session_key`; `lap_id` is the session,
 the car in two digits and the lap in three; `change_id` is the same in both.
 
