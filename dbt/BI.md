@@ -65,7 +65,7 @@ DIVIDE (
 
 Corner exit vs field = CALCULATE ( AVERAGE ( fact_segments[exit_vs_field_kmh] ), KEEPFILTERS ( dim_segment[kind] = "corner" ) )
 
-Top speed vs field = CALCULATE ( AVERAGE ( fact_segments[max_vs_field_kmh] ), KEEPFILTERS ( dim_segment[kind] = "straight" ) )
+Top speed vs field = CALCULATE ( AVERAGE ( fact_segments[max_vs_field_kmh] ), KEEPFILTERS ( dim_segment[kind] IN { "straight", "kink" } ) )
 
 Speed trap vs field = AVERAGE ( fact_laps[speed_trap_vs_field_kmh] )
 
@@ -221,8 +221,8 @@ standings, which are the season's to date, not as they were at each race.
 - **Minimum and top speeds** are sampled a few times a second, so a short peak can be missed.
 - **Speed traps** include any tow; only the whole lap's traffic is there to filter on.
 - **A corner across the start line** is two segments with one name.
-- **Kinks** (`K4`) are bends nobody numbered, kept out of the straights either side. They are in neither the corner nor
-  the straight measures.
+- **Kinks** (`K4`) are bends nobody numbered, kept out of the straights either side. `Top speed vs field` counts them
+  with the straights; `Corner exit vs field` leaves them out.
 - **From year to year**, match corners on `circuit`, `layout_year` and `segment` (all in `dim_segment`).
 - **Times** are UTC. `changed_at_utc` is usually a few seconds (`feed_lag_s`) after the pass.
 

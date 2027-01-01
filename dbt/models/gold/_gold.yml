@@ -528,7 +528,7 @@ models:
         label: Top speed vs field
         description: |
           How much faster than the field, in km/h, a team, driver or car is at the fastest point of the
-          straights. Positive is faster.
+          straights and kinks. Positive is faster.
 
           - The field's speed has tows in it, so with fact_segments.is_following filtered out most cars are
             below zero: compare teams with each other, not with zero.
@@ -539,7 +539,7 @@ models:
         type: simple
         agg: average
         expr: max_vs_field_kmh
-        filter: "{{ Dimension('segment__kind') }} = 'straight'"
+        filter: "{{ Dimension('segment__kind') }} in ('straight', 'kink')"
       - name: laps
         label: Laps
         description: |
