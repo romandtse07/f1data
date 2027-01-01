@@ -9,7 +9,7 @@ How:
 1. Each visit's positions between leaving the outline and being back on it (ON_LINE_M). Visits give the
    time only, so a rough one will do (PAD_S).
 2. One ordinary visit, near the median length and the straightest of those, is the first line. Every position is placed on it, and the
-   median per bin, smoothed, is the next line, finer each time (PASSES_M).
+   median per bin, smoothed, is the next line: first until it reaches as far as the visits do, then finer each time (PASSES_M).
 3. The line ends where fewer than MIN_END_SHARE of the visits have been.
 
 The feed jumps a car from the track's path to the pit lane's, metres sideways (about 15 at Austin) and not at the
@@ -59,6 +59,10 @@ PASSES_M = ((5.0, 5.0, 12.0), (2.0, 3.0, 5.0), (2.0, 3.0, 3.0))
 MIN_BIN_SAMPLES = 2
 # Each pass runs the line on this far at both ends, for visits that went further than the one before showed.
 RUN_ON_M = 20
+# The first pass is repeated until the line grows by less than this, as the visit it starts from can have left the
+# track's line late; and at most this many times.
+GROWN_M = 5.0
+MAX_GROWTHS = 15
 MIN_END_SHARE = 0.25
 # Filled bins in a row longer than this would cut a corner: no lane.
 MAX_THIN_RUN_M = 40.0
@@ -305,7 +309,14 @@ def build_pit_lane(location: pa.Table, outline: pa.Table, visits: list[dict], *,
     seed = min((paths[j] for j in middle), key=_turning)
     try:
         fx, fy = _smooth(*seed.T, STEP_M)
-        for passes in PASSES_M:
+        # Once before measuring: this pass can take off one end what it adds at the other.
+        fx, fy = _refine(fx, fy, paths, *PASSES_M[0])
+        for _ in range(MAX_GROWTHS):
+            before = len(fx)
+            fx, fy = _refine(fx, fy, paths, *PASSES_M[0])
+            if (len(fx) - before) * STEP_M < GROWN_M:
+                break
+        for passes in PASSES_M[1:]:
             fx, fy = _refine(fx, fy, paths, *passes)
     except ValueError as e:
         raise ValueError(f"session {session_key}: {e}") from None

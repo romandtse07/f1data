@@ -36,13 +36,13 @@ def outline():
     })
 
 
-def visit(driver, *, jump_back=0.0, roll_back=0.0, frozen=False):
-    """(location, visit): on the track to x = 600, on the lane 15 m left of it, back on the track from 1200."""
+def visit(driver, *, jump_back=0.0, roll_back=0.0, frozen=False, start=600, end=1200):
+    """(location, visit): on the track to x = start, on the lane 15 m left of it, back on the track from end."""
     x = np.arange(200 + driver * 0.7, 1800, SPEED / HZ)
-    y = np.where((x >= 600) & (x < 1200), OFFSET, 0.0)
+    y = np.where((x >= start) & (x < end), OFFSET, 0.0)
     if jump_back:
         # The feed carries it on along the track, then puts it on the lane further back.
-        a = np.flatnonzero(x >= 600)[0]
+        a = np.flatnonzero(x >= start)[0]
         again = np.arange(x[a] - jump_back, x[a], SPEED / HZ)
         x, y = np.insert(x, a, again), np.insert(y, a, np.full(len(again), OFFSET))
     box = np.flatnonzero(x >= 900)[0]
@@ -84,6 +84,16 @@ def test_lane_runs_from_leaving_the_track_to_rejoining_it():
 def test_lane_only_goes_forward(how):
     x = lane(*race(**how))["x_m"].to_numpy()
     assert np.diff(x).min() > 0
+
+
+def test_lane_reaches_as_far_as_visits_go_whichever_it_is_drawn_from():
+    """A third leave the track's line 100 m early: no ordinary visit shows that part, and it's more than one pass adds."""
+    early = [visit(d, start=500, end=1100) for d in range(1, 4)]
+    late = [visit(d) for d in range(4, 10)]
+    locations, visits = zip(*early, *late)
+    out = lane(pa.concat_tables(locations), list(visits))
+    assert out["entry_m"][0].as_py() == pytest.approx(500, abs=8)
+    assert out["exit_m"][0].as_py() == pytest.approx(1200, abs=8)
 
 
 def test_positions_still_on_the_track_are_not_in_a_visit():
