@@ -33,9 +33,9 @@ Map resolution picked = SELECTEDVALUE ( 'Map resolution'[resolution], "Segment" 
 // Fewer laps than this on either side and a segment is left out. With nothing picked, the number here.
 Map least laps = SELECTEDVALUE ( 'Map laps needed'[laps], 20 )
 
-Map name A = IF ( ISFILTERED ( 'Map A' ), CONCATENATEX ( 'Map A', 'Map A'[name], " + ", 'Map A'[name] ) )
+Map name A = IF ( ISFILTERED ( 'Map A'[name] ), CONCATENATEX ( 'Map A', 'Map A'[name], " + ", 'Map A'[name] ) )
 
-Map name B = IF ( ISFILTERED ( 'Map B' ), CONCATENATEX ( 'Map B', 'Map B'[name], " + ", 'Map B'[name] ) )
+Map name B = IF ( ISFILTERED ( 'Map B'[name] ), CONCATENATEX ( 'Map B', 'Map B'[name], " + ", 'Map B'[name] ) )
 
 // ---------------------------------------------------------------- A side at a segment. Not for the visual
 
@@ -45,7 +45,7 @@ VAR teams = CALCULATETABLE ( VALUES ( 'Map A'[name] ), KEEPFILTERS ( 'Map A'[typ
 VAR drivers = CALCULATETABLE ( VALUES ( 'Map A'[name] ), KEEPFILTERS ( 'Map A'[type] = "Driver" ) )
 RETURN
     IF (
-        ISFILTERED ( 'Map A' ),
+        ISFILTERED ( 'Map A'[name] ),
         CALCULATE (
             [% vs field],
             FILTER (
@@ -60,7 +60,7 @@ VAR teams = CALCULATETABLE ( VALUES ( 'Map B'[name] ), KEEPFILTERS ( 'Map B'[typ
 VAR drivers = CALCULATETABLE ( VALUES ( 'Map B'[name] ), KEEPFILTERS ( 'Map B'[type] = "Driver" ) )
 RETURN
     IF (
-        ISFILTERED ( 'Map B' ),
+        ISFILTERED ( 'Map B'[name] ),
         CALCULATE (
             [% vs field],
             FILTER (
@@ -75,7 +75,7 @@ VAR teams = CALCULATETABLE ( VALUES ( 'Map A'[name] ), KEEPFILTERS ( 'Map A'[typ
 VAR drivers = CALCULATETABLE ( VALUES ( 'Map A'[name] ), KEEPFILTERS ( 'Map A'[type] = "Driver" ) )
 RETURN
     IF (
-        ISFILTERED ( 'Map A' ),
+        ISFILTERED ( 'Map A'[name] ),
         CALCULATE (
             COUNT ( fact_segments[vs_field_s] ),
             FILTER (
@@ -90,7 +90,7 @@ VAR teams = CALCULATETABLE ( VALUES ( 'Map B'[name] ), KEEPFILTERS ( 'Map B'[typ
 VAR drivers = CALCULATETABLE ( VALUES ( 'Map B'[name] ), KEEPFILTERS ( 'Map B'[type] = "Driver" ) )
 RETURN
     IF (
-        ISFILTERED ( 'Map B' ),
+        ISFILTERED ( 'Map B'[name] ),
         CALCULATE (
             COUNT ( fact_segments[vs_field_s] ),
             FILTER (

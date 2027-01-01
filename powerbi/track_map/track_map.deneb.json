@@ -50,11 +50,11 @@
     { "name": "hi", "update": "length(cls) ? cls[length(cls) - 1] : null" },
     {
       "name": "place",
-      "update": "{slow: 'in slow corners', medium: 'in medium corners', fast: 'in fast corners', straight: 'on the straights', corner: 'in the turns'}"
+      "update": "{slow: 'in slow corners', medium: 'in medium corners', fast: 'in fast corners', straight: 'on the straights', kink: 'in the kinks', corner: 'in the turns'}"
     },
     {
       "name": "everywhere",
-      "update": "resolution === 'Segment' ? 'everywhere' : resolution === 'Speed class' ? 'in every speed class' : 'in the turns, the kinks and the straights'"
+      "update": "resolution === 'Segment' ? 'everywhere' : resolution === 'Speed class' ? 'in every speed class' : 'in turns and on straights alike'"
     },
     {
       "name": "headline",
@@ -170,12 +170,12 @@
         {
           "type": "formula",
           "as": "grp_order",
-          "expr": "datum.resolution === 'Segment' ? datum.segment_order : {slow: 1, medium: 2, fast: 3, straight: 4, corner: 0}[datum.grp]"
+          "expr": "datum.resolution === 'Segment' ? datum.segment_order : {slow: 1, medium: 2, fast: 3, kink: 4, straight: 5, corner: 0}[datum.grp]"
         },
         {
           "type": "formula",
           "as": "grp_name",
-          "expr": "datum.resolution === 'Segment' ? datum.name : {slow: 'Slow corners', medium: 'Medium corners', fast: 'Fast corners', straight: 'Straights', corner: 'Turns'}[datum.grp]"
+          "expr": "datum.resolution === 'Segment' ? datum.name : {slow: 'Slow corners', medium: 'Medium corners', fast: 'Fast corners', kink: 'Kinks', straight: 'Straights', corner: 'Turns'}[datum.grp]"
         }
       ]
     },
@@ -723,7 +723,7 @@
                   "strokeJoin": { "value": "round" },
                   "strokeCap": { "value": "butt" },
                   "tooltip": {
-                    "signal": "resolution === 'Segment' ? {'Segment': datum.name + (datum.corner_name ? ' · ' + datum.corner_name : ''), 'Type': datum.speed_class === 'straight' ? 'Straight' : upper(slice(datum.speed_class, 0, 1)) + slice(datum.speed_class, 1) + ' corner', 'A minus B': datum.ok ? (abs(datum.gap) < 0.0005 ? '' : datum.gap > 0 ? '+' : '−') + format(abs(datum.gap), '.3f') + ' s' + ', ' + (abs(datum.pct) < 0.00005 ? '' : datum.pct > 0 ? '+' : '−') + format(abs(datum.pct), '.2%') : 'Too few laps', 'Laps, A': datum.laps_a || 0, 'Laps, B': datum.laps_b || 0} : {'Segment': datum.name + (datum.corner_name ? ' · ' + datum.corner_name : ''), 'A minus B': datum.ok ? (abs(datum.gap) < 0.0005 ? '' : datum.gap > 0 ? '+' : '−') + format(abs(datum.gap), '.3f') + ' s' : 'Too few laps', 'Laps, A': datum.laps_a || 0, 'Laps, B': datum.laps_b || 0, 'Coloured by': datum.ok ? datum.grp_name + ', ' + (abs(datum.v) < 0.0005 ? '' : datum.v > 0 ? '+' : '−') + format(abs(datum.v), '.3f') + ' s' + ', ' + (abs(datum.pct) < 0.00005 ? '' : datum.pct > 0 ? '+' : '−') + format(abs(datum.pct), '.2%') : 'Left out of the sums'}"
+                    "signal": "resolution === 'Segment' ? {'Segment': datum.name + (datum.corner_name ? ' · ' + datum.corner_name : ''), 'Type': datum.kind === 'straight' ? 'Straight' : datum.kind === 'kink' ? 'Kink' : upper(slice(datum.speed_class, 0, 1)) + slice(datum.speed_class, 1) + ' corner', 'A minus B': datum.ok ? (abs(datum.gap) < 0.0005 ? '' : datum.gap > 0 ? '+' : '−') + format(abs(datum.gap), '.3f') + ' s' + ', ' + (abs(datum.pct) < 0.00005 ? '' : datum.pct > 0 ? '+' : '−') + format(abs(datum.pct), '.2%') : 'Too few laps', 'Laps, A': datum.laps_a || 0, 'Laps, B': datum.laps_b || 0} : {'Segment': datum.name + (datum.corner_name ? ' · ' + datum.corner_name : ''), 'A minus B': datum.ok ? (abs(datum.gap) < 0.0005 ? '' : datum.gap > 0 ? '+' : '−') + format(abs(datum.gap), '.3f') + ' s' : 'Too few laps', 'Laps, A': datum.laps_a || 0, 'Laps, B': datum.laps_b || 0, 'Coloured by': datum.ok ? datum.grp_name + ', ' + (abs(datum.v) < 0.0005 ? '' : datum.v > 0 ? '+' : '−') + format(abs(datum.v), '.3f') + ' s' + ', ' + (abs(datum.pct) < 0.00005 ? '' : datum.pct > 0 ? '+' : '−') + format(abs(datum.pct), '.2%') : 'Left out of the sums'}"
                   },
                   "cursor": { "value": "pointer" }
                 }
