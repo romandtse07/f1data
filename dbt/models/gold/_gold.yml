@@ -292,7 +292,7 @@ models:
         description: "A lap fit to compare cars on by lap time, sector times or the speed trap: an ordinary racing lap, or the car's best lap in qualifying or practice. Takes in laps whose segments couldn't be timed, so not for fact_segments. A time the stewards deleted still counts, in is_representative too."
       - name: is_restart_lap
         dimension: categorical
-        description: "The car's first lap after a red flag in a race or sprint: round to the grid and off again, so slow. Not in is_pace_lap; is_representative has the few whose segments could be timed."
+        description: "The car's first lap after a red flag in a race or sprint, not counting its lap out of the pits. Mostly a slow one, with the start in it. Not in is_pace_lap; is_representative has those whose segments could be timed."
       - name: is_green
         dimension: categorical
         description: "Fit for judging tyre wear: a timed dry lap on slicks, not lap 1, an in-lap or an out-lap, nor one the whole race ran slow. Null where OpenF1 has no stint for the lap. In practice and qualifying, push laps and cool-down laps are both in it."

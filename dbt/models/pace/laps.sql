@@ -64,7 +64,8 @@ neutralised as (
     and (n.ended_at is null or n.ended_at > l.date_start)
 ),
 
--- The first lap each car starts after a red flag: round to the grid, and a start, as lap 1 is.
+-- The first lap each car starts after a red flag, but for its lap out of the pits: a start, as lap 1 is. Cars
+-- leave the pits around the time the flag ends, so an out-lap can begin either side of it.
 restarts as (
   select distinct session_key, driver_number, lap_number
   from (
@@ -81,7 +82,7 @@ restarts as (
       and n.neutralisation_type = 'red_flag'
       and l.date_start >= n.ended_at
     -- Lap 1's start time can be wrong, after lap 2's.
-    where l.session_type = 'Race' and l.lap_number > 1
+    where l.session_type = 'Race' and l.lap_number > 1 and not coalesce(l.is_pit_out_lap, false)
   )
   where nth = 1
 ),

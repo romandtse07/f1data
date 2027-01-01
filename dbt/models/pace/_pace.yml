@@ -102,7 +102,7 @@ models:
           trap, which are right even where positions couldn't time the segments. Leaves out is_restart_lap too.
         data_tests: [not_null]
       - name: is_restart_lap
-        description: The car's first lap after a red flag in a race or sprint, round to the grid and off again, so slow.
+        description: The car's first lap after a red flag in a race or sprint, not counting its lap out of the pits. Mostly a slow one, with the start in it.
         data_tests: [not_null]
       - name: is_clean_lap
         description: Its segments add up to lap_duration (segment_times); no word on how it was driven.
