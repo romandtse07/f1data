@@ -77,6 +77,34 @@ models:
           Share of its samples flat out (full_throttle_min). The throttle reads a little differently from
           team to team, so better for one car over time than between teams.
 
+  - name: sector_segments
+    description: >
+      Which corners, kinks and straights are in each sector of a meeting's track, one row per sector and segment. One
+      cut by a sector line has a row in each. None for a sector whose lines couldn't be placed (sector_lines).
+    data_tests:
+      - unique:
+          column_name: "format('%s/%d', segment_key, sector)"
+    columns:
+      - name: segment_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('segments')
+                field: segment_key
+      - name: sector
+        data_tests: [not_null]
+      - name: from_m
+        description: Where the part in this sector starts, metres along the centerline.
+      - name: to_m
+        description: Where it ends.
+      - name: length_m
+        description: Metres of the segment in this sector.
+      - name: share_of_segment
+        description: length_m over the whole segment's; 1 if all of it is in this sector. A sliver can be the line's own error (sector_lines).
+      - name: is_cut
+        description: A sector line runs through the segment, so only part of it is in this sector. The other part has a row too, unless that sector's other line isn't known.
+
   - name: laps
     description: >
       Every lap of every session, with what it was run in. Nothing is filtered out; is_representative

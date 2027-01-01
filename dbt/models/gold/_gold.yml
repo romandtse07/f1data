@@ -215,6 +215,14 @@ models:
               arguments:
                 to: ref('dim_segment')
                 field: segment_id
+      - name: sector_id
+        description: "Joins dim_sector: the sector the point is in; 0 where the sector lines aren't known."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_sector')
+                field: sector_id
       - name: meeting_id
         description: OpenF1's meeting_key, the race weekend or test. With point_order, one row.
         data_tests: [not_null]
@@ -251,6 +259,42 @@ models:
         description: Direction of travel, radians anticlockwise from the x axis.
       - name: curvature
         description: How sharply the track turns, 1 over the radius in metres; positive turns left.
+
+  - name: dim_sector
+    description: >
+      The three sectors of each race's track: where each starts and ends and how long it is. Which corners and straights
+      are in one is in fact_sector_segments. Where the lines are is worked out from the cars' positions, good to metres;
+      the times in fact_sectors are official. sector_id 0 is Unknown.
+    columns:
+      - name: sector_id
+        description: The race and the sector's number. Joins fact_sectors, fact_sector_segments and dim_track_point to this table; 0 is Unknown.
+        data_tests: [unique, not_null]
+      - name: race_label
+        description: As in dim_session.
+      - name: circuit
+        description: Short name of the circuit.
+      - name: layout_year
+        description: As in dim_segment. Null where the track isn't known.
+      - name: sector_number
+        description: 1, 2 or 3; 0 is Unknown.
+      - name: sector
+        description: Sector 1, Sector 2 or Sector 3.
+      - name: start_m
+        description: Where it starts, metres from the centerline's start, which can be some metres from the timing line. Null where the line isn't known, as for everything below.
+      - name: end_m
+        description: Where it ends.
+      - name: length_m
+        description: How long it is, metres.
+      - name: line_laps
+        description: Laps the line at its end was placed on. 0 for sector 3, whose line is the lap's end.
+      - name: line_sessions
+        description: Sessions those laps are from.
+      - name: line_lap_spread_m
+        description: The middle half of those laps is within this many metres, end to end.
+      - name: line_session_spread_m
+        description: Furthest apart two sessions' own medians put the line, metres.
+      - name: is_line_from_wet_laps
+        description: The race weekend had no dry laps to place the line on.
 
   - name: dim_lap
     description: What each lap was run in, one row a lap, flagged and never left out. lap_id 0 is a lap not on record.
@@ -369,7 +413,7 @@ models:
       - name: lap_time_s
         description: Lap time, seconds.
       - name: sector_1_s
-        description: First sector, seconds.
+        description: First sector, seconds. fact_sectors has the same times, one row a sector.
       - name: sector_2_s
         description: Second sector, seconds.
       - name: sector_3_s
@@ -606,6 +650,95 @@ models:
         type: simple
         agg: count_distinct
         expr: if(vs_field_s is not null, lap_id, null)
+
+  - name: fact_sectors
+    description: >
+      Official sector times, one row per lap and sector, the same as fact_laps' sector_1_s to sector_3_s. They are the
+      timing system's own, to the thousandth, so use them and not fact_segments to compare single laps, such as a close
+      qualifying. What is in a sector is in fact_sector_segments.
+      Every lap is here: filter dim_lap.is_pace_lap to leave out in-laps, safety car laps and cool-down laps.
+    data_tests:
+      - unique:
+          column_name: "format('%d/%d', lap_id, sector_id)"
+    columns:
+      - name: lap_id
+        description: Joins dim_lap.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_lap')
+                field: lap_id
+      - name: session_id
+        description: Joins dim_session.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_session')
+                field: session_id
+      - name: session_date
+        description: "Joins dim_date: the day at the track."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date
+      - name: entry_id
+        description: Joins dim_entry.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_entry')
+                field: entry_id
+      - name: sector_id
+        description: Joins dim_sector.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_sector')
+                field: sector_id
+      - name: time_s
+        description: The official sector time, seconds, the same as in fact_laps. Null where OpenF1 has none.
+
+  - name: fact_sector_segments
+    description: >
+      Which corners, kinks and straights are in each sector at each race, one row per sector and segment: which turns make
+      up sector 1. A sector line can cut a corner in two, which then has a row in each sector, with how much of it is there.
+      No rows where the lines aren't known.
+    data_tests:
+      - unique:
+          column_name: "format('%d/%d', sector_id, segment_id)"
+    columns:
+      - name: sector_id
+        description: Joins dim_sector.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_sector')
+                field: sector_id
+      - name: segment_id
+        description: Joins dim_segment.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_segment')
+                field: segment_id
+      - name: from_m
+        description: Where the part in this sector starts, metres along the centerline.
+      - name: to_m
+        description: Where it ends.
+      - name: length_m
+        description: Metres of the segment in this sector.
+      - name: share_of_segment
+        description: "How much of the segment that is, 1 for all of it. A sliver can be the sector line's own error, good to metres. Not to sum or average across segments: add up length_m instead."
+      - name: is_cut
+        description: A sector line runs through the segment, so only part of it is in this sector. The other part has a row too, unless that sector's other line isn't known.
 
   - name: fact_place_changes
     description: >
