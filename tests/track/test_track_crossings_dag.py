@@ -146,3 +146,29 @@ def test_sessions_from_before_placements_are_due(dag):
 def test_recompute_all_places_again(dag):
     run(dag)
     assert run(dag, recompute_all=True) == EVERYTHING
+
+
+def test_a_run_that_failed_halfway_is_done_again(dag, monkeypatch):
+    """Placed again on the same layout, but with another alignment, and the alignment's upload failed."""
+    run(dag)
+    placed, metadata = dag.lake.files[name("track/placements")]
+    dag.lake.files[name("track/placements")] = (placed, {**metadata, "alignment": "0.500,0.000,0.000000"})
+    assert run(dag) == EVERYTHING
+    assert dag.lake.files[name("track/alignment")][1] == dag.lake.files[name("track/placements")][1]
+
+
+def test_a_line_replaced_since_the_sessions_were_selected_is_placed_on(dag):
+    run(dag)
+    dag.lake.set_segments("start_m", lambda m: m + 7 if m else m)
+    params = {"session_keys": [], "meeting_keys": [], "max_sessions": 10, "recompute_all": False}
+    (session,) = dag.select_sessions.function(params=params)
+    x = dag.lake.line.schema.get_field_index("x_m")
+    dag.lake.line = dag.lake.line.set_column(x, "x_m", pa.array([v + 0.01 for v in dag.lake.line["x_m"].to_pylist()]))
+    dag.lake.written = []
+    dag.compute_crossings.function(session)
+    assert dag.lake.written == EVERYTHING
+
+
+def test_no_more_than_max_sessions_but_the_named_ones(dag):
+    assert run(dag, max_sessions=0) == []
+    assert run(dag, max_sessions=0, session_keys=[SESSION]) == EVERYTHING

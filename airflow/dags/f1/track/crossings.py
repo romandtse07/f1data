@@ -18,8 +18,9 @@ patched in the first session that shows it and later sessions start from the pat
 
 In scope is a session with a location file, whose meeting has a centerline and segments of `METHOD`. What each
 file was made with is its metadata, so a session is due by itself when:
-- **placing and timing:** it has no placements, or no alignment file, for its meeting's current layout (`layout_id`: one
-  MultiViewer redraws, an outline built again), or they were placed another way (`placing`: placements.PLACING).
+- **placing and timing:** it has no placements for its meeting's current layout (`layout_id`: one MultiViewer redraws,
+  an outline built again), they were placed another way (`placing`: placements.PLACING), or its alignment file isn't from
+  the same run.
 - **timing only,** from the placements it has: its crossings aren't from those placements, or the segments start
   elsewhere now (`boundaries`: crossings.boundaries_id). Segments renamed or given another kind make nothing due.
 
@@ -146,13 +147,12 @@ def select_sessions(params=None):
     layout_of = layout_ids(bronze_table(track.SOURCE, CENTERLINE_ENDPOINT, columns, method=METHOD))
     alignments, placements, crossings = (
         _session_metadata(e) for e in (ALIGNMENT_ENDPOINT, PLACEMENTS_ENDPOINT, CROSSINGS_ENDPOINT))
-    # The alignment file is written last: with the current layout, that run's placements and crossings are there too.
+    # The alignment file is written last, with its placements' metadata: where they differ, a run failed in between.
     placed, done = set(), set()
     for k in in_scope:
         layout = layout_of.get(meeting_of[k])
         made_with = placements.get(k, {})
-        if made_with.get("placing") != PLACING or not (
-                made_with.get("layout_id") == alignments.get(k, {}).get("layout_id") == layout):
+        if (made_with.get("placing"), made_with.get("layout_id")) != (PLACING, layout) or alignments.get(k) != made_with:
             continue
         placed.add(k)
         if crossings.get(k) == crossings_metadata(METHOD, made_with, boundaries_of[meeting_of[k]]):
@@ -221,9 +221,9 @@ def compute_crossings(session):
     # Written even when empty, so the session counts as done.
     uploads.append(write_and_upload(
         table, crossings_name, metadata=crossings_metadata(METHOD, made_with, boundaries_id(segments.to_pylist()))))
-    # Last: its layout_id is what says the session was placed on this layout.
+    # Last: what says the session was placed, and all of it stored.
     if aligned is not None:
-        uploads.append(write_and_upload(aligned, alignment_name, metadata={"layout_id": layout}))
+        uploads.append(write_and_upload(aligned, alignment_name, metadata=made_with))
     return uploads
 
 

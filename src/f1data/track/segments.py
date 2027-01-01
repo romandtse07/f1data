@@ -39,6 +39,7 @@ about 1% of the official one. After changing where segments start and end, see M
 """
 import json
 from dataclasses import dataclass
+from string import ascii_uppercase
 
 import numpy as np
 import pyarrow as pa
@@ -363,8 +364,10 @@ def track_segments(layout: dict) -> list[Segment]:
     bends = []  # (span, kind, label, number, letter), in lap order
     for span, after, (_, num, let) in zip(spans, kinks, points):
         bends.append((span, CORNER, _label(num, let), num, let))
+        if len(after) > len(ascii_uppercase):
+            raise ValueError(f"{len(after)} kinks after {_label(num, let)}")
         for i, kink in enumerate(after):
-            bends.append((kink, KINK, "K" + _label(num, let)[1:] + ("ABCDEFGH"[i] if len(after) > 1 else ""), None, None))
+            bends.append((kink, KINK, "K" + _label(num, let)[1:] + (ascii_uppercase[i] if len(after) > 1 else ""), None, None))
     pieces = []  # (start index, end index, Segment without positions), unrolled
     for i, ((s, c, e), kind, label, num, let) in enumerate(bends):
         turn = turn_deg(s, e)

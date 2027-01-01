@@ -6,6 +6,8 @@ with crossings as (
     *,
     lead(linear) over (partition by session_key, driver_number, method, segment order by linear) as next_same
   from {{ ref('track_crossings') }}
+  -- Timed at boundaries that have moved since, a segment's number can be another corner's.
+  where session_key in (select session_key from {{ ref('session_boundaries') }} where is_current)
 ),
 
 -- A boundary crossed again within a lap (a spin, a re-crossing) keeps its last entry: the run

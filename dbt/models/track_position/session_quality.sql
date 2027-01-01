@@ -1,7 +1,7 @@
 -- How far to trust each session's crossings and segment times: how often its position feed
 -- went quiet while the cars were moving, and how well its laps' segments add up to lap_duration.
 -- One row per session with positions and a segmented layout (crossings' scope), timed or not;
--- pending until track_crossings has been through it. Reports join here to label or leave out sessions.
+-- pending until track_crossings has been through it on today's boundaries. Reports join here to label or leave out sessions.
 with positions as (
   select session_key, driver_number, date as sampled_at, x, y
   from {{ source('openf1', 'location') }}
@@ -64,11 +64,12 @@ feed as (
   group by session_key
 ),
 
--- Sessions track_crossings has been through (it writes an alignment for each).
+-- Sessions track_crossings has been through (it writes an alignment for each), on the boundaries the track has now.
 processed as (
   select distinct session_key
   from {{ source('track', 'alignment') }}
   where method = '{{ var("centerline_method") }}'
+    and session_key not in (select session_key from {{ ref('session_boundaries') }} where not is_current)
 ),
 
 -- Every timed lap OpenF1 lists, so laps with no crossings (a hole in the feed) count against the session.
