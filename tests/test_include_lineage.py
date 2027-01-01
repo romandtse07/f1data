@@ -88,12 +88,13 @@ def reported(include, monkeypatch):
 def test_track_crossings_mixed_lake_and_bronze(include, reported):
     """What compute_crossings (dags/f1/track/crossings.py) calls, in its order."""
     lake_mod, bronze_mod = include.lake, include.bronze
-    lake_mod.read_lake_file("openf1/location/year=2024/session_key=9000/part-0.parquet", ["x"])
     bronze_mod.bronze_table("track", "centerline", ["x"], meeting_key=1, method="m")
     bronze_mod.bronze_table("track", "segments", ["x"], meeting_key=1, method="m")
+    lake_mod.read_lake_file("openf1/location/year=2024/session_key=9000/part-0.parquet", ["x"])
     bronze_mod.bronze_table("track", "alignment", ["x"], circuit_key=1, layout_id="l")
-    lake_mod.read_lake_file("openf1/car_data/year=2024/session_key=9000/part-0.parquet", ["x"])
     table = pa.table({"x": [1]})
+    lake_mod.write_and_upload(table, "track/placements/year=2024/session_key=9000/part-0.parquet")
+    lake_mod.read_lake_file("openf1/car_data/year=2024/session_key=9000/part-0.parquet", ["x"])
     lake_mod.write_and_upload(table, "track/crossings/year=2024/session_key=9000/part-0.parquet")
     lake_mod.write_and_upload(table, "track/alignment/year=2024/session_key=9000/part-0.parquet")
 
@@ -105,6 +106,7 @@ def test_track_crossings_mixed_lake_and_bronze(include, reported):
         bronze("track", "alignment"),
     }
     assert reported.outputs == {
+        lake("track/placements"),
         lake("track/crossings"),
         lake("track/alignment"),
     }

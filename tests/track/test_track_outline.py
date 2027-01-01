@@ -4,10 +4,9 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 import pytest
-from test_track_crossings import drive, stadium_row
+from test_track_crossings import crossings, drive, stadium_row
 
 from f1data.track.alignment import IDENTITY, layout_id
-from f1data.track.crossings import session_crossings
 from f1data.track.outline import (
     METHOD,
     OUTLINE_SCHEMA,
@@ -136,8 +135,8 @@ def test_crossings_on_the_outline_time_every_boundary(track, race, built):
     new_line, new_segments = outline_tables(built[0], line, segments)
     location, car_data = race
     one = pc.equal(location["driver_number"], 1)
-    out = session_crossings(location.filter(one), car_data.filter(pc.equal(car_data["driver_number"], 1)),
-                            new_line, new_segments, session_key=9473, meeting_key=1229)
+    out = crossings((new_line, new_segments), location.filter(one),
+                    car_data.filter(pc.equal(car_data["driver_number"], 1)))
     assert set(out["method"].to_pylist()) == {METHOD}
     # Two laps: every boundary at least twice but the ones the run starts or ends inside.
     counts = np.bincount(out["segment"].to_numpy())[1:]

@@ -1,27 +1,25 @@
 """Every pass of a segment boundary in one session, per driver, timed three ways.
 
-One session's OpenF1 location and car_data (as read from their lake files) and its
-meeting's centerline and segments (bronze.track__centerline and .track__segments,
-one method) go in; one row per pass comes out:
+One session's placements (f1data.track.placements: its OpenF1 positions on the meeting's centerline), its
+car_data (as read from the lake) and the meeting's segments (bronze.track__segments, of the same
+method) go in; one row per pass comes out:
 
-    table = session_crossings(location, car_data, centerline, segments, session_key=9472, meeting_key=1229)
+    table = session_crossings(placed, car_data, segments, session_key=9472, meeting_key=1229)
     name = lake_name(track.SOURCE, CROSSINGS_ENDPOINT, 2024, session_key=9472)
 
 The boundaries are the segments' starts, so `segment` names the corner or straight a pass
-enters. Placing and timing are position.py's (match_to_centerline, crossing_times); see
-research/track_position/position.md for the methods. Laps are assigned downstream (dbt), from OpenF1 laps.
-Positions are first moved into the centerline's frame by `alignment` (track_alignment
-chooses it), where the feed's frame differs.
+enters. Timing is position.crossing_times'; see research/track_position/position.md for the methods. Laps are
+assigned downstream (dbt), from OpenF1 laps.
 """
+import hashlib
+from collections import defaultdict
+
 import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 
-from f1data.track.position import (
-    apply_alignment,
-    crossing_times,
-    match_to_centerline,
-)
+from f1data.track.placements import micros, sorted_unique
+from f1data.track.position import crossing_times
 
 CROSSINGS_ENDPOINT = "crossings"
 
@@ -44,6 +42,31 @@ CROSSINGS_SCHEMA = pa.schema([
 ])
 
 
+def boundaries_id(segments: list[dict]) -> str:
+    """A fingerprint of where one meeting's segments (segment, start_m) start, to the millimetre.
+
+    Crossings need timing again when it changes. Labels and kinds aren't in it: they don't.
+    """
+    starts = sorted((int(g["segment"]), f"{g['start_m']:.3f}") for g in segments)
+    return hashlib.sha256(str(starts).encode()).hexdigest()[:16]
+
+
+def boundaries_ids(segments: list[dict]) -> dict[int, str]:
+    """meeting_key: boundaries_id for every meeting in rows of bronze.track__segments (one method)."""
+    of_meeting = defaultdict(list)
+    for g in segments:
+        of_meeting[g["meeting_key"]].append(g)
+    return {meeting: boundaries_id(rows) for meeting, rows in of_meeting.items()}
+
+
+def crossings_metadata(method: str, placed: dict[str, str], boundaries: str) -> dict[str, str]:
+    """What a session's crossings were computed with, kept on their file.
+
+    placed: the metadata of the placements they were timed from (placements_metadata).
+    """
+    return {"method": method, **placed, "boundaries": boundaries}
+
+
 def _one(table: pa.Table, column: str, what: str):
     values = pc.unique(table[column]).to_pylist()
     if len(values) != 1:
@@ -51,87 +74,50 @@ def _one(table: pa.Table, column: str, what: str):
     return values[0]
 
 
-def _micros(column: pa.ChunkedArray) -> np.ndarray:
-    return pc.cast(column, pa.timestamp("us", tz="UTC")).cast(pa.int64()).to_numpy(zero_copy_only=False)
-
-
-def _driver_samples(loc: pa.Table, car: pa.Table, origin_us: int):
-    """Per driver: (t, x, y, tc, speed) in seconds after origin_us, metres and m/s, time-ordered, duplicates dropped."""
-    loc_driver = loc["driver_number"].to_numpy(zero_copy_only=False)
-    loc_t = (_micros(loc["date"]) - origin_us) / 1e6
-    # A missing coordinate is no position: x = y = 0 to the matcher.
-    missing = pc.or_(pc.is_null(loc["x"]), pc.is_null(loc["y"])).to_numpy(zero_copy_only=False)
-    loc_x = np.where(missing, 0.0, pc.fill_null(loc["x"], 0).to_numpy(zero_copy_only=False) / 10)
-    loc_y = np.where(missing, 0.0, pc.fill_null(loc["y"], 0).to_numpy(zero_copy_only=False) / 10)
-    car_driver = car["driver_number"].to_numpy(zero_copy_only=False)
-    car_t = (_micros(car["date"]) - origin_us) / 1e6
-    car_v = car["speed"].to_numpy(zero_copy_only=False) / 3.6
-
-    for driver in np.unique(loc_driver):
-        t, x, y = _sorted_unique(loc_t[loc_driver == driver], loc_x[loc_driver == driver], loc_y[loc_driver == driver])
-        tc, v = _sorted_unique(car_t[car_driver == driver], car_v[car_driver == driver])
-        yield int(driver), t, x, y, tc, v
-
-
-def _sorted_unique(*cols):
-    """The columns sorted by all of them (first first), exact duplicate rows dropped."""
-    order = np.lexsort(cols[::-1])
-    cols = [c[order] for c in cols]
-    if len(order) < 2:
-        return cols
-    keep = np.r_[True, np.any([c[1:] != c[:-1] for c in cols], axis=0)]
-    return [c[keep] for c in cols]
-
-
 def session_crossings(
-        location: pa.Table,
+        placed: pa.Table,
         car_data: pa.Table | None,
-        centerline: pa.Table,
         segments: pa.Table,
         *,
         session_key: int,
         meeting_key: int,
-        alignment: tuple[float, float, float] = (0.0, 0.0, 0.0),
     ) -> pa.Table:
     """One row per boundary pass of every driver in the session (CROSSINGS_SCHEMA), in driver and time order.
 
-    location: date, driver_number, x, y (OpenF1, decimetres); car_data: date, driver_number,
-    speed (km/h), or None if the session has none; centerline and segments: the meeting's rows of their bronze tables, one method.
-    A driver with no car_data still gets passes, without speed_fit. alignment: (dx_m, dy_m,
-    rotation_rad) applied to the positions first (position.apply_alignment).
+    placed: the session's placements (session_placements). car_data: date, driver_number, speed (km/h), or None
+    if the session has none. segments: the meeting's rows of their bronze table, of the placements' method.
+    A driver with no car_data still gets passes, without speed_fit.
     """
-    method = _one(centerline, "method", "centerline")
-    if _one(segments, "method", "segments") != method:
-        raise ValueError(f"centerline method {method!r} but segments method {_one(segments, 'method', 'segments')!r}")
+    method = _one(segments, "method", "segments")
+    if placed.num_rows and _one(placed, "method", "placements") != method:
+        raise ValueError(f"placements method {placed['method'][0].as_py()!r} but segments method {method!r}")
     circuit_key = _one(segments, "circuit_key", "segments")
     layout_year = _one(segments, "layout_year", "segments")
-
-    line = centerline.sort_by("point")
-    cx, cy, cs, ch = (line[c].to_numpy() for c in ("x_m", "y_m", "s_m", "heading_rad"))
-    lap_length = float(line["lap_length_m"][0].as_py())
     starts = segments.sort_by("start_m")
     at_m = starts["start_m"].to_numpy().astype(float)
     segment_of = starts["segment"].to_numpy()
 
-    if car_data is None:
-        car_data = pa.table({
-            "date": pa.array([], _TS), "driver_number": pa.array([], pa.int16()), "speed": pa.array([], pa.int16()),
-        })
-    loc = location.filter(pc.and_(pc.is_valid(location["date"]), pc.is_valid(location["driver_number"])))
-    car = car_data.filter(pc.and_(
-        pc.and_(pc.is_valid(car_data["date"]), pc.is_valid(car_data["driver_number"])),
-        pc.is_valid(car_data["speed"]),
-    ))
+    driver_of = placed["driver_number"].to_numpy(zero_copy_only=False)
+    at_us = micros(placed["date"])
+    s, offset = (pc.fill_null(placed[c], np.nan).to_numpy(zero_copy_only=False) for c in ("s_m", "offset_m"))
+    lap_length = float(placed["lap_length_m"][0].as_py()) if placed.num_rows else 0.0
     # Seconds from the session's first sample keep float64 precise to well under a microsecond.
-    origin_us = int(_micros(loc["date"]).min()) if loc.num_rows else 0
+    origin_us = int(at_us.min()) if placed.num_rows else 0
+    car_driver, car_t, car_v = (np.array([]),) * 3
+    if car_data is not None:
+        car = car_data.filter(pc.and_(
+            pc.and_(pc.is_valid(car_data["date"]), pc.is_valid(car_data["driver_number"])),
+            pc.is_valid(car_data["speed"]),
+        ))
+        car_driver = car["driver_number"].to_numpy(zero_copy_only=False)
+        car_t = (micros(car["date"]) - origin_us) / 1e6
+        car_v = car["speed"].to_numpy(zero_copy_only=False) / 3.6
+
     rows = {name: [] for name in ("driver_number", "segment", "at_m", "linear", "speed_fit", "position_fit")}
-    for driver, t, x, y, tc, v in _driver_samples(loc, car, origin_us):
-        # No position stays x = y = 0 to the matcher, whatever the alignment.
-        missing = (x == 0) & (y == 0)
-        x, y = apply_alignment(x, y, alignment)
-        x, y = np.where(missing, 0.0, x), np.where(missing, 0.0, y)
-        s, offset = match_to_centerline(t, x, y, cx, cy, cs, ch, lap_length)
-        passes = crossing_times(t, s, offset, tc, v, lap_length, at_m)
+    for driver in np.unique(driver_of):
+        one = driver_of == driver
+        tc, v = sorted_unique(car_t[car_driver == driver], car_v[car_driver == driver])
+        passes = crossing_times((at_us[one] - origin_us) / 1e6, s[one], offset[one], tc, v, lap_length, at_m)
         b = passes["boundary"]
         rows["driver_number"].append(np.full(len(b), driver))
         rows["segment"].append(segment_of[b])

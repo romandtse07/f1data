@@ -97,6 +97,20 @@ sources:
       - name: alignment
         identifier: track__alignment
         description: One row per session the track_crossings DAG has been through, per method; the alignment it used.
+      - name: placements
+        identifier: track__placements
+        description: >
+          Where every car was round the lap at every OpenF1 position sample, one row per session, driver and date
+          (track_crossings DAG, f1data.track.placements). Large: always filter on year, and session_key.
+        columns:
+          - name: layout_id
+            description: Which centerline it is measured on, a fingerprint of its points.
+          - name: s_m
+            description: Metres round the lap from the start, on the centerline's scale. Null where it couldn't be placed, such as in the garage.
+          - name: offset_m
+            description: Metres from the centerline; positive is left of the direction of travel. The pit lane is placed too, beside the track.
+          - name: lap_length_m
+            description: Length of the whole lap, repeated on every row.
       - name: crossings
         identifier: track__crossings
         description: >

@@ -47,7 +47,7 @@ SEGMENTS_ENDPOINT = "segments"
 CENTERLINE_ENDPOINT = "centerline"
 # Names the centerline, and is in every outline's layout_id (alignment.layout_id): bump it when that line moves, and
 # all outlines are built again. Not bumped when only the boundaries changed (2027-01-01: kinks, and corners kept in
-# their label's bend): then run track_segments and track_crossings with recompute_all.
+# their label's bend): track_crossings sees those itself (crossings.boundaries_id).
 METHOD = "curvature-v1"
 
 MIN_STEP_M = 1.0

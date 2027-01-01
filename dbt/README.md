@@ -61,7 +61,7 @@ last `dbt parse`.
 ## Models
 
 The crossings themselves are computed in Airflow (the track_crossings DAG) into
-`bronze.track__crossings`; the models here are SQL over it and rebuild whole.
+`bronze.track__crossings`, from every car's place round the lap (`bronze.track__placements`); the models here are SQL over it and rebuild whole.
 
 - `track_crossings`: every boundary pass per session, driver and lap, for the
   `centerline_method` var. A lap runs from its own s = 0 pass (the one at its date_start, or

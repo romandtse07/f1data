@@ -1,11 +1,14 @@
 """
 ## Track crossings
 
-Times every pass of a segment boundary in a session, per driver: OpenF1 location and car_data
-placed on the meeting's centerline of `METHOD` (f1data.track.crossings): the outline's,
-built from a session's own positions where there is one, else MultiViewer's (track_segments). Writes one
-file per session: track/crossings/year=YYYY/session_key=N/part-0.parquet
-(bronze.track__crossings in BigQuery). dbt assigns laps and segment times from it.
+Times every pass of a segment boundary in a session, per driver, in two steps, each writing one file per session:
+
+1. **Placing** (f1data.track.placements), most of the work: where OpenF1's positions are round the lap, on the
+   meeting's centerline of `METHOD`: the outline's, built from a session's own positions where there is one, else
+   MultiViewer's (track_segments). track/placements/year=YYYY/session_key=N/part-0.parquet.
+2. **Timing** (f1data.track.crossings): when each car passed each segment's start, from the placements and car_data.
+   track/crossings/year=YYYY/session_key=N/part-0.parquet (bronze.track__crossings in BigQuery). dbt assigns
+   laps and segment times from it.
 
 Positions are first moved into the centerline's frame where OpenF1's differs (f1data.track.alignment):
 each session starts from the correction last fitted for its circuit and layout (bronze.track__alignment),
@@ -13,19 +16,18 @@ checks it against its own positions, and fits a new one if it no longer holds. W
 track/alignment/year=YYYY/session_key=N/part-0.parquet, next to the crossings file, so a discrepancy is
 patched in the first session that shows it and later sessions start from the patch.
 
-A session is due when it has a location file, its meeting has a centerline and segments of the
-current `METHOD` (bronze.track__segments), and it has no crossings file computed with
-that method yet (the file's `method` metadata) or no alignment file for its meeting's current
-layout (the file's `layout_id` metadata): so a layout MultiViewer redraws, or sessions computed
-before alignment existed, are checked again by themselves. A session due only for its alignment
-keeps its crossings when they were computed on the same layout with the correction it gets (the
-crossings file's `layout_id` and `alignment` metadata; uncorrected before alignment existed): only
-its alignment file is written.
-At most `max_sessions` per run, newest first. Forced sessions always compute both:
+In scope is a session with a location file, whose meeting has a centerline and segments of `METHOD`. What each
+file was made with is its metadata, so a session is due by itself when:
+- **placing and timing:** it has no placements, or no alignment file, for its meeting's current layout (`layout_id`: one
+  MultiViewer redraws, an outline built again), or they were placed another way (`placing`: placements.PLACING).
+- **timing only,** from the placements it has: its crossings aren't from those placements, or the segments start
+  elsewhere now (`boundaries`: crossings.boundaries_id). Segments renamed or given another kind make nothing due.
+
+At most `max_sessions` per run, newest first. Forced sessions do both steps:
 - `session_keys`: these sessions, even if done (they don't count toward `max_sessions`)
 - `meeting_keys`: every session of these meetings, likewise
-- `recompute_all`: every session in scope, e.g. after segments start and end elsewhere on the same layouts, which
-  makes nothing due by itself
+- `recompute_all`: every session in scope, e.g. after a change to the timing (position.crossing_times), which makes
+  nothing due by itself
 
 Runs after any f1_fact_extract run that wrote files and any track_segments run, and
 by hand. Publishes track_lake_crossings when it writes files, so the BigQuery
@@ -55,14 +57,24 @@ from f1data.lake import lake_name, lake_table, partition_values
 from f1data.openf1 import SOURCE as OPENF1
 from f1data.track.alignment import (
     ALIGNMENT_ENDPOINT,
-    IDENTITY,
-    alignment_key,
     layout_id,
     layout_ids,
     session_alignment,
 )
-from f1data.track.crossings import CROSSINGS_ENDPOINT, session_crossings
+from f1data.track.crossings import (
+    CROSSINGS_ENDPOINT,
+    boundaries_id,
+    boundaries_ids,
+    crossings_metadata,
+    session_crossings,
+)
 from f1data.track.outline import METHOD
+from f1data.track.placements import (
+    PLACEMENTS_ENDPOINT,
+    PLACING,
+    placements_metadata,
+    session_placements,
+)
 from f1data.track.segments import CENTERLINE_ENDPOINT, SEGMENTS_ENDPOINT
 
 _LOCATION_COLUMNS = ["date", "driver_number", "x", "y"]
@@ -73,11 +85,6 @@ _SEGMENTS_COLUMNS = ["segment", "start_m", "circuit_key", "layout_year", "method
 
 # What alignment.starting_correction reads: few columns, so ones added later don't need the table rebuilt.
 _PRIOR_COLUMNS = ["session_key", "circuit_key", "layout_id", "origin", "aligned", "dx_m", "dy_m", "rotation_rad"]
-
-
-def _computed_with(layout: str | None, alignment: str) -> str:
-    """What a session's crossings were computed with: its layout_id and alignment_key."""
-    return f"{layout} {alignment}"
 
 
 def _prior_alignments(circuit_key: int, layout: str) -> list[dict]:
@@ -113,17 +120,18 @@ def _session_files(endpoint: str) -> dict[int, int]:
 @task(**declare(checks=[
     Lake(lake_table(OPENF1, "location")), Lake(lake_table(OPENF1, "car_data")), Bronze(OPENF1, "sessions"),
     Bronze(track.SOURCE, SEGMENTS_ENDPOINT), Bronze(track.SOURCE, CENTERLINE_ENDPOINT),
-    Lake(lake_table(track.SOURCE, CROSSINGS_ENDPOINT)), Lake(lake_table(track.SOURCE, ALIGNMENT_ENDPOINT)),
+    Lake(lake_table(track.SOURCE, PLACEMENTS_ENDPOINT)), Lake(lake_table(track.SOURCE, CROSSINGS_ENDPOINT)),
+    Lake(lake_table(track.SOURCE, ALIGNMENT_ENDPOINT)),
 ]))
 def select_sessions(params=None):
     location = _session_files("location")
     car_data = _session_files("car_data")
     meeting_of = {r["session_key"]: r["meeting_key"] for r in bronze_rows(OPENF1, "sessions", ["session_key", "meeting_key"])}
-    with_lines = {
-        r["meeting_key"] for r in bronze_rows(track.SOURCE, SEGMENTS_ENDPOINT, ["meeting_key", "method"])
+    boundaries_of = boundaries_ids([
+        r for r in bronze_rows(track.SOURCE, SEGMENTS_ENDPOINT, ["meeting_key", "segment", "start_m", "method"])
         if r["method"] == METHOD
-    }
-    in_scope = {k for k in location if meeting_of.get(k) in with_lines}
+    ])
+    in_scope = {k for k in location if meeting_of.get(k) in boundaries_of}
     forced = {int(k) for k in params["session_keys"] or []}
     unknown = forced - in_scope
     if unknown:
@@ -136,32 +144,29 @@ def select_sessions(params=None):
 
     columns = ["meeting_key", "point", "x_m", "y_m", "method"]
     layout_of = layout_ids(bronze_table(track.SOURCE, CENTERLINE_ENDPOINT, columns, method=METHOD))
-    crossings = _session_metadata(CROSSINGS_ENDPOINT)
-    alignments = _session_metadata(ALIGNMENT_ENDPOINT)
-    # The layout and correction each session's crossings (of METHOD) were computed with. Crossings from
-    # before alignment existed (no alignment file either) are uncorrected on today's layout; any others
-    # that don't say are unknown (None), so they're computed again when due.
-    computed_with = {}
-    for k, m in crossings.items():
-        if m.get("method") != METHOD:
+    alignments, placements, crossings = (
+        _session_metadata(e) for e in (ALIGNMENT_ENDPOINT, PLACEMENTS_ENDPOINT, CROSSINGS_ENDPOINT))
+    # The alignment file is written last: with the current layout, that run's placements and crossings are there too.
+    placed, done = set(), set()
+    for k in in_scope:
+        layout = layout_of.get(meeting_of[k])
+        made_with = placements.get(k, {})
+        if made_with.get("placing") != PLACING or not (
+                made_with.get("layout_id") == alignments.get(k, {}).get("layout_id") == layout):
             continue
-        if "alignment" in m:
-            computed_with[k] = _computed_with(m.get("layout_id"), m["alignment"])
-        elif k not in alignments:
-            computed_with[k] = _computed_with(layout_of.get(meeting_of.get(k)), alignment_key(IDENTITY))
-        else:
-            computed_with[k] = None
-    aligned = {k for k, m in alignments.items() if m.get("layout_id") == layout_of.get(meeting_of.get(k))}
-    done = set(computed_with) & aligned
+        placed.add(k)
+        if crossings.get(k) == crossings_metadata(METHOD, made_with, boundaries_of[meeting_of[k]]):
+            done.add(k)
     due = sorted(in_scope if params["recompute_all"] else in_scope - done, reverse=True)
     due = [k for k in due if k not in forced][:params["max_sessions"]]
     todo = sorted(forced) + due
-    print(f"{len(in_scope)} sessions in scope, {len(done & in_scope)} done with {METHOD} and their layout's alignment, "
-          f"{len(todo)} to compute"
-          + (" (recompute_all)" if params["recompute_all"] else ""))
+    # Forced ones are placed again too.
+    timing_only = set() if params["recompute_all"] else (placed - forced) & set(todo)
+    print(f"{len(in_scope)} sessions in scope, {len(done)} done, {len(todo)} to compute, {len(timing_only)} of them "
+          "from the placements they have" + (" (recompute_all)" if params["recompute_all"] else ""))
     return [
         {"session_key": k, "meeting_key": meeting_of[k], "year": location[k], "has_car_data": k in car_data,
-         "forced": k in forced or params["recompute_all"], "computed_with": computed_with.get(k)}
+         "placed_with": placements[k] if k in timing_only else None}
         for k in todo
     ]
 
@@ -171,43 +176,55 @@ def select_sessions(params=None):
     map_index_template="{{ label }}",
     max_active_tis_per_dag=4,
     **declare(
-        flow(CROSSINGS_ENDPOINT,
-             [Lake(lake_table(OPENF1, "location")), Lake(lake_table(OPENF1, "car_data")), Bronze(track.SOURCE, SEGMENTS_ENDPOINT),
+        flow(PLACEMENTS_ENDPOINT,
+             [Lake(lake_table(OPENF1, "location")), Bronze(track.SOURCE, SEGMENTS_ENDPOINT),
               Bronze(track.SOURCE, CENTERLINE_ENDPOINT), Bronze(track.SOURCE, ALIGNMENT_ENDPOINT)],
-             [Lake(lake_table(track.SOURCE, CROSSINGS_ENDPOINT)), Lake(lake_table(track.SOURCE, ALIGNMENT_ENDPOINT))]),
+             [Lake(lake_table(track.SOURCE, PLACEMENTS_ENDPOINT)), Lake(lake_table(track.SOURCE, ALIGNMENT_ENDPOINT))]),
+        flow(CROSSINGS_ENDPOINT,
+             [Lake(lake_table(track.SOURCE, PLACEMENTS_ENDPOINT)), Lake(lake_table(OPENF1, "car_data")),
+              Bronze(track.SOURCE, SEGMENTS_ENDPOINT)],
+             [Lake(lake_table(track.SOURCE, CROSSINGS_ENDPOINT))]),
         inlets=[OPENF1_LAKE_FACTS, TRACK_SEGMENTS],
     ),
 )
 def compute_crossings(session):
     key, meeting, year = session["session_key"], session["meeting_key"], session["year"]
     get_current_context()["label"] = f"{year} session {key}"
-    location = read_lake_file(lake_name(OPENF1, "location", year, session_key=key), _LOCATION_COLUMNS)
     line = bronze_table(track.SOURCE, CENTERLINE_ENDPOINT, _CENTERLINE_COLUMNS, meeting_key=meeting, method=METHOD)
     segments = bronze_table(track.SOURCE, SEGMENTS_ENDPOINT, _SEGMENTS_COLUMNS, meeting_key=meeting, method=METHOD)
     layout = layout_id(line)
-    prior = _prior_alignments(segments["circuit_key"][0].as_py(), layout)
-    alignment, aligned = session_alignment(location, line, segments, prior, session_key=key, meeting_key=meeting)
-    row = aligned.to_pylist()[0]
-    print(f"session {key}: alignment {row['origin']} (from session {row['fitted_session_key']}), "
-          f"median gap {row['raw_gap_m']} m -> {row['gap_m']} m" + ("" if row["aligned"] else ", NOT aligned"))
-    alignment_name = lake_name(track.SOURCE, ALIGNMENT_ENDPOINT, year, session_key=key)
-    alignment_metadata = {"layout_id": layout}
-    computed_with = _computed_with(layout, alignment_key(alignment))
-    if not session["forced"] and session["computed_with"] == computed_with:
-        print(f"session {key}: crossings already computed on this layout with this correction, kept")
-        return [write_and_upload(aligned, alignment_name, metadata=alignment_metadata)]
+    placements_name, crossings_name, alignment_name = (
+        lake_name(track.SOURCE, e, year, session_key=key)
+        for e in (PLACEMENTS_ENDPOINT, CROSSINGS_ENDPOINT, ALIGNMENT_ENDPOINT))
+    uploads, aligned = [], None
+    made_with = session["placed_with"]
+    # The line can have been replaced since the sessions were selected.
+    if made_with and made_with["layout_id"] == layout:
+        placed = read_lake_file(placements_name)
+        print(f"session {key}: {placed.num_rows} samples already placed on this layout")
+    else:
+        location = read_lake_file(lake_name(OPENF1, "location", year, session_key=key), _LOCATION_COLUMNS)
+        prior = _prior_alignments(segments["circuit_key"][0].as_py(), layout)
+        alignment, aligned = session_alignment(location, line, segments, prior, session_key=key, meeting_key=meeting)
+        row = aligned.to_pylist()[0]
+        print(f"session {key}: alignment {row['origin']} (from session {row['fitted_session_key']}), "
+              f"median gap {row['raw_gap_m']} m -> {row['gap_m']} m" + ("" if row["aligned"] else ", NOT aligned"))
+        placed = session_placements(location, line, session_key=key, meeting_key=meeting, alignment=alignment)
+        made_with = placements_metadata(layout, alignment)
+        uploads.append(write_and_upload(placed, placements_name, metadata=made_with))
 
     car_data = None
     if session["has_car_data"]:
         car_data = read_lake_file(lake_name(OPENF1, "car_data", year, session_key=key), _CAR_COLUMNS)
-    table = session_crossings(location, car_data, line, segments, session_key=key, meeting_key=meeting,
-                              alignment=alignment)
+    table = session_crossings(placed, car_data, segments, session_key=key, meeting_key=meeting)
     print(f"session {key}: {table.num_rows} passes")
-    # Written even when empty, so the session counts as done; the metadata says with which method.
-    name = lake_name(track.SOURCE, CROSSINGS_ENDPOINT, year, session_key=key)
-    # Crossings first: the alignment file's layout_id is what marks the session done for this layout.
-    return [write_and_upload(table, name, metadata={"method": METHOD, "layout_id": layout, "alignment": alignment_key(alignment)}),
-            write_and_upload(aligned, alignment_name, metadata=alignment_metadata)]
+    # Written even when empty, so the session counts as done.
+    uploads.append(write_and_upload(
+        table, crossings_name, metadata=crossings_metadata(METHOD, made_with, boundaries_id(segments.to_pylist()))))
+    # Last: its layout_id is what says the session was placed on this layout.
+    if aligned is not None:
+        uploads.append(write_and_upload(aligned, alignment_name, metadata={"layout_id": layout}))
+    return uploads
 
 
 # all_done: publish what did upload even if some sessions failed.

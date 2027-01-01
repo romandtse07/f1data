@@ -152,6 +152,8 @@ def test_checks_draw_no_edges(dags, edges):
     (lake("openf1/location"), lake("track/outline"), "track_outline"),
     (bronze("track", "segments"), lake("track/crossings"), "track_crossings"),
     (lake("openf1/car_data"), lake("track/crossings"), "track_crossings"),
+    (lake("openf1/location"), lake("track/placements"), "track_crossings"),
+    (lake("track/placements"), lake("track/crossings"), "track_crossings"),
 ])
 def test_expected_edges(edges, source, target, dag_id):
     assert dag_id in edges.get((source, target), set())
