@@ -129,6 +129,7 @@ Nothing is applied for you. Without a filter, in-laps, safety car laps and cool-
   race. Wet laps are in it.
 - `is_pace_lap` is the same without "clean", which says only that the lap's segments could be timed. Where a race's
   positions failed, `is_representative` has next to none of its laps, and their lap times are still good.
+- Both can pick a lap whose time the stewards deleted: a car's best here isn't always its official one.
 - **Keep races, qualifying and practice apart**: put `session_name` on every page. A sprint's `session_type` is
   Race too; the grand prix is `session_name` Race.
 - **What practice and testing have:** laps, segments, speeds, tyres and gaps ahead. `fact_place_changes`, grid
