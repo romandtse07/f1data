@@ -1,0 +1,263 @@
+// The track map's tables and measures, on top of [% vs field] in dbt/BI.md.
+// Add each with New table or New measure, under the name before the "=". Gaps are A minus B: below zero, A is quicker.
+
+// ---------------------------------------------------------------- Tables, related to nothing
+
+// The two sides to pick from: teams and drivers, one or several.
+Map A =
+UNION (
+    SELECTCOLUMNS (
+        FILTER ( DISTINCT ( dim_entry[team] ), NOT ISBLANK ( dim_entry[team] ) ),
+        "type", "Team", "name", dim_entry[team]
+    ),
+    SELECTCOLUMNS (
+        FILTER ( DISTINCT ( dim_entry[driver_name] ), NOT ISBLANK ( dim_entry[driver_name] ) ),
+        "type", "Driver", "name", dim_entry[driver_name]
+    )
+)
+
+Map B = 'Map A'
+
+Map resolution =
+DATATABLE (
+    "resolution", STRING, "resolution_order", INTEGER,
+    { { "Segment", 1 }, { "Speed class", 2 }, { "Turns vs straights", 3 } }
+)
+
+Map laps needed = SELECTCOLUMNS ( GENERATESERIES ( 1, 100, 1 ), "laps", [Value] )
+
+// ---------------------------------------------------------------- What is picked
+
+Map resolution picked = SELECTEDVALUE ( 'Map resolution'[resolution], "Segment" )
+
+// Fewer laps than this on either side and a segment is left out. With nothing picked, the number here.
+Map least laps = SELECTEDVALUE ( 'Map laps needed'[laps], 20 )
+
+Map name A = IF ( ISFILTERED ( 'Map A' ), CONCATENATEX ( 'Map A', 'Map A'[name], " + ", 'Map A'[name] ) )
+
+Map name B = IF ( ISFILTERED ( 'Map B' ), CONCATENATEX ( 'Map B', 'Map B'[name], " + ", 'Map B'[name] ) )
+
+// ---------------------------------------------------------------- A side at a segment. Not for the visual
+
+// A side's own team and driver replace any picked elsewhere on the page; the page's other filters stay.
+Map % vs field A =
+VAR teams = CALCULATETABLE ( VALUES ( 'Map A'[name] ), KEEPFILTERS ( 'Map A'[type] = "Team" ) )
+VAR drivers = CALCULATETABLE ( VALUES ( 'Map A'[name] ), KEEPFILTERS ( 'Map A'[type] = "Driver" ) )
+RETURN
+    IF (
+        ISFILTERED ( 'Map A' ),
+        CALCULATE (
+            [% vs field],
+            FILTER (
+                ALL ( dim_entry[team], dim_entry[driver], dim_entry[driver_name] ),
+                dim_entry[team] IN teams || dim_entry[driver_name] IN drivers
+            )
+        )
+    )
+
+Map % vs field B =
+VAR teams = CALCULATETABLE ( VALUES ( 'Map B'[name] ), KEEPFILTERS ( 'Map B'[type] = "Team" ) )
+VAR drivers = CALCULATETABLE ( VALUES ( 'Map B'[name] ), KEEPFILTERS ( 'Map B'[type] = "Driver" ) )
+RETURN
+    IF (
+        ISFILTERED ( 'Map B' ),
+        CALCULATE (
+            [% vs field],
+            FILTER (
+                ALL ( dim_entry[team], dim_entry[driver], dim_entry[driver_name] ),
+                dim_entry[team] IN teams || dim_entry[driver_name] IN drivers
+            )
+        )
+    )
+
+Map segment laps A =
+VAR teams = CALCULATETABLE ( VALUES ( 'Map A'[name] ), KEEPFILTERS ( 'Map A'[type] = "Team" ) )
+VAR drivers = CALCULATETABLE ( VALUES ( 'Map A'[name] ), KEEPFILTERS ( 'Map A'[type] = "Driver" ) )
+RETURN
+    IF (
+        ISFILTERED ( 'Map A' ),
+        CALCULATE (
+            COUNT ( fact_segments[vs_field_s] ),
+            FILTER (
+                ALL ( dim_entry[team], dim_entry[driver], dim_entry[driver_name] ),
+                dim_entry[team] IN teams || dim_entry[driver_name] IN drivers
+            )
+        )
+    )
+
+Map segment laps B =
+VAR teams = CALCULATETABLE ( VALUES ( 'Map B'[name] ), KEEPFILTERS ( 'Map B'[type] = "Team" ) )
+VAR drivers = CALCULATETABLE ( VALUES ( 'Map B'[name] ), KEEPFILTERS ( 'Map B'[type] = "Driver" ) )
+RETURN
+    IF (
+        ISFILTERED ( 'Map B' ),
+        CALCULATE (
+            COUNT ( fact_segments[vs_field_s] ),
+            FILTER (
+                ALL ( dim_entry[team], dim_entry[driver], dim_entry[driver_name] ),
+                dim_entry[team] IN teams || dim_entry[driver_name] IN drivers
+            )
+        )
+    )
+
+// The field's time through the segment, one figure for both sides; blank where a side has too few laps.
+Map field time at segment =
+VAR least = [Map least laps]
+RETURN
+    IF (
+        [Map segment laps A] >= least && [Map segment laps B] >= least,
+        CALCULATE ( AVERAGE ( fact_segments[field_time_s] ), REMOVEFILTERS ( dim_entry ) )
+    )
+
+// Seconds a lap. The weighting is here: each segment's gap in percent counts by the field's time through it.
+Map gap at segment =
+VAR field_time = [Map field time at segment]
+RETURN
+    IF ( NOT ISBLANK ( field_time ), ( [Map % vs field A] - [Map % vs field B] ) * field_time )
+
+// ---------------------------------------------------------------- For the visual, one value a point
+
+Map segment =
+VAR here = SELECTEDVALUE ( dim_track_point[segment_id] )
+RETURN LOOKUPVALUE ( dim_segment[segment], dim_segment[segment_id], here )
+
+Map corner name =
+VAR here = SELECTEDVALUE ( dim_track_point[segment_id] )
+RETURN LOOKUPVALUE ( dim_segment[corner_name], dim_segment[segment_id], here )
+
+Map kind =
+VAR here = SELECTEDVALUE ( dim_track_point[segment_id] )
+RETURN LOOKUPVALUE ( dim_segment[kind], dim_segment[segment_id], here )
+
+Map speed class =
+VAR here = SELECTEDVALUE ( dim_track_point[segment_id] )
+RETURN LOOKUPVALUE ( dim_segment[speed_class], dim_segment[segment_id], here )
+
+Map laps A =
+VAR here = SELECTEDVALUE ( dim_track_point[segment_id] )
+VAR on_circuit = LOOKUPVALUE ( dim_segment[circuit], dim_segment[segment_id], here )
+VAR on_layout = LOOKUPVALUE ( dim_segment[layout_year], dim_segment[segment_id], here )
+VAR in_order = LOOKUPVALUE ( dim_segment[segment_order], dim_segment[segment_id], here )
+RETURN
+    CALCULATE (
+        [Map segment laps A],
+        REMOVEFILTERS ( dim_segment ),
+        dim_segment[circuit] = on_circuit,
+        dim_segment[layout_year] = on_layout,
+        dim_segment[segment_order] = in_order
+    )
+
+Map laps B =
+VAR here = SELECTEDVALUE ( dim_track_point[segment_id] )
+VAR on_circuit = LOOKUPVALUE ( dim_segment[circuit], dim_segment[segment_id], here )
+VAR on_layout = LOOKUPVALUE ( dim_segment[layout_year], dim_segment[segment_id], here )
+VAR in_order = LOOKUPVALUE ( dim_segment[segment_order], dim_segment[segment_id], here )
+RETURN
+    CALCULATE (
+        [Map segment laps B],
+        REMOVEFILTERS ( dim_segment ),
+        dim_segment[circuit] = on_circuit,
+        dim_segment[layout_year] = on_layout,
+        dim_segment[segment_order] = in_order
+    )
+
+// The gap of the point's segment, speed class or kind: the sum of its segments' gaps, from every race on the
+// layout. What is in a class is read off the drawn race, whose segments share the first digits of segment_id.
+Map gap s =
+VAR here = SELECTEDVALUE ( dim_track_point[segment_id] )
+VAR resolution = [Map resolution picked]
+VAR on_circuit = LOOKUPVALUE ( dim_segment[circuit], dim_segment[segment_id], here )
+VAR on_layout = LOOKUPVALUE ( dim_segment[layout_year], dim_segment[segment_id], here )
+VAR of_class = [Map speed class]
+VAR of_kind = [Map kind]
+VAR members =
+    SELECTCOLUMNS (
+        FILTER (
+            ALL ( dim_segment ),
+            QUOTIENT ( dim_segment[segment_id], 100 ) = QUOTIENT ( here, 100 )
+                && SWITCH (
+                    resolution,
+                    "Speed class", dim_segment[speed_class] = of_class,
+                    "Turns vs straights", dim_segment[kind] = of_kind,
+                    dim_segment[segment_id] = here
+                )
+        ),
+        "@order", dim_segment[segment_order] + 0
+    )
+RETURN
+    SUMX (
+        members,
+        VAR in_order = [@order]
+        RETURN
+            CALCULATE (
+                [Map gap at segment],
+                REMOVEFILTERS ( dim_segment ),
+                dim_segment[circuit] = on_circuit,
+                dim_segment[layout_year] = on_layout,
+                dim_segment[segment_order] = in_order
+            )
+    )
+
+// The same as a share of the field's time through the same segments.
+Map gap % =
+VAR here = SELECTEDVALUE ( dim_track_point[segment_id] )
+VAR resolution = [Map resolution picked]
+VAR on_circuit = LOOKUPVALUE ( dim_segment[circuit], dim_segment[segment_id], here )
+VAR on_layout = LOOKUPVALUE ( dim_segment[layout_year], dim_segment[segment_id], here )
+VAR of_class = [Map speed class]
+VAR of_kind = [Map kind]
+VAR members =
+    SELECTCOLUMNS (
+        FILTER (
+            ALL ( dim_segment ),
+            QUOTIENT ( dim_segment[segment_id], 100 ) = QUOTIENT ( here, 100 )
+                && SWITCH (
+                    resolution,
+                    "Speed class", dim_segment[speed_class] = of_class,
+                    "Turns vs straights", dim_segment[kind] = of_kind,
+                    dim_segment[segment_id] = here
+                )
+        ),
+        "@order", dim_segment[segment_order] + 0
+    )
+VAR field_time =
+    SUMX (
+        members,
+        VAR in_order = [@order]
+        RETURN
+            CALCULATE (
+                [Map field time at segment],
+                REMOVEFILTERS ( dim_segment ),
+                dim_segment[circuit] = on_circuit,
+                dim_segment[layout_year] = on_layout,
+                dim_segment[segment_order] = in_order
+            )
+    )
+RETURN DIVIDE ( [Map gap s], field_time )
+
+// The point's own segment, whatever the resolution: for the tooltip, and to tell "too few laps" from "no gap".
+Map segment gap s = CALCULATE ( [Map gap s], 'Map resolution'[resolution] = "Segment" )
+
+// The whole lap, over the segments with enough laps.
+Map lap gap s =
+VAR here = SELECTEDVALUE ( dim_track_point[segment_id] )
+VAR on_circuit = LOOKUPVALUE ( dim_segment[circuit], dim_segment[segment_id], here )
+VAR on_layout = LOOKUPVALUE ( dim_segment[layout_year], dim_segment[segment_id], here )
+VAR members =
+    SELECTCOLUMNS (
+        FILTER ( ALL ( dim_segment ), QUOTIENT ( dim_segment[segment_id], 100 ) = QUOTIENT ( here, 100 ) ),
+        "@order", dim_segment[segment_order] + 0
+    )
+RETURN
+    SUMX (
+        members,
+        VAR in_order = [@order]
+        RETURN
+            CALCULATE (
+                [Map gap at segment],
+                REMOVEFILTERS ( dim_segment ),
+                dim_segment[circuit] = on_circuit,
+                dim_segment[layout_year] = on_layout,
+                dim_segment[segment_order] = in_order
+            )
+    )
