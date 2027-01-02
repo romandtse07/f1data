@@ -112,6 +112,39 @@ models:
               arguments:
                 values: [slow, medium, fast]
 
+  - name: sector_lines
+    description: >
+      Where each sector of a meeting's track starts and ends, metres along the centerline, three rows per meeting.
+      OpenF1 doesn't say where the sector lines are: each is the median of where cars were when their official sector
+      time was up, on laps within push_lap_ratio of the session's fastest. For drawing sectors and saying what is in
+      them, measured from the centerline's start, which may not be exactly the timing line (research/track_position/position.md):
+      all of a meeting's lines can be off by the same few metres. Sector times come from the timing itself (gold's fact_sectors), so an error here is not in them.
+    data_tests:
+      - unique:
+          column_name: "format('%d/%s/%d', meeting_key, method, sector)"
+    columns:
+      - name: sector
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3]
+                quote: false
+      - name: start_m
+        description: 0 for sector 1, else the line before's end_m. Null if that line couldn't be placed.
+      - name: end_m
+        description: The sector line; the lap's end for sector 3. Null if no lap could place it.
+      - name: laps
+        description: Laps the line was placed on. 0 for sector 3, whose line is the lap's end.
+      - name: sessions
+        description: Sessions those laps are from.
+      - name: lap_spread_m
+        description: The middle half of the laps is within this many metres, end to end.
+      - name: session_spread_m
+        description: Furthest apart two sessions' own medians are, metres. Large, and the line is less certain than laps suggests, unless one session has only a lap or two.
+      - name: is_from_wet_laps
+        description: The meeting had no dry laps to place it on. Null for sector 3, and where it couldn't be placed.
+
   - name: session_quality
     description: >
       How far to trust each session's crossings and segment times, one row per session with

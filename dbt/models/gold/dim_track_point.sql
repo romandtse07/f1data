@@ -1,5 +1,5 @@
 -- The points that trace each race's track, in lap order, for drawing a map of it. Every point of the
--- centerline is here, each in the one segment it falls in: from start_m, up to but not including end_m.
+-- centerline is here, each in the one segment and the one sector it falls in: from start_m, up to but not including end_m.
 with meetings as (
   select
     s.meeting_key,
@@ -30,6 +30,7 @@ shapes as (
 
 select
   coalesce({{ segment_id('g.meeting_key', 'g.segment_order') }}, 0) as segment_id,
+  coalesce({{ sector_id('l.meeting_key', 'l.sector') }}, 0) as sector_id,
   p.meeting_key as meeting_id,
   m.year,
   m.race_label,
@@ -50,3 +51,5 @@ join meetings as m on m.meeting_key = p.meeting_key
 join shapes as s on s.meeting_key = p.meeting_key
 left join {{ ref('segments') }} as g
   on g.meeting_key = p.meeting_key and p.s_m >= g.start_m and p.s_m < g.end_m
+left join {{ ref('sector_lines') }} as l
+  on l.meeting_key = p.meeting_key and p.s_m >= l.start_m and p.s_m < l.end_m

@@ -78,6 +78,7 @@ The crossings themselves are computed in Airflow (the track_crossings DAG) into
   and `is_clean_lap` (the lap's segments sum to within `clean_lap_max_err_s` of
   `lap_duration`). To aggregate: filter `is_clean_lap`, join drivers for the team.
   On a straight, `max_kmh` is its top speed; `stg_openf1__laps.st_speed` is the speed trap.
+- `sector_lines`: where each meeting's sector lines are, from official sector times and the cars' places round the lap.
 - `corner_classes`: each corner of a meeting slow, medium or fast by the field's median
   minimum speed over clean push laps (`push_lap_ratio`, `corner_slow_below_kmh`,
   `corner_fast_above_kmh`). Numbered corners taken flat count as fast; kinks (bends with no number) aren't classed.
@@ -171,6 +172,7 @@ Pace (`silver.pace__*`) and season (`silver.season__*`): a star schema for a BI 
 detail there is, with every qualifier as a column to filter on.
 
 - `lap_segments` (fact): a car through a corner or straight on a lap, with its times and speeds.
+- `sector_segments`: which corners and straights are in each sector, and how much of each.
   `sum(vs_field_s) / sum(field_time_s)` is how much slower than the field, however it is grouped;
   the gap between two teams is the difference of theirs.
 - `laps`: tyre, weather, traffic, speed trap. Filter on `is_representative` (`is_pace_lap` for lap times), or on what it's made of.

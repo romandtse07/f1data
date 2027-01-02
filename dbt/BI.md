@@ -11,6 +11,8 @@ The tables keep the detail and leave the choices to the report: laps are flagged
 | Table | One row per |
 |---|---|
 | `fact_segments` | car, lap, corner or straight: time, speeds, gap ahead |
+| `fact_sectors` | car, lap, sector: official time |
+| `fact_sector_segments` | corner or straight in a sector at a race: how much of it is there |
 | `fact_laps` | lap: time, sectors, speed trap, throttle and brake |
 | `fact_place_changes` | place won or lost by a car, races and sprints |
 | `fact_pit_visits` | trip through the pit lane by a car, every session |
@@ -21,6 +23,7 @@ The tables keep the detail and leave the choices to the report: laps are flagged
 | `dim_session` | session: race, sprint, qualifying, practice, testing |
 | `dim_entry` | car in a session: driver, team, standings, grid, finish |
 | `dim_segment` | corner or straight at a race, with what its class was decided on |
+| `dim_sector` | sector at a race: where it is, how long |
 | `dim_lap` | lap: tyre, stint, weather, traffic, flags |
 | `dim_track_point` | point of a race's track, for a map |
 
@@ -34,10 +37,11 @@ Every season and every session with laps or pit visits is in them. Leave out wha
 | From | To |
 |---|---|
 | `dim_date[date]` | `session_date` in every `fact_` table |
-| `dim_session[session_id]` | every `fact_` table |
+| `dim_session[session_id]` | every `fact_` table with it |
 | `dim_entry[entry_id]` | every `fact_` table |
 | `dim_lap[lap_id]` | every `fact_` table but `fact_results` |
-| `dim_segment[segment_id]` | `fact_segments`, `fact_place_changes`, `dim_track_point` |
+| `dim_segment[segment_id]` | `fact_segments`, `fact_place_changes`, `fact_sector_segments`, `dim_track_point` |
+| `dim_sector[sector_id]` | `fact_sectors`, `fact_sector_segments`, `dim_track_point` |
 
 - **To import less**, filter in Power Query, before loading, and BigQuery does the work: filter `dim_session` by
   `year` and `session_type`, then merge each fact with it on `session_id` (inner join) and remove the merged
@@ -47,8 +51,9 @@ Every season and every session with laps or pit visits is in them. Leave out wha
   values far smaller. The columns of `fact_segments` matter most. Nothing is rounded for you, so set the
   decimals shown with each column's format.
 - Power BI guesses `dim_lap` to `fact_laps` and `dim_entry` to `fact_results` are one to one, both ways. Change them to one to many, single.
-- Don't relate the dimensions to each other or the facts to each other: that gives two paths. `dim_segment` to
-  `dim_track_point` is the one exception.
+- Don't relate the dimensions to each other or the facts to each other: that gives two paths. `dim_segment` and
+  `dim_sector` to `dim_track_point` are the exceptions.
+- `fact_sector_segments` is about the track, not a session: it joins `dim_sector` and `dim_segment` only.
 - Hide the `_id` columns and set them to not summarise. Turn off auto date/time.
 - Mark `dim_date` as the date table, on `date`. Sort `month_name` by `month` and `weekday` by `weekday_number`.
 - `dim_session[race_label]` sorts by itself. For corners in track order, pick one race, add `segment_order` to
@@ -64,6 +69,13 @@ DIVIDE (
     SUM ( fact_segments[vs_field_s] ),
     CALCULATE ( DISTINCTCOUNT ( fact_segments[lap_id] ), NOT ISBLANK ( fact_segments[vs_field_s] ) )
 )
+
+-- What a sector is like: by dim_sector[sector], and dim_segment[speed_class] for slow, medium and fast. One race at a time.
+Sector metres = SUM ( fact_sector_segments[length_m] )
+
+Sector corners = CALCULATE ( DISTINCTCOUNT ( fact_sector_segments[segment_id] ), KEEPFILTERS ( dim_segment[kind] = "corner" ) )
+
+Corners cut by a sector line = CALCULATE ( [Sector corners], KEEPFILTERS ( fact_sector_segments[is_cut] = TRUE () ) )
 
 Corner exit vs field = CALCULATE ( AVERAGE ( fact_segments[exit_vs_field_kmh] ), KEEPFILTERS ( dim_segment[kind] = "corner" ) )
 
@@ -190,6 +202,8 @@ RETURN
 
 - Without the `ISEMPTY` check every point comes back once for every segment. For turns against straights, use `kind`
   in place of `speed_class`; kinks are a kind of their own. The class is the drawn race's: a corner can be in another class in another season.
+- **By sector**, use `dim_sector[sector]` and a measure over `fact_sectors[time_s]`. It has no field value: the report
+  works out what to compare with. A sector line can cut a corner in two: draw a line per `segment_order` and sector.
 - Draw a line per `segment_order`, ordered by `point_order`. Not per `segment`, `kind` or `speed_class`: those are in
   several places round the lap, and one line would cut across the map.
 - **Gaps:** a point is in one segment only, so each line stops a point short of the next one, and the last a point short of
