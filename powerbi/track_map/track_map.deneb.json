@@ -1,5 +1,5 @@
 {
-  "description": "Track map of the gap between two collections of laps, with the same gap as bars. Fields and measures: README.md.",
+  "description": "Track map of the gap between two sides. The headline, bars and slicers around it are native visuals: README.md.",
   "background": "#07161D",
   "padding": 0,
   "autosize": { "type": "none" },
@@ -9,18 +9,8 @@
     { "name": "resolution", "update": "length(data('named')) ? data('named')[0].resolution : 'Segment'" },
     { "name": "nameA", "update": "(length(data('named')) ? data('named')[0].name_a : null) || 'A'" },
     { "name": "nameB", "update": "(length(data('named')) ? data('named')[0].name_b : null) || 'B'" },
-    { "name": "minLaps", "update": "length(data('named')) ? data('named')[0].min_laps : 0" },
-    { "name": "lapGap", "update": "length(data('named')) ? data('named')[0].lap_gap_s : null" },
-    {
-      "name": "problem",
-      "update": "!length(data('named')) ? 'No track for this choice' : me[0] !== me[1] ? 'Pick one circuit and layout: more than one race’s track is here' : !data('named')[0].name_a || !data('named')[0].name_b ? 'Pick a team or driver for each side' : ''"
-    },
-    { "name": "showBars", "update": "width >= 820" },
-    { "name": "top", "value": 84 },
-    { "name": "gutter", "value": 14 },
-    { "name": "panelH", "update": "height - top - 1" },
-    { "name": "mapW", "update": "showBars ? floor((width - gutter) * 0.66) : width - 2" },
-    { "name": "barsW", "update": "showBars ? width - gutter - mapW - 1 : 0" },
+    { "name": "panelH", "update": "height" },
+    { "name": "mapW", "update": "width" },
     { "name": "trackW", "update": "clamp(mapW / 72, 7, 14)" },
     {
       "name": "pxPerM",
@@ -28,43 +18,16 @@
     },
     { "name": "mapX", "update": "mapW / 2" },
     { "name": "mapY", "update": "(panelH - 40) / 2" },
-    { "name": "labelW", "update": "resolution === 'Segment' ? 74 : 122" },
-    { "name": "plotW", "update": "barsW - labelW - 86" },
-    { "name": "plotTop", "value": 52 },
-    { "name": "plotH", "update": "panelH - plotTop - 54" },
-    { "name": "step", "update": "min(plotH / max(length(data('bars')), 1), 124)" },
     { "name": "dmax", "update": "max(abs(ve[0] || 0), abs(ve[1] || 0), 0.001)" },
     {
       "name": "hover",
       "value": null,
       "on": [
-        {
-          "events": "@hit:pointerover, @row:pointerover",
-          "update": "datum.ok === false || datum.n_ok === 0 ? null : datum.grp"
-        },
-        { "events": "@hit:pointerout, @row:pointerout", "update": "null" }
+        { "events": "@hit:pointerover", "update": "datum.ok ? datum.grp : null" },
+        { "events": "@hit:pointerout", "update": "null" }
       ]
     },
-    { "name": "cls", "update": "data('ranked')" },
-    { "name": "lo", "update": "length(cls) ? cls[0] : null" },
-    { "name": "hi", "update": "length(cls) ? cls[length(cls) - 1] : null" },
-    {
-      "name": "place",
-      "update": "{slow: 'in slow corners', medium: 'in medium corners', fast: 'in fast corners', straight: 'on the straights', kink: 'in the kinks', corner: 'in the turns'}"
-    },
-    {
-      "name": "everywhere",
-      "update": "resolution === 'Segment' ? 'everywhere' : resolution === 'Speed class' ? 'in every speed class' : 'in turns and on straights alike'"
-    },
-    {
-      "name": "headline",
-      "update": "problem ? problem : !lo ? 'No segment has enough laps on both sides' : lo.v < 0 && hi.v > 0 ? nameA + ' gains most ' + lo.place + ' (' + format(-lo.v, '.3f') + ' s a lap) and loses most ' + hi.place + ' (' + format(hi.v, '.3f') + ' s)' : lo.v < 0 ? nameA + ' is quicker ' + everywhere + ', most ' + lo.place + ': ' + format(-lo.v, '.3f') + ' s a lap' : nameA + ' is slower ' + everywhere + ', most ' + hi.place + ': ' + format(hi.v, '.3f') + ' s a lap'"
-    },
-    { "name": "tot", "update": "length(data('total')) ? data('total')[0] : {n: 0, n_ok: 0}" },
-    {
-      "name": "subline",
-      "update": "problem || !isValid(lapGap) ? '' : 'Net over the lap: ' + nameA + ' is ' + format(abs(lapGap), '.3f') + ' s ' + (lapGap < 0 ? 'quicker' : 'slower') + ', from the ' + tot.n_ok + ' of ' + tot.n + ' segments with at least ' + minLaps + ' laps on each side'"
-    }
+    { "name": "tot", "update": "length(data('total')) ? data('total')[0] : {n: 0, n_ok: 0}" }
   ],
   "data": [
     { "name": "dataset" },
@@ -75,59 +38,111 @@
         {
           "type": "project",
           "fields": [
+            "__row__",
+            "__selected__",
             "segment_id",
-            "point_order",
-            "x_m",
-            "y_m",
-            "Map segment",
-            "Map corner name",
-            "Map kind",
-            "Map speed class",
-            "Map resolution picked",
-            "Map name A",
-            "Map name B",
-            "Map laps A",
-            "Map laps B",
-            "Map least laps",
-            "Map gap s",
-            "Map gap %",
-            "Map segment gap s",
-            "Map lap gap s"
-          ],
-          "as": [
-            "segment_id",
-            "point",
-            "x_m",
-            "y_m",
+            "sector_id",
+            "Map path",
             "segment",
             "corner_name",
             "kind",
             "speed_class",
-            "resolution",
+            "Map by picked",
+            "Map by picked__highlight",
+            "Map name A",
+            "Map name B",
+            "Map laps A",
+            "Map laps B",
+            "Map gap s",
+            "Map field s"
+          ],
+          "as": [
+            "__row__",
+            "selected",
+            "segment_id",
+            "sector_id",
+            "paths",
+            "segment",
+            "corner_name",
+            "kind",
+            "speed_class",
+            "by",
+            "by_lit",
             "name_a",
             "name_b",
             "laps_a",
             "laps_b",
-            "min_laps",
             "gap_s",
-            "gap_pct",
-            "seg_gap_s",
-            "lap_gap_s"
+            "field_s"
           ]
         },
-        { "type": "formula", "as": "segment_order", "expr": "datum.segment_id % 100" }
+        {
+          "type": "formula",
+          "as": "resolution",
+          "expr": "['Segment', 'Speed class', 'Turns vs straights', 'Sector'][datum.by]"
+        },
+        { "type": "formula", "as": "path", "expr": "split(datum.paths || '', '|')[0]" },
+        { "type": "formula", "as": "path_out", "expr": "split(datum.paths || '', '|')[1]" },
+        { "type": "formula", "as": "segment_order", "expr": "datum.segment_id % 100" },
+        { "type": "formula", "as": "sector", "expr": "datum.resolution === 'Sector' ? datum.sector_id % 10 : 0" },
+        { "type": "formula", "as": "piece", "expr": "datum.segment_id + '-' + datum.sector" },
+        { "type": "formula", "as": "gap_pct", "expr": "isValid(datum.gap_s) && datum.field_s ? datum.gap_s / datum.field_s : null" },
+        { "type": "formula", "as": "on", "expr": "datum.selected === 'on' ? 1 : 0" },
+        { "type": "formula", "as": "off", "expr": "datum.selected === 'off' || datum.by_lit === null ? 1 : 0" }
+      ]
+    },
+    {
+      "name": "sector_figures",
+      "source": "named",
+      "transform": [
+        {
+          "type": "filter",
+          "expr": "datum.resolution === 'Sector' && (isValid(datum.gap_s) || isValid(datum.laps_a) || isValid(datum.laps_b))"
+        },
+        {
+          "type": "aggregate",
+          "groupby": ["sector"],
+          "fields": ["gap_s", "gap_pct", "laps_a", "laps_b"],
+          "ops": ["max", "max", "max", "max"],
+          "as": ["gap", "pct", "laps_a", "laps_b"]
+        }
+      ]
+    },
+    {
+      "name": "pts_in",
+      "source": "named",
+      "transform": [
+        { "type": "filter", "expr": "!!datum.path" },
+        { "type": "formula", "as": "spot", "expr": "split(datum.path, ';')" },
+        { "type": "flatten", "fields": ["spot"] },
+        { "type": "formula", "as": "spot", "expr": "split(datum.spot, ',')" }
+      ]
+    },
+    {
+      "name": "pts_out",
+      "source": "named",
+      "transform": [
+        { "type": "filter", "expr": "!!datum.path_out" },
+        { "type": "project", "fields": ["resolution", "path_out"] },
+        { "type": "formula", "as": "spot", "expr": "split(datum.path_out, ';')" },
+        { "type": "flatten", "fields": ["spot"] },
+        { "type": "formula", "as": "spot", "expr": "split(datum.spot, ',')" },
+        { "type": "formula", "as": "out", "expr": "1" },
+        { "type": "formula", "as": "segment", "expr": "datum.spot[3]" },
+        { "type": "formula", "as": "sector", "expr": "datum.resolution === 'Sector' ? toNumber(datum.spot[4]) : 0" },
+        { "type": "formula", "as": "piece", "expr": "'out-' + datum.segment + '-' + datum.sector" }
       ]
     },
     {
       "name": "pts",
-      "source": "named",
+      "source": ["pts_in", "pts_out"],
       "transform": [
-        { "type": "filter", "expr": "isValid(datum.x_m) && isValid(datum.y_m)" },
-        { "type": "collect", "sort": { "field": "point" } },
-        { "type": "window", "ops": [ "row_number" ], "as": [ "rn" ], "sort": { "field": "point" } },
-        { "type": "joinaggregate", "ops": [ "count" ], "as": [ "npts" ] },
-        { "type": "formula", "as": "meeting", "expr": "floor(datum.segment_id / 100)" },
-        { "type": "extent", "field": "meeting", "signal": "me" },
+        { "type": "formula", "as": "point", "expr": "toNumber(datum.spot[0])" },
+        { "type": "formula", "as": "x_m", "expr": "toNumber(datum.spot[1]) / 10" },
+        { "type": "formula", "as": "y_m", "expr": "toNumber(datum.spot[2]) / 10" },
+        { "type": "collect", "sort": {"field": "point"} },
+        { "type": "window", "ops": ["row_number"], "as": ["rn"], "sort": {"field": "point"} },
+        { "type": "joinaggregate", "ops": ["count"], "as": ["npts"] },
         { "type": "extent", "field": "x_m", "signal": "xe" },
         { "type": "extent", "field": "y_m", "signal": "ye" },
         { "type": "formula", "as": "px", "expr": "mapX + (datum.x_m - (xe[0] + xe[1]) / 2) * pxPerM" },
@@ -138,7 +153,7 @@
     {
       "name": "coarse",
       "source": "pts",
-      "transform": [ { "type": "filter", "expr": "datum.rn % max(1, floor(datum.npts / 200)) === 0" } ]
+      "transform": [{"type": "filter", "expr": "datum.rn % max(1, floor(datum.npts / 200)) === 0"}]
     },
     {
       "name": "segs",
@@ -146,78 +161,85 @@
       "transform": [
         {
           "type": "aggregate",
-          "groupby": [ "segment_id", "segment_order", "kind", "segment", "corner_name", "speed_class", "resolution" ],
-          "fields": [ "seg_gap_s", "gap_s", "gap_pct", "laps_a", "laps_b", "min_laps", "rn", "rn", "npts" ],
-          "ops": [ "max", "max", "max", "max", "max", "max", "min", "max", "max" ],
-          "as": [ "gap", "v", "pct", "laps_a", "laps_b", "min_laps", "r0", "r1", "npts" ]
+          "groupby": [
+            "piece",
+            "sector",
+            "segment_id",
+            "segment_order",
+            "kind",
+            "segment",
+            "corner_name",
+            "speed_class",
+            "resolution",
+            "out"
+          ],
+          "fields": ["gap_s", "gap_pct", "laps_a", "laps_b", "on", "off", "rn", "rn", "npts"],
+          "ops": ["max", "max", "max", "max", "max", "min", "min", "max", "max"],
+          "as": ["gap", "pct", "laps_a", "laps_b", "on", "off", "r0", "r1", "npts"]
         },
-        {
-          "type": "formula",
-          "as": "ok",
-          "expr": "isValid(datum.gap) && datum.laps_a >= datum.min_laps && datum.laps_b >= datum.min_laps"
-        },
-        { "type": "formula", "as": "n_ok", "expr": "datum.ok ? 1 : 0" },
+        { "type": "formula", "as": "ok", "expr": "isValid(datum.gap) ? 1 : 0" },
         {
           "type": "formula",
           "as": "name",
-          "expr": "datum.kind !== 'straight' ? datum.segment : datum.r0 === 1 ? 'S/F–' + split(datum.segment, '-')[1] : datum.r1 === datum.npts ? split(datum.segment, '-')[0] + '–S/F' : replace(datum.segment, '-', '–')"
+          "expr": "datum.out || datum.kind !== 'straight' ? datum.segment : datum.r0 === 1 ? 'S/F–' + split(datum.segment, '-')[1] : datum.r1 === datum.npts ? split(datum.segment, '-')[0] + '–S/F' : replace(datum.segment, '-', '–')"
         },
         {
           "type": "formula",
           "as": "grp",
-          "expr": "(datum.resolution === 'Speed class' ? datum.speed_class : datum.resolution === 'Turns vs straights' ? datum.kind : '' + datum.segment_id)"
+          "expr": "(datum.out ? 'out' : datum.resolution === 'Speed class' ? datum.speed_class : datum.resolution === 'Turns vs straights' ? datum.kind : datum.resolution === 'Sector' ? 'Sector ' + datum.sector : '' + datum.segment_id)"
         },
         {
           "type": "formula",
           "as": "grp_order",
-          "expr": "datum.resolution === 'Segment' ? datum.segment_order : {slow: 1, medium: 2, fast: 3, kink: 4, straight: 5, corner: 0}[datum.grp]"
+          "expr": "datum.resolution === 'Segment' ? datum.segment_order : datum.resolution === 'Sector' ? datum.sector : {slow: 1, medium: 2, fast: 3, kink: 4, straight: 5, corner: 0}[datum.grp]"
         },
         {
           "type": "formula",
           "as": "grp_name",
-          "expr": "datum.resolution === 'Segment' ? datum.name : {slow: 'Slow corners', medium: 'Medium corners', fast: 'Fast corners', kink: 'Kinks', straight: 'Straights', corner: 'Turns'}[datum.grp]"
-        }
-      ]
-    },
-    {
-      "name": "bars",
-      "source": "segs",
-      "transform": [
-        {
-          "type": "aggregate",
-          "groupby": [ "grp", "grp_order", "grp_name" ],
-          "fields": [ "v", "pct", "n_ok", "n_ok", "corner_name", "kind", "laps_a", "laps_b" ],
-          "ops": [ "max", "max", "sum", "count", "min", "min", "min", "min" ],
-          "as": [ "v", "pct", "n_ok", "n", "corner_name", "kind", "laps_a", "laps_b" ]
+          "expr": "datum.resolution === 'Segment' ? datum.name : datum.resolution === 'Sector' ? datum.grp : {slow: 'Slow corners', medium: 'Medium corners', fast: 'Fast corners', kink: 'Kinks', straight: 'Straights', corner: 'Turns'}[datum.grp]"
         },
-        { "type": "formula", "as": "name", "expr": "datum.grp_name" },
-        { "type": "formula", "as": "v0", "expr": "datum.n_ok ? datum.v : 0" },
-        { "type": "collect", "sort": { "field": "grp_order" } },
+        { "type": "formula", "as": "gap0", "expr": "datum.ok ? datum.gap : 0" },
+        {
+          "type": "joinaggregate",
+          "groupby": ["grp"],
+          "fields": ["gap0", "on"],
+          "ops": ["sum", "max"],
+          "as": ["v", "grp_on"]
+        },
+        {
+          "type": "lookup",
+          "from": "sector_figures",
+          "key": "sector",
+          "fields": ["sector"],
+          "values": ["gap", "pct", "laps_a", "laps_b"],
+          "as": ["sector_gap", "sector_pct", "sector_laps_a", "sector_laps_b"]
+        },
+        { "type": "formula", "as": "v", "expr": "datum.resolution === 'Sector' ? datum.sector_gap || 0 : datum.v" },
+        {
+          "type": "formula",
+          "as": "own",
+          "expr": "datum.out ? {ok: false} : datum.resolution === 'Sector' ? {ok: isValid(datum.sector_gap), gap: datum.sector_gap, pct: datum.sector_pct, a: datum.sector_laps_a, b: datum.sector_laps_b} : {ok: datum.ok, gap: datum.gap, pct: datum.pct, a: datum.laps_a, b: datum.laps_b}"
+        },
+        { "type": "formula", "as": "ok", "expr": "!!datum.own.ok" },
+        { "type": "formula", "as": "gap", "expr": "datum.own.gap" },
+        { "type": "formula", "as": "pct", "expr": "datum.own.pct" },
+        { "type": "formula", "as": "laps_a", "expr": "datum.own.a" },
+        { "type": "formula", "as": "laps_b", "expr": "datum.own.b" },
+        { "type": "formula", "as": "n_ok", "expr": "datum.ok ? 1 : 0" },
+        { "type": "formula", "as": "dim", "expr": "datum.off && !datum.grp_on" },
+        { "type": "formula", "as": "v0", "expr": "datum.ok ? datum.v : 0" },
         { "type": "extent", "field": "v0", "signal": "ve" }
       ]
     },
     {
       "name": "total",
-      "source": "bars",
-      "transform": [ { "type": "aggregate", "fields": [ "n_ok", "n" ], "ops": [ "sum", "sum" ], "as": [ "n_ok", "n" ] } ]
-    },
-    {
-      "name": "ranked",
-      "source": "bars",
-      "transform": [
-        { "type": "filter", "expr": "datum.n_ok > 0" },
-        {
-          "type": "formula",
-          "as": "place",
-          "expr": "resolution === 'Segment' ? (datum.kind === 'straight' ? 'on ' : 'at ') + datum.name : place[datum.grp]"
-        },
-        { "type": "collect", "sort": { "field": "v" } }
-      ]
+      "source": "segs",
+      "transform": [{"type": "aggregate", "fields": ["n_ok", "n_ok"], "ops": ["sum", "count"], "as": ["n_ok", "n"]}]
     },
     {
       "name": "coloured",
       "source": "segs",
-      "transform": [ { "type": "formula", "as": "v", "expr": "datum.ok ? datum.v : 0" } ]
+      "transform": [{"type": "formula", "as": "v", "expr": "datum.ok ? datum.v : 0"}]
     },
     {
       "name": "overlap",
@@ -229,25 +251,18 @@
           "type": "lookup",
           "from": "idx",
           "key": "rn",
-          "fields": [ "k1" ],
-          "values": [ "px", "py", "segment_id" ],
-          "as": [ "x1", "y1", "seg1" ]
+          "fields": ["k1"],
+          "values": ["px", "py", "piece"],
+          "as": ["x1", "y1", "seg1"]
         },
-        {
-          "type": "lookup",
-          "from": "idx",
-          "key": "rn",
-          "fields": [ "k2" ],
-          "values": [ "px", "py" ],
-          "as": [ "x2", "y2" ]
-        },
-        { "type": "filter", "expr": "datum.seg1 !== datum.segment_id" },
+        { "type": "lookup", "from": "idx", "key": "rn", "fields": ["k2"], "values": ["px", "py"], "as": ["x2", "y2"] },
+        { "type": "filter", "expr": "datum.seg1 !== datum.piece" },
         {
           "type": "formula",
           "as": "ext",
           "expr": "datum.k1 === 1 ? [[datum.x1, datum.y1, 0.1]] : [[datum.x1, datum.y1, 0.1], [datum.x2, datum.y2, 0.2]]"
         },
-        { "type": "flatten", "fields": [ "ext" ] },
+        { "type": "flatten", "fields": ["ext"] },
         { "type": "formula", "as": "px", "expr": "datum.ext[0]" },
         { "type": "formula", "as": "py", "expr": "datum.ext[1]" },
         { "type": "formula", "as": "rn", "expr": "datum.rn + datum.ext[2]" }
@@ -255,22 +270,22 @@
     },
     {
       "name": "line",
-      "source": [ "pts", "overlap" ],
+      "source": ["pts", "overlap"],
       "transform": [
         {
           "type": "lookup",
           "from": "coloured",
-          "key": "segment_id",
-          "fields": [ "segment_id" ],
-          "values": [ "ok", "gap", "v", "pct", "grp", "grp_name", "name", "laps_a", "laps_b" ]
+          "key": "piece",
+          "fields": ["piece"],
+          "values": ["ok", "gap", "v", "pct", "grp", "grp_name", "name", "laps_a", "laps_b", "dim", "out"]
         },
-        { "type": "collect", "sort": { "field": "rn" } }
+        { "type": "collect", "sort": {"field": "rn"} }
       ]
     },
     {
       "name": "lit",
       "source": "line",
-      "transform": [ { "type": "filter", "expr": "hover !== null && datum.ok && datum.grp === hover" } ]
+      "transform": [{"type": "filter", "expr": "hover !== null && datum.ok && datum.grp === hover"}]
     },
     {
       "name": "corner_labels",
@@ -278,43 +293,18 @@
       "transform": [
         { "type": "filter", "expr": "datum.kind === 'corner'" },
         { "type": "formula", "as": "rm", "expr": "round((datum.r0 + datum.r1) / 2)" },
-        {
-          "type": "lookup",
-          "from": "idx",
-          "key": "rn",
-          "fields": [ "r0" ],
-          "values": [ "px", "py" ],
-          "as": [ "ax", "ay" ]
-        },
-        {
-          "type": "lookup",
-          "from": "idx",
-          "key": "rn",
-          "fields": [ "rm" ],
-          "values": [ "px", "py" ],
-          "as": [ "mx", "my" ]
-        },
-        {
-          "type": "lookup",
-          "from": "idx",
-          "key": "rn",
-          "fields": [ "r1" ],
-          "values": [ "px", "py" ],
-          "as": [ "bx", "by" ]
-        },
+        { "type": "lookup", "from": "idx", "key": "rn", "fields": ["r0"], "values": ["px", "py"], "as": ["ax", "ay"] },
+        { "type": "lookup", "from": "idx", "key": "rn", "fields": ["rm"], "values": ["px", "py"], "as": ["mx", "my"] },
+        { "type": "lookup", "from": "idx", "key": "rn", "fields": ["r1"], "values": ["px", "py"], "as": ["bx", "by"] },
         { "type": "formula", "as": "dx", "expr": "datum.mx - (datum.ax + datum.bx) / 2" },
         { "type": "formula", "as": "dy", "expr": "datum.my - (datum.ay + datum.by) / 2" },
-        {
-          "type": "formula",
-          "as": "d",
-          "expr": "max(sqrt(datum.dx * datum.dx + datum.dy * datum.dy), 0.001)"
-        },
+        { "type": "formula", "as": "d", "expr": "max(sqrt(datum.dx * datum.dx + datum.dy * datum.dy), 0.001)" },
         {
           "type": "formula",
           "as": "spot",
           "expr": "[[0, 0, 1], [1, 180, 1], [2, 45, 1], [3, -45, 1], [4, 90, 1], [5, -90, 1], [6, 135, 1], [7, -135, 1], [8, 0, 1.7], [9, 180, 1.7], [10, 60, 1.7], [11, -60, 1.7]]"
         },
-        { "type": "flatten", "fields": [ "spot" ] },
+        { "type": "flatten", "fields": ["spot"] },
         {
           "type": "formula",
           "as": "ux",
@@ -329,7 +319,7 @@
         { "type": "formula", "as": "ly", "expr": "datum.my + datum.uy * datum.spot[2] * (trackW / 2 + 12)" },
         { "type": "formula", "as": "try", "expr": "datum.spot[0]" },
         { "type": "formula", "as": "near", "expr": "data('coarse')" },
-        { "type": "flatten", "fields": [ "near" ] },
+        { "type": "flatten", "fields": ["near"] },
         {
           "type": "formula",
           "as": "gap_px",
@@ -337,25 +327,19 @@
         },
         {
           "type": "aggregate",
-          "groupby": [ "segment", "segment_order", "grp", "try", "lx", "ly", "ux", "uy" ],
-          "fields": [ "gap_px" ],
-          "ops": [ "min" ],
-          "as": [ "clear" ]
+          "groupby": ["segment", "segment_order", "grp", "try", "lx", "ly", "ux", "uy", "dim"],
+          "fields": ["gap_px"],
+          "ops": ["min"],
+          "as": ["clear"]
         },
         { "type": "formula", "as": "cost", "expr": "max(0, trackW / 2 + 9 - datum.clear) * 10 + datum.try" },
-        {
-          "type": "window",
-          "ops": [ "row_number" ],
-          "as": [ "rank" ],
-          "groupby": [ "segment" ],
-          "sort": { "field": "cost" }
-        },
+        { "type": "window", "ops": ["row_number"], "as": ["rank"], "groupby": ["segment"], "sort": {"field": "cost"} },
         { "type": "filter", "expr": "datum.rank === 1" },
         {
           "type": "window",
-          "ops": [ "lag", "lag" ],
-          "fields": [ "lx", "ly" ],
-          "as": [ "wx", "wy" ],
+          "ops": ["lag", "lag"],
+          "fields": ["lx", "ly"],
+          "as": ["wx", "wy"],
           "sort": { "field": "segment_order" }
         },
         {
@@ -368,26 +352,27 @@
       ]
     },
     {
-      "name": "start",
+      "name": "corner_spots",
+      "source": "corner_labels",
+      "transform": [{"type": "project", "fields": ["lx", "ly"], "as": ["px", "py"]}]
+    },
+    { "name": "taken", "source": ["coarse", "corner_spots"] },
+    {
+      "name": "lines",
       "source": "pts",
       "transform": [
-        { "type": "filter", "expr": "datum.rn === 1" },
-        { "type": "formula", "as": "k", "expr": "1 + max(1, round(datum.npts / 250))" },
-        {
-          "type": "lookup",
-          "from": "idx",
-          "key": "rn",
-          "fields": [ "k" ],
-          "values": [ "px", "py" ],
-          "as": [ "qx", "qy" ]
-        },
+        { "type": "window", "ops": ["lag"], "fields": ["sector"], "as": ["before"], "sort": {"field": "point"} },
+        { "type": "filter", "expr": "datum.rn === 1 || datum.sector !== datum.before" },
+        { "type": "formula", "as": "label", "expr": "datum.rn === 1 ? 'S/F' : 'S' + datum.sector" },
+        { "type": "formula", "as": "k", "expr": "min(datum.npts, datum.rn + max(1, round(datum.npts / 250)))" },
+        { "type": "lookup", "from": "idx", "key": "rn", "fields": ["k"], "values": ["px", "py"], "as": ["qx", "qy"] },
         { "type": "formula", "as": "a", "expr": "atan2(datum.qy - datum.py, datum.qx - datum.px)" },
         { "type": "formula", "as": "side", "expr": "[1, -1]" },
-        { "type": "flatten", "fields": [ "side" ] },
+        { "type": "flatten", "fields": ["side"] },
         { "type": "formula", "as": "nx", "expr": "-sin(datum.a) * datum.side" },
         { "type": "formula", "as": "ny", "expr": "cos(datum.a) * datum.side" },
-        { "type": "formula", "as": "near", "expr": "data('coarse')" },
-        { "type": "flatten", "fields": [ "near" ] },
+        { "type": "formula", "as": "near", "expr": "data('taken')" },
+        { "type": "flatten", "fields": ["near"] },
         {
           "type": "formula",
           "as": "far",
@@ -395,16 +380,17 @@
         },
         {
           "type": "aggregate",
-          "groupby": [ "px", "py", "a", "nx", "ny", "side" ],
-          "fields": [ "far" ],
-          "ops": [ "min" ],
-          "as": [ "clear" ]
+          "groupby": ["rn", "label", "px", "py", "a", "nx", "ny", "side"],
+          "fields": ["far"],
+          "ops": ["min"],
+          "as": ["clear"]
         },
         {
           "type": "window",
-          "ops": [ "row_number" ],
-          "as": [ "rank" ],
-          "sort": { "field": [ "clear", "side" ], "order": [ "descending", "ascending" ] }
+          "ops": ["row_number"],
+          "as": ["rank"],
+          "groupby": ["rn"],
+          "sort": { "field": ["clear", "side"], "order": ["descending", "ascending"] }
         },
         { "type": "filter", "expr": "datum.rank === 1" }
       ]
@@ -415,7 +401,7 @@
       "name": "gap",
       "type": "linear",
       "domain": { "signal": "[-dmax, 0, dmax]" },
-      "range": [ "#3d9bf5", "#465a67", "#e87530" ],
+      "range": ["#3d9bf5", "#465a67", "#e87530"],
       "interpolate": "rgb",
       "clamp": true
     },
@@ -423,57 +409,21 @@
       "name": "gapDim",
       "type": "linear",
       "domain": { "signal": "[-dmax, 0, dmax]" },
-      "range": [ "#193f60", "#1a2d38", "#533122" ],
+      "range": ["#193f60", "#1a2d38", "#533122"],
       "interpolate": "rgb",
       "clamp": true
     }
   ],
   "marks": [
     {
-      "type": "text",
-      "interactive": false,
-      "encode": {
-        "update": {
-          "font": { "value": "Segoe UI, system-ui, sans-serif" },
-          "x": { "value": 2 },
-          "y": { "value": 22 },
-          "baseline": { "value": "middle" },
-          "fontSize": { "signal": "clamp(width / 56, 13, 23)" },
-          "fontWeight": { "value": 600 },
-          "fill": { "value": "#e6f0f5" },
-          "limit": { "signal": "width - 4" },
-          "text": { "signal": "headline" }
-        }
-      }
-    },
-    {
-      "type": "text",
-      "interactive": false,
-      "encode": {
-        "update": {
-          "font": { "value": "Segoe UI, system-ui, sans-serif" },
-          "x": { "value": 2 },
-          "y": { "value": 52 },
-          "baseline": { "value": "middle" },
-          "fontSize": { "value": 13 },
-          "fill": { "value": "#93abb8" },
-          "limit": { "signal": "width - 4" },
-          "text": { "signal": "subline" }
-        }
-      }
-    },
-    {
       "type": "group",
       "name": "map",
       "encode": {
         "update": {
-          "x": { "value": 1 },
-          "y": { "signal": "top" },
+          "x": { "value": 0 },
+          "y": { "value": 0 },
           "width": { "signal": "mapW" },
           "height": { "signal": "panelH" },
-          "cornerRadius": { "value": 10 },
-          "stroke": { "value": "#1d3f51" },
-          "strokeWidth": { "value": 1 },
           "fill": {
             "value": {
               "gradient": "radial",
@@ -483,7 +433,7 @@
               "x2": 0.5,
               "y2": 0.42,
               "r2": 0.75,
-              "stops": [ { "offset": 0, "color": "#0f2d3c" }, { "offset": 1, "color": "#091b25" } ]
+              "stops": [{"offset": 0, "color": "#0f2d3c"}, {"offset": 1, "color": "#091b25"}]
             }
           }
         }
@@ -542,7 +492,7 @@
         },
         {
           "type": "group",
-          "from": { "facet": { "name": "seg", "data": "line", "groupby": [ "segment_id" ] } },
+          "from": { "facet": {"name": "seg", "data": "line", "groupby": ["piece"]} },
           "interactive": false,
           "marks": [
             {
@@ -570,7 +520,7 @@
                   "y": { "field": "py" },
                   "strokeWidth": { "signal": "trackW" },
                   "stroke": {
-                    "signal": "!datum.ok ? '#263842' : scale(hover === null || !datum.ok ? 'gap' : 'gapDim', datum.v)"
+                    "signal": "!datum.ok ? '#263842' : scale(hover !== null || datum.dim ? 'gapDim' : 'gap', datum.v)"
                   },
                   "strokeJoin": { "value": "round" },
                   "strokeCap": { "value": "butt" }
@@ -589,7 +539,7 @@
                   "stroke": { "value": "#8fa6b2" },
                   "strokeJoin": { "value": "round" },
                   "strokeCap": { "value": "butt" },
-                  "strokeDash": { "value": [ 3, 3 ] },
+                  "strokeDash": { "value": [3, 3] },
                   "strokeOpacity": { "signal": "datum.ok ? 0 : 1" }
                 }
               }
@@ -598,7 +548,7 @@
         },
         {
           "type": "group",
-          "from": { "facet": { "name": "segl", "data": "lit", "groupby": [ "segment_id" ] } },
+          "from": { "facet": {"name": "segl", "data": "lit", "groupby": ["piece"]} },
           "interactive": false,
           "marks": [
             {
@@ -620,7 +570,7 @@
         },
         {
           "type": "group",
-          "from": { "facet": { "name": "segl2", "data": "lit", "groupby": [ "segment_id" ] } },
+          "from": { "facet": {"name": "segl2", "data": "lit", "groupby": ["piece"]} },
           "interactive": false,
           "marks": [
             {
@@ -642,7 +592,7 @@
         },
         {
           "type": "rule",
-          "from": { "data": "start" },
+          "from": { "data": "lines" },
           "interactive": false,
           "encode": {
             "update": {
@@ -651,13 +601,13 @@
               "x2": { "signal": "datum.px + datum.nx * (trackW / 2 + 9)" },
               "y2": { "signal": "datum.py + datum.ny * (trackW / 2 + 9)" },
               "stroke": { "value": "#ffffff" },
-              "strokeWidth": { "value": 3 }
+              "strokeWidth": { "signal": "datum.rn === 1 ? 3 : 2" }
             }
           }
         },
         {
           "type": "symbol",
-          "from": { "data": "start" },
+          "from": { "data": "lines" },
           "interactive": false,
           "encode": {
             "update": {
@@ -683,10 +633,10 @@
               "fontSize": { "value": 11 },
               "fontWeight": { "value": 600 },
               "fill": { "value": "#e6f0f5" },
-              "text": { "value": "S/F" }
+              "text": { "field": "label" }
             }
           },
-          "from": { "data": "start" }
+          "from": { "data": "lines" }
         },
         {
           "type": "text",
@@ -700,7 +650,9 @@
               "baseline": { "value": "middle" },
               "fontSize": { "signal": "hover !== null && datum.grp === hover ? 14 : 12" },
               "fontWeight": { "value": 600 },
-              "fill": { "signal": "hover === null ? '#c3d5de' : datum.grp === hover ? '#ffffff' : '#5f7b8a'" },
+              "fill": {
+                "signal": "hover === null ? (datum.dim ? '#5f7b8a' : '#c3d5de') : datum.grp === hover ? '#ffffff' : '#5f7b8a'"
+              },
               "text": { "field": "segment" }
             }
           },
@@ -708,7 +660,7 @@
         },
         {
           "type": "group",
-          "from": { "facet": { "name": "segh", "data": "line", "groupby": [ "segment_id" ] } },
+          "from": { "facet": {"name": "segh", "data": "line", "groupby": ["piece"]} },
           "marks": [
             {
               "type": "line",
@@ -723,7 +675,7 @@
                   "strokeJoin": { "value": "round" },
                   "strokeCap": { "value": "butt" },
                   "tooltip": {
-                    "signal": "resolution === 'Segment' ? {'Segment': datum.name + (datum.corner_name ? ' · ' + datum.corner_name : ''), 'Type': datum.kind === 'straight' ? 'Straight' : datum.kind === 'kink' ? 'Kink' : upper(slice(datum.speed_class, 0, 1)) + slice(datum.speed_class, 1) + ' corner', 'A minus B': datum.ok ? (abs(datum.gap) < 0.0005 ? '' : datum.gap > 0 ? '+' : '−') + format(abs(datum.gap), '.3f') + ' s' + ', ' + (abs(datum.pct) < 0.00005 ? '' : datum.pct > 0 ? '+' : '−') + format(abs(datum.pct), '.2%') : 'Too few laps', 'Laps, A': datum.laps_a || 0, 'Laps, B': datum.laps_b || 0} : {'Segment': datum.name + (datum.corner_name ? ' · ' + datum.corner_name : ''), 'A minus B': datum.ok ? (abs(datum.gap) < 0.0005 ? '' : datum.gap > 0 ? '+' : '−') + format(abs(datum.gap), '.3f') + ' s' : 'Too few laps', 'Laps, A': datum.laps_a || 0, 'Laps, B': datum.laps_b || 0, 'Coloured by': datum.ok ? datum.grp_name + ', ' + (abs(datum.v) < 0.0005 ? '' : datum.v > 0 ? '+' : '−') + format(abs(datum.v), '.3f') + ' s' + ', ' + (abs(datum.pct) < 0.00005 ? '' : datum.pct > 0 ? '+' : '−') + format(abs(datum.pct), '.2%') : 'Left out of the sums'}"
+                    "signal": "datum.out ? {'Segment': datum.name, 'A minus B': 'Filtered out on the page'} : merge(resolution === 'Sector' ? {'Sector': datum.grp_name} : {}, {'Segment': datum.name + (datum.corner_name ? ' · ' + datum.corner_name : '')}, {'A minus B': datum.ok ? (abs(datum.gap) < 0.0005 ? '' : datum.gap > 0 ? '+' : '−') + format(abs(datum.gap), '.3f') + ' s' + ', ' + (abs(datum.pct) < 0.00005 ? '' : datum.pct > 0 ? '+' : '−') + format(abs(datum.pct), '.2%') : 'Too few laps', 'Laps, A': datum.laps_a || 0, 'Laps, B': datum.laps_b || 0}, resolution === 'Segment' || resolution === 'Sector' ? {} : {'Coloured by': datum.ok ? datum.grp_name + ', ' + (abs(datum.v) < 0.0005 ? '' : datum.v > 0 ? '+' : '−') + format(abs(datum.v), '.3f') + ' s' : 'Left out of the sums'})"
                   },
                   "cursor": { "value": "pointer" }
                 }
@@ -734,13 +686,7 @@
         {
           "type": "group",
           "interactive": false,
-          "encode": {
-            "update": {
-              "x": { "value": 20 },
-              "y": { "value": 24 },
-              "opacity": { "signal": "tot.n_ok < tot.n ? 1 : 0" }
-            }
-          },
+          "encode": { "update": {"x": {"value": 20}, "y": {"value": 24}, "opacity": {"signal": "tot.n_ok < tot.n ? 1 : 0"}} },
           "marks": [
             {
               "type": "rule",
@@ -764,7 +710,7 @@
                   "y": { "value": 0 },
                   "stroke": { "value": "#8fa6b2" },
                   "strokeWidth": { "value": 1.5 },
-                  "strokeDash": { "value": [ 3, 3 ] },
+                  "strokeDash": { "value": [3, 3] },
                   "opacity": { "signal": "tot.n_ok < tot.n ? 1 : 0" }
                 }
               }
@@ -780,7 +726,7 @@
                   "baseline": { "value": "middle" },
                   "fontSize": { "value": 11.5 },
                   "fill": { "value": "#93abb8" },
-                  "text": { "signal": "'Fewer than ' + minLaps + ' laps on a side, left out'" },
+                  "text": { "signal": "length(data('pts_out')) ? 'Too few laps on a side, or filtered out' : 'Too few laps on a side, left out'" },
                   "opacity": { "signal": "tot.n_ok < tot.n ? 1 : 0" }
                 }
               }
@@ -902,232 +848,6 @@
                   "fontSize": { "value": 12 },
                   "fill": { "value": "#e6f0f5" },
                   "text": { "signal": "nameB + ' quicker'" }
-                }
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "type": "group",
-      "name": "bars_panel",
-      "encode": {
-        "update": {
-          "x": { "signal": "showBars ? mapW + gutter : width + 2000" },
-          "y": { "signal": "top" },
-          "width": { "signal": "barsW" },
-          "height": { "signal": "panelH" },
-          "cornerRadius": { "value": 10 },
-          "stroke": { "value": "#1d3f51" },
-          "strokeWidth": { "value": 1 },
-          "fill": {
-            "value": {
-              "gradient": "radial",
-              "x1": 0.5,
-              "y1": 0.42,
-              "r1": 0,
-              "x2": 0.5,
-              "y2": 0.42,
-              "r2": 0.75,
-              "stops": [ { "offset": 0, "color": "#0f2d3c" }, { "offset": 1, "color": "#091b25" } ]
-            }
-          }
-        }
-      },
-      "data": [
-        {
-          "name": "rows",
-          "source": "bars",
-          "transform": [ { "type": "window", "ops": [ "row_number" ], "as": [ "i" ], "sort": { "field": "grp_order" } } ]
-        }
-      ],
-      "scales": [
-        {
-          "name": "x",
-          "type": "linear",
-          "domain": { "signal": "[-dmax, dmax]" },
-          "range": { "signal": "[labelW + 4, labelW + 4 + plotW]" }
-        }
-      ],
-      "marks": [
-        {
-          "type": "text",
-          "interactive": false,
-          "encode": {
-            "update": {
-              "font": { "value": "Segoe UI, system-ui, sans-serif" },
-              "x": { "value": 20 },
-              "y": { "value": 24 },
-              "baseline": { "value": "middle" },
-              "fontSize": { "value": 13 },
-              "fontWeight": { "value": 600 },
-              "fill": { "value": "#e6f0f5" },
-              "text": {
-                "signal": "'A minus B, seconds a lap, ' + (resolution === 'Segment' ? 'by segment' : resolution === 'Speed class' ? 'by speed class' : 'turns vs straights')"
-              }
-            }
-          }
-        },
-        {
-          "type": "group",
-          "encode": {
-            "update": {
-              "y": { "signal": "plotTop" },
-              "width": { "signal": "barsW" },
-              "height": { "signal": "step * length(data('bars'))" }
-            }
-          },
-          "marks": [
-            {
-              "type": "rect",
-              "name": "row",
-              "from": { "data": "rows" },
-              "encode": {
-                "update": {
-                  "x": { "value": 8 },
-                  "width": { "signal": "barsW - 16" },
-                  "y": { "signal": "(datum.i - 1) * step" },
-                  "height": { "signal": "step" },
-                  "cornerRadius": { "value": 4 },
-                  "fill": { "signal": "hover === datum.grp ? '#17394b' : 'transparent'" },
-                  "tooltip": {
-                    "signal": "resolution === 'Segment' ? {'Segment': datum.name + (datum.corner_name ? ' · ' + datum.corner_name : ''), 'A minus B': datum.n_ok ? (abs(datum.v) < 0.0005 ? '' : datum.v > 0 ? '+' : '−') + format(abs(datum.v), '.3f') + ' s' + ', ' + (abs(datum.pct) < 0.00005 ? '' : datum.pct > 0 ? '+' : '−') + format(abs(datum.pct), '.2%') : 'Too few laps', 'Laps, A': datum.laps_a || 0, 'Laps, B': datum.laps_b || 0} : {'Group': datum.name, 'A minus B': datum.n_ok ? (abs(datum.v) < 0.0005 ? '' : datum.v > 0 ? '+' : '−') + format(abs(datum.v), '.3f') + ' s' + ', ' + (abs(datum.pct) < 0.00005 ? '' : datum.pct > 0 ? '+' : '−') + format(abs(datum.pct), '.2%') : 'Too few laps', 'Segments counted': datum.n_ok + ' of ' + datum.n}"
-                  },
-                  "cursor": { "value": "pointer" }
-                }
-              }
-            },
-            {
-              "type": "rule",
-              "interactive": false,
-              "encode": {
-                "update": {
-                  "x": { "scale": "x", "value": 0 },
-                  "y": { "value": 0 },
-                  "y2": { "signal": "step * length(data('bars'))" },
-                  "stroke": { "value": "#36596b" }
-                }
-              }
-            },
-            {
-              "type": "rect",
-              "from": { "data": "rows" },
-              "interactive": false,
-              "encode": {
-                "update": {
-                  "x": { "scale": "x", "value": 0 },
-                  "x2": { "scale": "x", "field": "v0" },
-                  "yc": { "signal": "(datum.i - 1) * step + step / 2" },
-                  "height": { "signal": "min(step - 3, 30)" },
-                  "cornerRadiusTopLeft": { "signal": "datum.v0 < 0 ? min(step / 5, 4) : 0" },
-                  "cornerRadiusBottomLeft": { "signal": "datum.v0 < 0 ? min(step / 5, 4) : 0" },
-                  "cornerRadiusTopRight": { "signal": "datum.v0 > 0 ? min(step / 5, 4) : 0" },
-                  "cornerRadiusBottomRight": { "signal": "datum.v0 > 0 ? min(step / 5, 4) : 0" },
-                  "fill": { "signal": "scale(hover === null || hover === datum.grp ? 'gap' : 'gapDim', datum.v0)" }
-                }
-              }
-            },
-            {
-              "type": "text",
-              "interactive": false,
-              "encode": {
-                "update": {
-                  "font": { "value": "Segoe UI, system-ui, sans-serif" },
-                  "x": { "signal": "resolution === 'Segment' ? labelW - 6 : 20" },
-                  "y": { "signal": "(datum.i - 1) * step + step / 2 - (resolution === 'Segment' ? 0 : 8)" },
-                  "align": { "signal": "resolution === 'Segment' ? 'right' : 'left'" },
-                  "baseline": { "value": "middle" },
-                  "fontSize": { "signal": "resolution === 'Segment' ? clamp(step - 4, 8, 12) : 13" },
-                  "fontWeight": { "signal": "datum.kind === 'corner' || resolution !== 'Segment' ? 600 : 400" },
-                  "fill": {
-                    "signal": "hover === datum.grp ? '#ffffff' : datum.kind === 'corner' || resolution !== 'Segment' ? '#e6f0f5' : '#93abb8'"
-                  },
-                  "text": { "field": "name" }
-                }
-              },
-              "from": { "data": "rows" }
-            },
-            {
-              "type": "text",
-              "interactive": false,
-              "encode": {
-                "update": {
-                  "font": { "value": "Segoe UI, system-ui, sans-serif" },
-                  "x": { "value": 20 },
-                  "y": { "signal": "(datum.i - 1) * step + step / 2 + 9" },
-                  "baseline": { "value": "middle" },
-                  "fontSize": { "value": 11 },
-                  "fill": { "value": "#93abb8" },
-                  "text": { "signal": "resolution === 'Segment' ? '' : datum.n_ok + ' of ' + datum.n + ' segments'" }
-                }
-              },
-              "from": { "data": "rows" }
-            },
-            {
-              "type": "text",
-              "interactive": false,
-              "encode": {
-                "update": {
-                  "font": { "value": "Segoe UI, system-ui, sans-serif" },
-                  "x": { "signal": "barsW - 20" },
-                  "y": { "signal": "(datum.i - 1) * step + step / 2" },
-                  "align": { "value": "right" },
-                  "baseline": { "value": "middle" },
-                  "fontSize": { "signal": "resolution === 'Segment' ? clamp(step - 4, 8, 12) : 14" },
-                  "fill": { "signal": "!datum.n_ok ? '#8fa6b2' : hover === datum.grp ? '#ffffff' : '#e6f0f5'" },
-                  "text": {
-                    "signal": "!datum.n_ok ? 'few laps' : (abs(datum.v) < 0.0005 ? '' : datum.v > 0 ? '+' : '−') + format(abs(datum.v), '.3f')"
-                  }
-                }
-              },
-              "from": { "data": "rows" }
-            }
-          ]
-        },
-        {
-          "type": "group",
-          "interactive": false,
-          "encode": { "update": { "y": { "signal": "plotTop + step * length(data('bars')) + 8" } } },
-          "marks": [
-            {
-              "type": "rule",
-              "encode": {
-                "update": { "x": { "value": 20 }, "x2": { "signal": "barsW - 20" }, "stroke": { "value": "#36596b" } }
-              }
-            },
-            {
-              "type": "text",
-              "interactive": false,
-              "encode": {
-                "update": {
-                  "font": { "value": "Segoe UI, system-ui, sans-serif" },
-                  "x": { "value": 20 },
-                  "y": { "value": 19 },
-                  "baseline": { "value": "middle" },
-                  "fontSize": { "value": 13 },
-                  "fontWeight": { "value": 600 },
-                  "fill": { "value": "#e6f0f5" },
-                  "text": { "value": "Whole lap" }
-                }
-              }
-            },
-            {
-              "type": "text",
-              "interactive": false,
-              "encode": {
-                "update": {
-                  "font": { "value": "Segoe UI, system-ui, sans-serif" },
-                  "x": { "signal": "barsW - 20" },
-                  "y": { "value": 19 },
-                  "align": { "value": "right" },
-                  "baseline": { "value": "middle" },
-                  "fontSize": { "value": 14 },
-                  "fontWeight": { "value": 600 },
-                  "fill": { "value": "#e6f0f5" },
-                  "text": {
-                    "signal": "!isValid(lapGap) ? '' : (abs(lapGap) < 0.0005 ? '' : lapGap > 0 ? '+' : '−') + format(abs(lapGap), '.3f') + ' s'"
-                  }
                 }
               }
             }

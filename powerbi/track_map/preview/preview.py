@@ -13,8 +13,8 @@ from pathlib import Path
 HERE = Path(__file__).parent
 OUT = HERE / "out"
 CDN = "https://cdn.jsdelivr.net/npm/vega@6.4.0/build/vega.min.js"  # the version in Deneb 2.0
-RESOLUTIONS = ["Segment", "Speed class", "Turns vs straights"]
-LEAST_LAPS = 20
+RESOLUTIONS = ["Segment", "Speed class", "Turns vs straights", "Sector"]
+LEAST_LAPS = 10
 SIZE = (1280, 720)
 BROWSERS = ["msedge", "chrome", "chromium", "google-chrome",
             "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
@@ -62,45 +62,56 @@ def segment_gap(s, least):
     return (s["vs_a"] / s["field_a"] - s["vs_b"] / s["field_b"]) * s["field_time_s"]
 
 
-def measures(track, resolution, least=LEAST_LAPS):
-    """The visual's rows, as Power BI would pass them: a column per field or measure, null for a blank."""
-    group = {
-        "Segment": lambda s: s["segment_order"], "Speed class": lambda s: s["speed_class"],
-        "Turns vs straights": lambda s: s["kind"]}[resolution]
-    gaps = {s["segment_order"]: segment_gap(s, least) for s in track["segments"]}
-
-    def total(members):
-        counted = [s for s in members if gaps[s["segment_order"]] is not None]
-        if not counted:
-            return None, None
-        gap = sum(gaps[s["segment_order"]] for s in counted)
-        return gap, gap / sum(s["field_time_s"] for s in counted)
-
-    lap_gap, _ = total(track["segments"])
+def measures(track, by, least=LEAST_LAPS):
+    """The visual's rows, as Deneb would pass them: a column per field or measure, null for a blank."""
     by_segment = {}
     for s in track["segments"]:
-        gap, share = total([other for other in track["segments"] if group(other) == group(s)])
+        gap = segment_gap(s, least)
         by_segment[s["segment_order"]] = {
-            "Map segment": s["segment"], "Map corner name": s["corner_name"], "Map kind": s["kind"],
-            "Map speed class": s["speed_class"], "Map resolution picked": resolution,
+            "segment": s["segment"], "corner_name": s["corner_name"], "kind": s["kind"], "speed_class": s["speed_class"],
+            "Map by picked": by, "Map by picked__highlight": by,
             "Map name A": track["name_a"], "Map name B": track["name_b"],
-            "Map laps A": s["laps_a"] or None, "Map laps B": s["laps_b"] or None, "Map least laps": least,
-            "Map gap s": gap, "Map gap %": share, "Map segment gap s": gaps[s["segment_order"]],
-            "Map lap gap s": lap_gap}
-    return [
-        {"segment_id": track["meeting_id"] * 100 + order, "point_order": point, "x_m": x, "y_m": y, **by_segment[order]}
-        for point, order, x, y in track["points"]]
+            "Map laps A": s["laps_a"], "Map laps B": s["laps_b"],
+            "Map gap s": gap, "Map field s": s["field_time_s"]}
+    pieces = {}
+    for point, order, sector, x, y in track["points"]:
+        pieces.setdefault((order, sector), []).append(f"{point},{round(x * 10)},{round(y * 10)}")
+    rows = [
+        {"__row__": row, "__selected__": "neutral", "segment_id": track["meeting_id"] * 100 + order,
+         "sector_id": track["meeting_id"] * 10 + sector, "Map path": ";".join(path),
+         **by_segment[order]}
+        for row, ((order, sector), path) in enumerate(pieces.items())]
+    if RESOLUTIONS[by] == "Sector":
+        by_sector(track, rows, least)
+    return rows
+
+
+def by_sector(track, rows, least):
+    """Official sector times in place of the segments' figures, on each sector's first piece only.
+
+    Sector 2's is one too short to have a point drawn, as the real first piece is at some circuits.
+    """
+    for r in rows:
+        r.update({"Map laps A": None, "Map laps B": None, "Map gap s": None, "Map field s": None})
+    for s in track["sectors"]:
+        first = next(r for r in rows if r["sector_id"] % 10 == s["sector"])
+        if s["sector"] == 2:
+            first = {**first, "__row__": len(rows), "Map path": None}
+            rows.append(first)
+        gap = s["gap_s"] if min(s["laps_a"], s["laps_b"]) >= least else None
+        first.update({"Map laps A": s["laps_a"], "Map laps B": s["laps_b"], "Map gap s": gap,
+                      "Map field s": s["field_time_s"]})
 
 
 def check(track, rows):
-    """Every segment has a point, and the groups of any resolution add up to the lap."""
-    assert {r["segment_id"] % 100 for r in rows["Segment"]} == {s["segment_order"] for s in track["segments"]}
-    for resolution, key in zip(RESOLUTIONS, ["segment_id", "Map speed class", "Map kind"]):
-        groups = {r[key]: r["Map gap s"] for r in rows[resolution]}
-        lap = rows[resolution][0]["Map lap gap s"]
-        assert abs(sum(g or 0 for g in groups.values()) - (lap or 0)) < 1e-9, resolution
-        print(f"{track['circuit']}, {resolution}: lap {lap:+.3f} s",
-              {} if resolution == "Segment" else {k: round(v, 3) for k, v in groups.items() if v is not None})
+    """Every segment and every sector has a piece."""
+    pieces = {r["segment_id"] % 100: r for r in rows["Segment"]}
+    assert set(pieces) == {s["segment_order"] for s in track["segments"]}
+    gaps = [r["Map gap s"] for r in pieces.values() if r["Map gap s"] is not None]
+    print(f"{track['circuit']}: lap {sum(gaps):+.3f} s, {len(gaps)} of {len(pieces)} segments")
+    assert {r["sector_id"] % 10 for r in rows["Sector"]} == {s["sector"] for s in track["sectors"]}
+    gaps = [r["Map gap s"] for r in rows["Sector"] if r["Map gap s"] is not None]
+    print(f"{track['circuit']}: lap {sum(gaps):+.3f} s by official times, {len(gaps)} of 3 sectors")
 
 
 def main():
@@ -110,7 +121,7 @@ def main():
     args = args.parse_args()
 
     sample = json.loads((HERE / "sample.json").read_text(encoding="utf-8"))
-    rows = {t["circuit"]: {r: measures(t, r) for r in RESOLUTIONS} for t in sample}
+    rows = {t["circuit"]: {r: measures(t, by) for by, r in enumerate(RESOLUTIONS)} for t in sample}
     for track in sample:
         check(track, rows[track["circuit"]])
     vega = (args.vega / "vega.min.js").resolve().as_uri() if args.vega else CDN
