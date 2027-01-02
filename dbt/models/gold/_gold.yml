@@ -114,7 +114,7 @@ models:
         dimension: categorical
         description: Three-letter code, such as ALB.
       - name: driver_name
-        description: Full name.
+        description: Full name, such as Alexander Albon. OpenF1 writes the family name in capitals; here it isn't.
       - name: team
         dimension: categorical
         description: OpenF1's name for the team, which can change between seasons.
